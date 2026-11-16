@@ -21,8 +21,9 @@
 /// | `S` | 截图 |
 /// | `L` | 锁定 / 解锁控制条 |
 /// | `R` | 刷新直播间 |
-/// | `Q` | 清晰度 |
-/// | `G` | 换台（仅全屏／多开格） |
+/// | `Q` | 清晰度（再按一次收起；窗口化／竖屏为底部抽屉） |
+/// | `I` | 统计信息（mpv stats／应用自绘，按设置的后端） |
+/// | `G` | 换台（仅全屏／多开格，再按一次收起面板） |
 /// | `↑` / `↓` | 音量 ±5% |
 /// | `←` / `→` | 上 / 下一条线路（仅多线路时） |
 /// | `Enter` | 显示 / 隐藏控制条 |
@@ -38,6 +39,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
+import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_views.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_volume_action.dart';
@@ -321,6 +323,13 @@ class _PlayerShortcutsState extends State<PlayerShortcuts> {
         //   聊天区（作者对 pick 的既有裁定，见 `_available`）。改成把右栏切到
         //   「关注」Tab：同一个功能，用这个宿主本来就有的一栏承载。
         if (host == PlayerHost.fullscreen || host == PlayerHost.tile) {
+          // 是个开关：面板已经挂着时再按就收起，而不是 keepSingle 原地重画一遍
+          // （那看起来就是「按了没反应」）。只认换台那块——清晰度/线路也住在
+          // 同一个右侧容器里，G 不该把它们误关。
+          if (Utils.isRightDialogOpen(kFollowUserPanelTitle)) {
+            Utils.hideRightDialog();
+            return;
+          }
           invokePlayerAction(
             host: host,
             target: target,
@@ -339,7 +348,6 @@ class _PlayerShortcutsState extends State<PlayerShortcuts> {
       case PlayerShortcut.smallWindow:
       case PlayerShortcut.screenshot:
       case PlayerShortcut.refresh:
-      case PlayerShortcut.quality:
         invokePlayerAction(
           host: host,
           target: target,
@@ -348,10 +356,29 @@ class _PlayerShortcutsState extends State<PlayerShortcuts> {
             PlayerShortcut.danmakuToggle => PlayerActionId.danmakuToggle,
             PlayerShortcut.smallWindow => PlayerActionId.smallWindow,
             PlayerShortcut.screenshot => PlayerActionId.screenshot,
-            PlayerShortcut.refresh => PlayerActionId.refresh,
-            _ => PlayerActionId.quality,
+            _ => PlayerActionId.refresh,
           },
         );
+
+      case PlayerShortcut.quality:
+        // 与 G 同一种开关语义：全屏／格子的右侧面板挂着时再按 Q 收起。
+        // 窗口化／竖屏落的是模态底部抽屉——路由会接管焦点，按键回不到这里，
+        // 那条路径由抽屉内部的 `dismissOnShortcut` 自己收。
+        if (Utils.isRightDialogOpen(kQualityPanelTitle)) {
+          Utils.hideRightDialog();
+          return;
+        }
+        invokePlayerAction(
+          host: host,
+          target: target,
+          page: page,
+          id: PlayerActionId.quality,
+        );
+
+      case PlayerShortcut.stats:
+        // 与「播放信息」里的「统计信息」开关同一个入口：后端按设置选应用自绘
+        // 浮层或 mpv 内置 stats.lua（内核缺 Lua 时那条路径会自己回退并提示）。
+        target.toggleOSDStats();
 
       case PlayerShortcut.fullscreen:
         // 小窗里的全屏颗是「全屏播放」，不是「退出小窗」；与按钮走同一条

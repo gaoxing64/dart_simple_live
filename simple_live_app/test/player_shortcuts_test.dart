@@ -36,12 +36,13 @@ void main() {
       expect(_defaultHit(LogicalKeyboardKey.keyR), PlayerShortcut.refresh);
     });
 
-    test('直播适配：方向键切线路与音量，Q/G 开面板', () {
+    test('直播适配：方向键切线路与音量，Q/I/G 开面板与统计', () {
       expect(_defaultHit(LogicalKeyboardKey.arrowUp), PlayerShortcut.volumeUp);
       expect(_defaultHit(LogicalKeyboardKey.arrowDown), PlayerShortcut.volumeDown);
       expect(_defaultHit(LogicalKeyboardKey.arrowLeft), PlayerShortcut.prevLine);
       expect(_defaultHit(LogicalKeyboardKey.arrowRight), PlayerShortcut.nextLine);
       expect(_defaultHit(LogicalKeyboardKey.keyQ), PlayerShortcut.quality);
+      expect(_defaultHit(LogicalKeyboardKey.keyI), PlayerShortcut.stats);
       expect(_defaultHit(LogicalKeyboardKey.keyG), PlayerShortcut.pick);
     });
 
@@ -87,13 +88,14 @@ void main() {
       }
     });
 
-    test('字母键里默认只占用约定的那 9 个', () {
+    test('字母键里默认只占用约定的那 10 个', () {
       // 反向遍历 a-z：命中集合必须与已断言过的那批**完全相等**，不能多一个。
       // 多出来的那个就是「悄悄吞掉一个字母键」，而它不会有任何报错。
       final mapped = <LogicalKeyboardKey>{
         LogicalKeyboardKey.keyD,
         LogicalKeyboardKey.keyF,
         LogicalKeyboardKey.keyG,
+        LogicalKeyboardKey.keyI,
         LogicalKeyboardKey.keyL,
         LogicalKeyboardKey.keyM,
         LogicalKeyboardKey.keyP,
@@ -121,6 +123,7 @@ void main() {
         LogicalKeyboardKey.keyD,
         LogicalKeyboardKey.keyF,
         LogicalKeyboardKey.keyG,
+        LogicalKeyboardKey.keyI,
         LogicalKeyboardKey.keyL,
         LogicalKeyboardKey.keyM,
         LogicalKeyboardKey.keyP,

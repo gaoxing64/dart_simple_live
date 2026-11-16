@@ -109,6 +109,20 @@ class Utils {
     return result ?? false;
   }
 
+  /// 当前右侧面板的标题；没开时为 null（见 [isRightDialogOpen]）。
+  static String? _rightDialogTitle;
+
+  /// [title] 那块右侧面板此刻是否正挂着。
+  ///
+  /// 右侧面板走 `keepSingle`，同一时刻至多一块；换内容时新的 [showRightDialog]
+  /// 会先改写标题，所以比较标题就能认出「现在挂的是不是这一块」，不会误关
+  /// 别的面板（清晰度／线路等同样住在右侧）。
+  ///
+  /// 再叠一道 `checkExist`：`exitFull` 等地方会直接 `SmartDialog.dismiss()`，
+  /// 没走 [hideRightDialog] 的关闭也要能从真实现场兜回来。
+  static bool isRightDialogOpen(String title) =>
+      _rightDialogTitle == title && SmartDialog.checkExist(dialogTypes: const {SmartAllDialogType.custom});
+
   static void showRightDialog({
     required String title,
     Function()? onDismiss,
@@ -116,6 +130,9 @@ class Utils {
     double width = 320,
     bool useSystem = false,
   }) {
+    // 记住此刻挂着的是哪块面板：右侧面板走 keepSingle，同一时刻至多一块。
+    // 换内容时新的 showRightDialog 会先改写这里，所以它永远描述当前那块。
+    _rightDialogTitle = title;
     SmartDialog.show(
       alignment: Alignment.topRight,
       // keepSingle：这块面板在语义上**只有一个**（`hideRightDialog` 收的就是
@@ -141,6 +158,13 @@ class Utils {
         );
       },
       useSystem: useSystem,
+      // 只用来清「当前面板」标记；调用方自己的 onDismiss 仍由返回键那条路径触发，
+      // 不在这里转发，免得返回键把它调用两次。
+      onDismiss: () {
+        if (_rightDialogTitle == title) {
+          _rightDialogTitle = null;
+        }
+      },
       maskColor: Colors.transparent,
       animationTime: const Duration(milliseconds: 200),
       builder: (context) => Material(
@@ -200,6 +224,7 @@ class Utils {
   }
 
   static void hideRightDialog() {
+    _rightDialogTitle = null;
     SmartDialog.dismiss(status: SmartStatus.allCustom);
   }
 
