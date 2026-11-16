@@ -9,6 +9,7 @@ import 'package:simple_live_app/modules/live_room/player/player_action_views.dar
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controls.dart';
 import 'package:simple_live_app/modules/live_room/player/player_fit.dart';
+import 'package:simple_live_app/models/layout/multi_play_layout.dart';
 
 /// 多开网格里的一格：一路播放 + 它自己的弹幕 + 一条底部信息/控制条。
 ///
@@ -175,19 +176,25 @@ class MultiPlayTile extends StatelessWidget {
 
   /// 右下角的按钮胶囊：resolver 给的 tile 切片 + `⋮`，与桌面条带共用 renderer。
   ///
-  /// `availableWidth` 恒给 infinity：tile 宿主平铺哪几件由 `_tierFor(tile)` 定死
-  /// （core 件平铺、其余恒进 `⋮`），宽度不参与决策。用 `LayoutBuilder` 量实测宽反而是
-  /// 错的——胶囊挂在无界的 Row 里，量到的 `maxWidth` 本来就是 infinity，绕一圈回到同一个
-  /// 值，还多一次布局；换成有界宿主时又会把「按宽度收纳」这条静默打开。
+  /// 默认布局里 tile 平铺哪几件由 `_tierFor(tile)` 定死（core 件平铺、其余恒进 `⋮`），
+  /// 所以给 infinity 让宽度不参与决策。**自定义布局**没有档位保护，用户可以把任意
+  /// 动作摆进胶囊：这时必须给一个有界预算（格子最小宽 240 − 底部 chrome 的左右各
+  /// 8），否则 resolver 永远判「装得下」，胶囊会把信息胶囊挤成 0 后撑破整格。
+  ///
+  /// 预算用 `LayoutBuilder` 量实测宽反而得不到：胶囊挂在无界的 Row 里，
+  /// `maxWidth` 本来就是 infinity；而且格子最小宽是已知常量。
   ///
   /// reactive 读取必须落在这个 `Obx` 的同步 builder 里：`qualities`/`playUrls` 是详情
   /// 加载完才 `assignAll` 的、`isVertical` 也在那时翻转，读在 `Obx` 之外就订阅不上，
   /// `⋮` 会一直停在「这一路没有清晰度/线路可选」那份旧清单。
   Widget _buildControlsPill() {
     return Obx(() {
+      final customLayout = AppSettingsController.instance.playerLayoutOverrideFor(
+        PlayerHost.tile,
+      );
       final layout = resolvePlayerActions(
         host: PlayerHost.tile,
-        availableWidth: double.infinity,
+        availableWidth: customLayout == null ? double.infinity : kMultiPlayMinTileWidth - 16,
         // 能不能关这一格由 resolver 决定（主格是页面本身，销不得），renderer 只接
         // onCloseTile：closeTile 出现在 bar 里，那颗 ✕ 才会被画出来。
         canCloseTile: index > 0,
@@ -197,6 +204,7 @@ class MultiPlayTile extends StatelessWidget {
         // 触屏上音量颗的点击是「弹滑条」（没 hover），静音这个动作改由 `⋮` 里那行
         // muteTile 承担——所以清单要多带这一件。桌面不传，产物逐字不变。
         isTouch: !AppSettingsController.isDesktop,
+        customLayout: customLayout,
       );
       return Container(
         padding: const EdgeInsets.all(2),
@@ -211,6 +219,7 @@ class MultiPlayTile extends StatelessWidget {
           // pick 画在左下信息胶囊里（▾ 紧挨昵称），这里滤掉免得一颗胶囊冒出两颗换台。
           bar: layout.bar.where((e) => e.id != PlayerActionId.pick).toList(),
           overflow: layout.overflow,
+          showMore: layout.showMore,
           // 紧凑密度（30×30 按钮 + 20 图标）：240 宽的格子（kMultiPlayMinTileWidth）里
           // 桌面 chrome 的五颗按钮会把两胶囊顶过底栏，溢出回归由
           // test/player_action_bar_test.dart 钉住；桌面条带调用点不传这颗，尺寸不变。

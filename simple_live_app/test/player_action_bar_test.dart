@@ -5,6 +5,7 @@
 // （信息胶囊最小 66 + 按钮胶囊 ~184）会顶过 chrome Row 的 224 可用宽，名字被挤成
 // 0 再溢出（RenderFlex overflow）。溢出正是「大窗口看不见、把窗口缩小才炸」的那类
 // bug，所以用例钉在**最小合法格宽**上，动作切片用 tile 宿主真实的那一份。
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,15 +15,38 @@ import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/models/layout/multi_play_layout.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_bar.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
+import 'package:simple_live_app/modules/live_room/player/player_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_volume_action.dart';
+import 'package:simple_live_app/services/local_storage_service.dart';
 
 /// 跳过本地存储（Hive 在 widget test 的 fake-async 环境下不可用）。
 /// windowed 宿主的音量颗绑的是总音量（`VolumeTarget.master`），构建时要读
-/// `AppSettingsController.instance.playerVolume/playerMaxVolume`。
+/// `AppSettingsController.instance.playerVolume/playerMaxVolume`；
+/// 画面尺寸的写入也会落一次盘，所以内存实现是必须的。
 class _FakeSettings extends AppSettingsController {
   @override
   // ignore: must_call_super
   Future<void> onInit() async {}
+}
+
+class _FakeLocalStorage extends LocalStorageService {
+  final _mem = <dynamic, dynamic>{};
+
+  @override
+  Future init() async {}
+
+  @override
+  T getValue<T>(dynamic key, T defaultValue) => _mem.containsKey(key) ? _mem[key] as T : defaultValue;
+
+  @override
+  Future setValue<T>(dynamic key, T value) async {
+    _mem[key] = value;
+  }
+
+  @override
+  Future removeValue<T>(dynamic key) async {
+    _mem.remove(key);
+  }
 }
 
 /// 与 `player_volume_action_test.dart` 同一套替身：音量与状态读写走真实现，只把
@@ -38,6 +62,13 @@ class _FakeTile extends LiveRoomController {
 
   @override
   Future<void> applyTargetVolume() async {}
+}
+
+/// 画面尺寸的写入会走到 `updateScaleMode` → 真播放器（media_kit 未初始化会抛）。
+/// 这一路只验「档位与读数」，把下发那一步空掉。
+class _FakeScaleTile extends _FakeTile {
+  @override
+  void updateScaleMode() {}
 }
 
 /// 左信息胶囊的替身：只复刻它的**硬最小宽度**——按 `multi_play_tile.dart` 的
@@ -61,6 +92,7 @@ Widget _buildInfoPillStandIn() {
 void main() {
   setUp(() {
     Get.testMode = true;
+    Get.put<LocalStorageService>(_FakeLocalStorage());
     Get.put<AppSettingsController>(_FakeSettings());
   });
 
@@ -83,7 +115,8 @@ void main() {
       [
         PlayerActionId.danmakuToggle,
         PlayerActionId.volume,
-        PlayerActionId.fullscreenToggle,
+        // 画面尺寸上 OSD 后顶掉了全屏那颗的位置（全屏仍有双击与 ⋮ 两个入口）。
+        PlayerActionId.scale,
         PlayerActionId.closeTile,
       ],
       reason: '胶囊必须是 tile 宿主真实的 4 颗 + ⋮ = 5 颗 chrome，宽度断言才不空转',
@@ -138,6 +171,98 @@ void main() {
     // 断言应当一起变红）。
     expect(find.byType(IconButton), findsNWidgets(5));
     expect(tester.getSize(find.byType(PlayerActionBar)).width, 150);
+  });
+
+  testWidgets('showMore 跟随布局：移除「更多」后条带不再画那颗 ⋮', (tester) async {
+    final tile = _FakeTile();
+    final layout = resolvePlayerActions(
+      host: PlayerHost.tile,
+      availableWidth: double.infinity,
+      canCloseTile: true,
+    );
+    final bar = layout.bar.where((e) => e.id != PlayerActionId.pick).toList();
+
+    Widget build({required bool showMore}) {
+      return MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: PlayerActionBar(
+              host: PlayerHost.tile,
+              target: tile,
+              page: tile,
+              bar: bar,
+              overflow: layout.overflow,
+              hug: true,
+              compact: true,
+              showMore: showMore,
+              onCloseTile: () {},
+            ),
+          ),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(build(showMore: true));
+    expect(find.byTooltip("更多"), findsOneWidget);
+
+    await tester.pumpWidget(build(showMore: false));
+    await tester.pump();
+    expect(find.byTooltip("更多"), findsNothing);
+    // 平铺件不受影响：少掉的只有 ⋮ 本身。
+    expect(find.byType(IconButton), findsNWidgets(bar.length));
+  });
+
+  // 页级 AppBar 那颗「更多」已并入窗口化 OSD 的 `⋮`，菜单必须列**全集**而不是
+  // 条带放不下的那份子集：只列 overflow 时，已经在条带上摆着的「刷新」等在菜单里
+  // 会消失，用户从页面顶栏点开的习惯就断了。同时这条用例钉住可见性判据也换成了
+  // menuItems——overflow 只剩音量这种锚定件时，旧的 `actionableMenuItems(overflow)`
+  // 会算出空、整颗 ⋮ 消失。
+  testWidgets('窗口化 OSD 的 ⋮ 按 menuItems 判可见性，菜单列全集', (tester) async {
+    final tile = _FakeTile();
+    final layout = resolvePlayerActions(
+      host: PlayerHost.windowed,
+      availableWidth: 1200,
+    );
+    await tester.pumpWidget(
+      GetMaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: PlayerOverflowButton(
+              host: PlayerHost.windowed,
+              target: tile,
+              page: tile,
+              // 只有锚定件：旧判据会把它滤空、整颗按钮不画。
+              overflow: const [
+                PlayerAction(id: PlayerActionId.volume, title: "音量"),
+              ],
+              menuItems: layout.all,
+              placement: PlayerActionPlacement.top,
+              buttonStyle: playerActionIconStyle(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      find.byTooltip("更多"),
+      findsOneWidget,
+      reason: 'menuItems 里可点的动作不为空，⋮ 就必须在',
+    );
+
+    await tester.tap(find.byTooltip("更多"));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // 条带上本来就有的一颗：
+    expect(find.text("刷新"), findsOneWidget);
+    // 顶簇里的那颗（底栏根本不画它），只在菜单里出现：
+    expect(find.text("截图"), findsOneWidget);
+    expect(find.text("弹幕设置"), findsOneWidget);
+
+    Get.back();
+    await tester.pump(const Duration(milliseconds: 400));
   });
 
   // 条带的结构承诺是「左簇贴左、右簇贴右、余量归中间那道空」（`Spacer` 的语义）。
@@ -260,6 +385,37 @@ void main() {
     );
   });
 
+  testWidgets('清晰度／线路的文字按钮也有 tooltip：清晰度带 Q 键帽，线路纯文案', (tester) async {
+    final tile = _FakeTile();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: PlayerActionBar(
+              host: PlayerHost.windowed,
+              target: tile,
+              page: tile,
+              bar: const [
+                PlayerAction(id: PlayerActionId.quality, title: "清晰度"),
+                PlayerAction(id: PlayerActionId.line, title: "线路"),
+              ],
+              overflow: const [],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final tooltips = tester.widgetList<Tooltip>(find.byType(Tooltip)).toList();
+    expect(tooltips, hasLength(2), reason: '两颗文字按钮各有一枚 tooltip');
+    // 清晰度有默认键 Q：走 richMessage（label + 键帽）；线路没有快捷键：纯 message。
+    final quality = tooltips.singleWhere((t) => t.richMessage?.toPlainText().contains("切换清晰度") ?? false);
+    expect(quality.richMessage, isNotNull);
+    final line = tooltips.singleWhere((t) => t.message == "切换线路");
+    expect(line.message, "切换线路");
+  });
+
   testWidgets('fullscreen 臂产出的 Tooltip 带当前绑定键帽 F', (tester) async {
     final tile = _FakeTile();
     final w = buildPlayerActionItem(
@@ -300,5 +456,88 @@ void main() {
     final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
     expect(tooltip.richMessage, isNull);
     expect(tooltip.message, '弹幕设置');
+  });
+
+  testWidgets('画面尺寸：单击循环下一档（跨过自定义回到适应），并给出居中读数', (tester) async {
+    final tile = _FakeScaleTile();
+    final settings = AppSettingsController.instance;
+    settings.scaleMode.value = 0;
+    final w = buildPlayerActionItem(
+      action: const PlayerAction(id: PlayerActionId.scale, title: '画面尺寸'),
+      host: PlayerHost.windowed,
+      target: tile,
+      page: tile,
+      textStyle: null,
+    );
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: w)));
+    await tester.pump();
+
+    // 单击一次只换一档，且不该打开任何面板。
+    await tester.tap(find.byType(IconButton));
+    await tester.pump();
+    expect(tile.effectiveScaleMode, 1, reason: '单击应当直接到下一档');
+    expect(tile.gestureTipText.value, "画面尺寸：拉伸");
+    expect(find.text("适应"), findsNothing, reason: '单击不是展开列表');
+
+    // 最后一档（自定义）之后回到第一档。
+    settings.scaleMode.value = 5;
+    await tester.pump();
+    await tester.tap(find.byType(IconButton));
+    await tester.pump();
+    expect(tile.effectiveScaleMode, 0, reason: '循环必须回绕，不能停在最后一档');
+
+    // 居中提示的计时器收尾。
+    await tester.pump(kPlayerTipDuration);
+  });
+
+  testWidgets('画面尺寸：长按展开完整列表，且不会顺带循环一档', (tester) async {
+    final tile = _FakeScaleTile();
+    final settings = AppSettingsController.instance;
+    settings.scaleMode.value = 2;
+    final w = buildPlayerActionItem(
+      action: const PlayerAction(id: PlayerActionId.scale, title: '画面尺寸'),
+      host: PlayerHost.windowed,
+      target: tile,
+      page: tile,
+      textStyle: null,
+    );
+    // 长按会走 invokePlayerAction → showScaleModeInfo → 底部抽屉（要 Get 的 context）。
+    await tester.pumpWidget(GetMaterialApp(home: Scaffold(body: Center(child: w))));
+    await tester.pump();
+
+    await tester.longPress(find.byType(IconButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text("适应"), findsOneWidget, reason: '长按要展开完整列表');
+    expect(tile.effectiveScaleMode, 2, reason: '长按只开列表，不能把档位也顺带切了');
+
+    Get.back();
+    await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('画面尺寸：桌面右键等效长按，展开列表且不切档', (tester) async {
+    final tile = _FakeScaleTile();
+    final settings = AppSettingsController.instance;
+    settings.scaleMode.value = 2;
+    final w = buildPlayerActionItem(
+      action: const PlayerAction(id: PlayerActionId.scale, title: '画面尺寸'),
+      host: PlayerHost.windowed,
+      target: tile,
+      page: tile,
+      textStyle: null,
+    );
+    await tester.pumpWidget(GetMaterialApp(home: Scaffold(body: Center(child: w))));
+    await tester.pump();
+
+    await tester.tap(find.byType(IconButton), buttons: kSecondaryButton);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text("适应"), findsOneWidget, reason: '桌面右键要展开完整列表');
+    expect(tile.effectiveScaleMode, 2, reason: '右键只开列表，不能把档位也顺带切了');
+
+    Get.back();
+    await tester.pump(const Duration(milliseconds: 400));
   });
 }

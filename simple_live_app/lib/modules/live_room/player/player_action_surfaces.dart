@@ -95,7 +95,7 @@ void showQualitesInfo(
     return;
   }
   Utils.showRightDialog(
-    title: "清晰度",
+    title: kQualityPanelTitle,
     child: ListView.builder(
       padding: EdgeInsets.zero,
       itemCount: controller.qualities.length,
@@ -139,19 +139,18 @@ void showQualitesInfo(
 
 /// 弹幕设置弹层。
 ///
-/// [perStreamerShield] 由调用的那一层 surface 给：桌面条带／⋮（`invokePlayerAction`）
-/// 要的是「这一格主播」的屏蔽面板，传 true。移动端横屏全屏的底栏（
-/// `player_controls.dart` 的 `buildFullControls`）不传——移动端不进这套模型，那层在本体
-/// 收拢之前就没有这条入口，点了落的是全局屏蔽设置页，行为必须逐位保持原样。
-/// [rightPanel]＝容器（判据在调用方）；false 与竖屏主播同样落 `showDanmuSettingsSheet`，
-/// 那条本体本来就带 perStreamerShield，所以这里不再往下传。
+/// [perStreamerShield] 由调用的那一层 surface 给：桌面与多开格子要的是「这一格
+/// 主播」的屏蔽面板，传 true；移动端单画面沿用改造前的全局屏蔽页，传 false。
+/// [rightPanel]＝容器（判据在调用方）。竖屏主播与不落右侧面板的宿主都走
+/// `showDanmuSettingsSheet`，那里必须把 [perStreamerShield] 一起带下去——否则
+/// 触屏全屏会被底部抽屉的默认值悄悄改成按主播屏蔽。
 void showDanmakuSettings(
   LiveRoomController controller, {
   bool perStreamerShield = false,
   bool rightPanel = true,
 }) {
   if (controller.isVertical.value || !rightPanel) {
-    controller.showDanmuSettingsSheet();
+    controller.showDanmuSettingsSheet(perStreamerShield: perStreamerShield);
     return;
   }
   Utils.showRightDialog(
@@ -223,6 +222,18 @@ void showScaleModeInfo(
   );
 }
 
+/// 换台/关注列表那块右侧面板的标题。
+///
+/// 单独成常量是因为快捷键要认「此刻挂着的就是换台那块」（`G` 的开关语义），
+/// 标题写在两处就会出现「改了一处、另一处再也认不出」。
+const String kFollowUserPanelTitle = "关注列表";
+
+/// 清晰度右侧面板的标题（快捷键 `Q` 靠它判断「再按一次是收起」）。
+///
+/// 底部抽屉那份标题是「切换清晰度」（见 `LiveRoomController.showQualitySheet`），
+/// 两者容器不同、标题也不必强行一致；抽屉内部另认键，不走这个常量。
+const String kQualityPanelTitle = "清晰度";
+
 /// 换台／关注列表：**只有右侧面板这一种容器**，所以它没有 `rightPanel` 参数。
 ///
 /// 作者 2026-10-04 定的是「右侧面板仅在全屏时使用」＋「换台仅在全屏出现」
@@ -237,7 +248,7 @@ void showFollowUser(LiveRoomController controller) {
   }
 
   Utils.showRightDialog(
-    title: "关注列表",
+    title: kFollowUserPanelTitle,
     width: 400,
     child: Obx(
       () => Stack(

@@ -26,6 +26,40 @@ void main() {
       expect(w.difference(f), isEmpty, reason: '窗口化不该有全屏没有的动作');
     });
 
+    test('结构项不是动作：任何宿主都不进动作清单，默认左上角只有全屏有返回/标题', () {
+      for (final host in PlayerHost.values) {
+        final layout = resolvePlayerActions(
+          host: host,
+          availableWidth: 1200,
+        );
+        for (final actions in [
+          layout.all,
+          layout.topBar,
+          layout.bar,
+          layout.overflow,
+        ]) {
+          for (final id in [
+            PlayerActionId.title,
+            PlayerActionId.back,
+            PlayerActionId.more,
+          ]) {
+            expect(
+              actions.map((a) => a.id),
+              isNot(contains(id)),
+              reason: '$host 把 $id 混进了动作清单',
+            );
+          }
+        }
+        expect(
+          layout.topLeft.map((a) => a.id).toList(),
+          host == PlayerHost.fullscreen ? [PlayerActionId.back, PlayerActionId.title] : isEmpty,
+          reason: '$host 的左上角',
+        );
+        // 默认永远画「更多」；用户把 more 从自定义布局里删掉才为 false。
+        expect(layout.showMore, isTrue, reason: '$host');
+      }
+    });
+
     test('换台只在全屏与格子在场，窗口化／小窗没有这颗', () {
       expect(
         _all(
@@ -200,16 +234,19 @@ void main() {
         PlayerActionId.danmakuToggle,
         PlayerActionId.volume,
         PlayerActionId.pick,
-        PlayerActionId.fullscreenToggle,
+        // 画面尺寸占掉全屏那颗的位置：胶囊只放得下五件 chrome，
+        // 全屏仍有双击与 ⋮ 两个入口。
+        PlayerActionId.scale,
         PlayerActionId.closeTile,
       });
       expect(l.overflow.map((e) => e.id), contains(PlayerActionId.refresh));
       expect(l.overflow.map((e) => e.id), contains(PlayerActionId.quality));
+      expect(l.overflow.map((e) => e.id), contains(PlayerActionId.fullscreenToggle));
     });
   });
 
   group('小窗（PiP）', () {
-    test('小窗态平铺恰好四件，其余进 ⋮', () {
+    test('小窗态平铺恰好五件，其余进 ⋮', () {
       final l = resolvePlayerActions(
         host: PlayerHost.smallWindow,
         availableWidth: 360,
@@ -219,6 +256,7 @@ void main() {
         PlayerActionId.fullscreenToggle,
         PlayerActionId.danmakuToggle,
         PlayerActionId.volume,
+        PlayerActionId.scale,
       });
       expect(l.hasOverflow, isTrue);
       expect(l.overflow.map((e) => e.id), contains(PlayerActionId.screenshot));
@@ -282,7 +320,7 @@ void main() {
     });
 
     // 「装得下」指的是没有动作被**宽度**挤进 ⋮：windowed 下恒进 ⋮ 的只有 menuOnly
-    // 一档（spec §8 末行：页级「更多」＝这一列的 overflow 全集），宽到 4000 再没有
+    // 一档（spec §8 末行：OSD「更多」＝这一列的 overflow 全集），宽到 4000 再没有
     // 别的动作沉下去，⋮ 仍在。这里不读 PlayerAction.tier——tier 不是清单字段。
     test('装得下时没有动作是被宽度挤进 ⋮ 的', () {
       final l = resolvePlayerActions(
@@ -290,7 +328,6 @@ void main() {
         availableWidth: 4000,
       );
       expect(l.overflow.map((e) => e.id).toSet(), {
-        PlayerActionId.scale,
         PlayerActionId.share,
         PlayerActionId.copyUrl,
         PlayerActionId.openApp,
@@ -324,16 +361,15 @@ void main() {
     });
   });
 
-  group('页级「更多」', () {
-    // `live_room_page.showMore` 的桌面分支把 `layout.all` 整份递给 `showActionMenu`，
-    // 抽屉真正列出的行由 `actionableMenuItems` 这一处判定。钉四条：
-    // ① 内容＝全集（页级菜单是直达入口，不受条带宽度与顶簇/底栏拆分的影响）；
-    // ② 每个动作只一行——页级菜单原先那颗「小窗播放」包着 `Visibility(Platform.isAndroid)`
+  group('窗口化 OSD「更多」', () {
+    // 窗口化宿主的 `⋮` 把 `layout.all` 整份递给 `showActionMenu`（页级 AppBar 那颗
+    // 「更多」已并入这里），抽屉真正列出的行由 `actionableMenuItems` 这一处判定。钉四条：
+    // ① 内容＝全集（OSD 菜单是该场景唯一的完整入口，不受条带宽度与顶簇/底栏拆分的影响）；
+    // ② 每个动作只一行——原页级菜单那颗「小窗播放」曾包着 `Visibility(Platform.isAndroid)`
     //    被隐藏、视频区条带另给一份，同源后两份都要来自同一个清单，必须只剩一行；
     // ③ 抽屉里没有死行（`volume` 是悬停锚定件、`closeTile` 要格子的 index，
     //    两者在 `invokePlayerAction` 里是 no-op）；
-    // ④ 没有换台——它按宿主只在全屏／格子在场，页级这颗挂在窗口化的 AppBar 上，
-    //    清单取的正是 windowed 那一份（改造前的页级菜单本来也没有这条）。
+    // ④ 没有换台——它按宿主只在全屏／格子在场，窗口化这份清单里本来就没有这条。
     test('给足宽度时抽屉列出全集，且每个动作只一行', () {
       final l = resolvePlayerActions(
         host: PlayerHost.windowed,
@@ -360,7 +396,7 @@ void main() {
       expect(
         rows.map((e) => e.id),
         isNot(contains(PlayerActionId.pick)),
-        reason: '页级「更多」是窗口化的入口，换台只在全屏',
+        reason: '窗口化「更多」的清单里，换台只在全屏',
       );
       expect(
         rows.where((e) => e.id == PlayerActionId.smallWindow).length,
@@ -390,6 +426,35 @@ void main() {
         "复制链接",
         "APP 中打开",
       ]);
+    });
+
+    // 窗口化宿主的 `⋮` 恒列全集（`PlayerActionBar.menuItems = layout.all`），只要
+    // showMore 为真就一定会画出来。自定义布局把全部动作都摆进槽位时 hidden 为空，
+    // 若预算仍按「没有 ⋮」算，顶簇会超出可用宽 40px。
+    test('窗口化 ⋮ 恒列全集：hidden 为空时预算仍给它留位', () {
+      final base = resolvePlayerActions(
+        host: PlayerHost.windowed,
+        availableWidth: 1200,
+      );
+      final ids = [for (final a in base.all) a.id];
+      final total = base.all.fold<double>(0, (sum, a) => sum + a.slotWidth);
+      final custom = resolvePlayerActions(
+        host: PlayerHost.windowed,
+        availableWidth: total,
+        customLayout: {
+          PlayerLayoutSlot.topRight: [...ids, PlayerActionId.more],
+        },
+      );
+      expect(
+        custom.topBar.length,
+        ids.length - 1,
+        reason: '宽度恰好等于控件总和时，少的 40px 就是那颗恒在的 ⋮',
+      );
+      expect(
+        custom.overflow.map((e) => e.id),
+        contains(PlayerActionId.openApp),
+        reason: '被挤出来的是尾件，且它必须留在可打开的 overflow 里',
+      );
     });
   });
 

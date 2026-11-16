@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:remixicon/remixicon.dart';
+import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_views.dart';
@@ -86,7 +87,14 @@ class PlayerActionBar extends StatelessWidget {
     this.onCloseTile,
     this.hug = false,
     this.compact = false,
+    this.topBarRendered = true,
+    this.showMore = true,
+    this.menuItems,
   });
+
+  /// 这一层有没有真的画右上那一簇。移动端竖屏只有底栏，传 false：
+  /// resolver 已把顶簇的件并回 bar，这里不能再按 [hasTopCluster] 把它们滤一遍。
+  final bool topBarRendered;
 
   final PlayerHost host;
   final LiveRoomController target;
@@ -108,6 +116,17 @@ class PlayerActionBar extends StatelessWidget {
   /// true＝贴紧内容（格子胶囊：无界主轴的孩子，`Spacer` 会直接抛错）；
   /// false＝窗口化／全屏整幅底栏，保留 `Spacer` 把左右簇推向两端。
   final bool hug;
+
+  /// 当前场景还画不画「更多」。用户把它从布局移除后，未放入条带的动作不再有入口。
+  final bool showMore;
+
+  /// `⋮` 打开后列出的清单；null＝只列 [overflow]（条带放不下的那些）。
+  ///
+  /// 窗口化宿主传 `layout.all`：页级 AppBar 那颗「更多」已经拆掉，OSD 的 `⋮`
+  /// 成了这个场景唯一的完整入口，只列 overflow 会让「本来就在条带上」的动作
+  /// 在菜单里消失。全屏／小窗／格子仍只列 overflow——它们的条带就是全部动作的
+  /// 入口，没有第二个页面级菜单需要合并进来。
+  final List<PlayerAction>? menuItems;
 
   /// 底栏那一行：左簇 → 余量 → 右簇（末尾是 `⋮`，仅无顶栏的宿主画它）。
   ///
@@ -134,7 +153,7 @@ class PlayerActionBar extends StatelessWidget {
       // 有顶栏的宿主（窗口化／全屏）里，右上那一簇的件不占底栏；小窗与格子没有顶栏，
       // resolver 已经把同样的件留在 bar 里，这里再滤一次就会把它变孤儿——所以判据
       // 与 resolver 完全同一份（hasTopCluster），绝不各判各的。
-      if (hasTopCluster(host) && action.placeInTopBar) {
+      if (topBarRendered && hasTopCluster(host) && action.placeInTopBar) {
         continue;
       }
       var item = buildPlayerActionItem(
@@ -164,16 +183,20 @@ class PlayerActionBar extends StatelessWidget {
     // overflow 可能只装着 volume/closeTile 这两类抽屉里点不动的锚定件，
     // 那种时候 showActionMenu 会直接 return，画出来的 ⋮ 就是颗死按钮。
     // 所以两边都用 actionableMenuItems 这同一个判定，不在这儿另抄一份过滤。
-    final overflowButton = PlayerOverflowButton(
-      host: host,
-      target: target,
-      page: page,
-      overflow: overflow,
-      placement: PlayerActionPlacement.bottom,
-      iconSize: effectiveIconSize,
-      buttonStyle: buttonStyle,
-      onInteract: onInteract,
-    );
+    final overflowButton = showMore
+        ? PlayerOverflowButton(
+            host: host,
+            target: target,
+            page: page,
+            overflow: overflow,
+            menuItems: menuItems,
+            placement: PlayerActionPlacement.bottom,
+            iconSize: effectiveIconSize,
+            buttonStyle: buttonStyle,
+            onInteract: onInteract,
+            topBarRendered: topBarRendered,
+          )
+        : const SizedBox.shrink();
     return Row(
       mainAxisSize: hug ? MainAxisSize.min : MainAxisSize.max,
       children: [
@@ -213,14 +236,24 @@ class PlayerOverflowButton extends StatelessWidget {
     required this.overflow,
     required this.placement,
     required this.buttonStyle,
+    this.menuItems,
     this.iconSize = 24,
     this.onInteract,
+    this.topBarRendered = true,
   });
+
+  /// 与 [PlayerActionBar.topBarRendered] 同一口径：没有顶栏的那一层，
+  /// `⋮` 归底栏所有。
+  final bool topBarRendered;
 
   final PlayerHost host;
   final LiveRoomController target;
   final LiveRoomController page;
   final List<PlayerAction> overflow;
+
+  /// `⋮` 里列出的清单，null＝[overflow]。语义见 [PlayerActionBar.menuItems]。
+  final List<PlayerAction>? menuItems;
+
   final PlayerActionPlacement placement;
   final ButtonStyle buttonStyle;
   final double? iconSize;
@@ -228,10 +261,12 @@ class PlayerOverflowButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if ((placement == PlayerActionPlacement.top) != hasTopCluster(host)) {
+    final hasTop = hasTopCluster(host) && topBarRendered;
+    if ((placement == PlayerActionPlacement.top) != hasTop) {
       return const SizedBox.shrink();
     }
-    final rows = actionableMenuItems(overflow);
+    final items = menuItems ?? overflow;
+    final rows = actionableMenuItems(items);
     if (rows.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -244,7 +279,7 @@ class PlayerOverflowButton extends StatelessWidget {
         onInteract?.call();
         showActionMenu(
           title: "更多",
-          items: overflow,
+          items: items,
           rightPanel: usesRightPanelSurface(
             host,
             isDesktop: AppSettingsController.isDesktop,
@@ -259,6 +294,56 @@ class PlayerOverflowButton extends StatelessWidget {
       },
     );
   }
+}
+
+/// 左上角的播放标题（`标题 - 主播名`），宽度由调用方的 `Expanded` 决定。
+///
+/// 标题是布局项而不是可派发动作：没有 tooltip、没有点击行为，也不进 `⋮`。
+/// 省略号必须留在文字本身上——窗口变窄时让它先收缩，右上的图标簇与 `⋮` 不能被挤掉。
+Widget buildPlayerTitle(LiveRoomController page) {
+  return Obx(() {
+    final detail = page.detail.value;
+    final text = detail == null ? "" : "${detail.title} - ${detail.userName}";
+    return Text(
+      text,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(color: Colors.white, fontSize: 16),
+    );
+  });
+}
+
+/// 左上角槽位：返回与标题，按布局里的顺序渲染。
+///
+/// 两者都是结构项、都可以被用户从布局里移除；槽位为空时什么都不画
+/// （外面那层 `Expanded` 仍会把右上簇推到右边）。
+Widget buildPlayerTopLeft(
+  LiveRoomController controller,
+  List<PlayerAction> topLeft,
+) {
+  if (topLeft.isEmpty) {
+    return const SizedBox.shrink();
+  }
+  return Row(
+    children: [
+      for (var i = 0; i < topLeft.length; i++) ...[
+        if (topLeft[i].id == PlayerActionId.back)
+          IconButton(
+            tooltip: "退出全屏",
+            onPressed: controller.exitFull,
+            icon: const Icon(
+              Icons.arrow_back,
+              color: Colors.white,
+              size: 24,
+            ),
+          )
+        else if (topLeft[i].id == PlayerActionId.title)
+          Expanded(child: buildPlayerTitle(controller)),
+        if (i != topLeft.length - 1) AppStyle.hGap12,
+      ],
+    ],
+  );
 }
 
 /// 右上角那一簇的 widget（截图／换台／小窗…），不含 `⋮`（另调 [PlayerOverflowButton]）。
@@ -375,44 +460,91 @@ Widget buildPlayerActionItem({
       );
     case PlayerActionId.quality:
     case PlayerActionId.line:
+      final isQuality = action.id == PlayerActionId.quality;
       return Obx(
         () {
           // 字号随宿主尺寸定（条带 24 用 15，胶囊小图标用 13），颜色固定白。
           final labelFontSize = iconSize > 20 ? 15.0 : 13.0;
-          return TextButton(
-            style: TextButton.styleFrom(
-              textStyle: textStyle,
-              foregroundColor: Colors.white,
-              // 收缩支持：M3 默认 minimumSize 是 64×36——外层 Flexible 压到 64
-              // 以下时它顶不住，溢出照旧。宽度下限归零，高度维持默认 36，
-              // 观感（内容宽时）与原来逐像素一致。
-              minimumSize: const Size(0, 36),
-            ),
-            onPressed: () {
-              onInteract?.call();
-              invokePlayerAction(
-                host: host,
-                target: target,
-                page: page,
-                id: action.id,
-              );
-            },
-            // ⚠️ 子 Text 的 style 是「整体替换」而不是合并 TextButton 的 textStyle：
-            // `ButtonStyleButton.effectiveValue` 取 `widgetStyle ?? themeStyle ?? defaultStyle`
-            // 的第一份非空（见 live_room_page 里 _toolbarTextStyle 的同一陷阱），所以这里
-            // 只写 color/fontSize 会把 [textStyle] 带来的用户字族丢掉，清晰度／线路
-            // 就与同屏其它文字对不上。以 [textStyle] 为底再覆盖颜色字号，字族才留得住。
-            child: Text(
-              action.id == PlayerActionId.quality ? target.currentQualityInfo.value : target.currentLineInfo.value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: (textStyle ?? const TextStyle()).copyWith(
-                color: Colors.white,
-                fontSize: labelFontSize,
+          return shortcutTooltip(
+            // 文案沿用改造前移动端条带的「切换清晰度／切换线路」：桌面接共用
+            // renderer 之后这两颗文字按钮一直没有 tooltip。
+            label: isQuality ? '切换清晰度' : '切换线路',
+            // 清晰度有默认键 `Q`（键帽由 shortcutTooltip 画）；线路没有快捷键。
+            shortcut: shortcutForAction(action.id),
+            child: TextButton(
+              style: TextButton.styleFrom(
+                textStyle: textStyle,
+                foregroundColor: Colors.white,
+                // 收缩支持：M3 默认 minimumSize 是 64×36——外层 Flexible 压到 64
+                // 以下时它顶不住，溢出照旧。宽度下限归零，高度维持默认 36，
+                // 观感（内容宽时）与原来逐像素一致。
+                minimumSize: const Size(0, 36),
+              ),
+              onPressed: () {
+                onInteract?.call();
+                invokePlayerAction(
+                  host: host,
+                  target: target,
+                  page: page,
+                  id: action.id,
+                );
+              },
+              // ⚠️ 子 Text 的 style 是「整体替换」而不是合并 TextButton 的 textStyle：
+              // `ButtonStyleButton.effectiveValue` 取 `widgetStyle ?? themeStyle ?? defaultStyle`
+              // 的第一份非空（见 live_room_page 里 _toolbarTextStyle 的同一陷阱），所以这里
+              // 只写 color/fontSize 会把 [textStyle] 带来的用户字族丢掉，清晰度／线路
+              // 就与同屏其它文字对不上。以 [textStyle] 为底再覆盖颜色字号，字族才留得住。
+              child: Text(
+                isQuality ? target.currentQualityInfo.value : target.currentLineInfo.value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: (textStyle ?? const TextStyle()).copyWith(
+                  color: Colors.white,
+                  fontSize: labelFontSize,
+                ),
               ),
             ),
           );
         },
+      );
+    case PlayerActionId.scale:
+      // 单击＝在六档里循环（一次操作换一档），长按／右键＝展开原来那份完整列表。
+      // 单击**不走** `invokePlayerAction(scale)`：那条臂是「开列表」，正是这次
+      // 要省掉的那一步。
+      void openList() {
+        onInteract?.call();
+        invokePlayerAction(
+          host: host,
+          target: target,
+          page: page,
+          id: action.id,
+        );
+      }
+
+      return Obx(
+        () => shortcutTooltip(
+          label: "画面尺寸：${LiveRoomController.scaleModeLabel(target.effectiveScaleMode)}"
+              "（单击切换，长按/右键选择）",
+          shortcut: shortcutForAction(action.id),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            // 长按赢下竞技场后内层 IconButton 的 tap 会被取消，不会顺带循环一档。
+            onLongPress: openList,
+            // 桌面右键＝长按（项目内一致的桌面习惯：关注页右键预览等）。
+            // 触摸设备没有次要点击，这一项不参与。
+            onSecondaryTap: openList,
+            child: IconButton(
+              tooltip: null,
+              iconSize: iconSize,
+              style: buttonStyle,
+              icon: Icon(playerActionIcon(action.id), color: Colors.white),
+              onPressed: () {
+                onInteract?.call();
+                target.cycleScaleMode();
+              },
+            ),
+          ),
+        ),
       );
     case PlayerActionId.volume:
       return VolumeActionWidget(

@@ -48,11 +48,12 @@ void invokePlayerAction({
     case PlayerActionId.danmakuSettings:
       // 容器跟着宿主走（见函数头的 [host]）：桌面窗口化落底部抽屉，全屏／小窗／格子
       // 落右侧面板。竖屏主播在这些实现内部另外还有一条落底部抽屉的兜底。
-      // perStreamerShield 在这条臂上恒 true：调到这里的一定是桌面／格子那几层，
-      // 要的是这一格主播自己的屏蔽面板（移动端横屏全屏那层不走这里，见平台门）。
+      // perStreamerShield：桌面与格子要「这一格主播」的屏蔽面板；移动端单画面沿用
+      // 改造前的全局屏蔽页（`buildFullControls` 当时就没传这个参数）。触屏一律落
+      // 底部抽屉，所以这条旗标必须由 showDanmakuSettings 继续往下带。
       showDanmakuSettings(
         target,
-        perStreamerShield: true,
+        perStreamerShield: AppSettingsController.isDesktop || host == PlayerHost.tile,
         rightPanel: rightPanel,
       );
     case PlayerActionId.screenshot:
@@ -64,6 +65,13 @@ void invokePlayerAction({
     case PlayerActionId.scale:
       showScaleModeInfo(target, rightPanel: rightPanel);
     case PlayerActionId.smallWindow:
+      // 移动端的小窗是系统 PiP（Android），不是桌面那套窗口级 smallWindow 状态：
+      // 走 `enablePIP`，否则手机全屏顶栏那颗按钮会落进桌面的 `enterSmallWindow`
+      // 空实现（平台门内什么都不做），看起来就是点了没反应。
+      if (!AppSettingsController.isDesktop) {
+        page.enablePIP();
+        return;
+      }
       // 小窗态下同一个位置的动作是「退出小窗」，由 renderer 换 title，这里只看状态。
       // WHY 旗标读 page 而不是 target：这两面旗标只被「调用的接收者」写
       // （enterFullScreen/exitFull/enterSmallWindow 写自己的，见
@@ -120,6 +128,15 @@ void invokePlayerAction({
       VolumeTarget.tile(target).toggleMute();
     case PlayerActionId.closeTile:
       break;
+    case PlayerActionId.title:
+      // 标题是纯展示项，不进动作清单；真被误派发也什么都不做。
+      break;
+    case PlayerActionId.back:
+      // 返回键由 renderer 直接驱动 exitFull，不进 `⋮`。
+      break;
+    case PlayerActionId.more:
+      // 「更多」按钮由 renderer 单独画，本身不派发动作。
+      break;
   }
 }
 
@@ -145,9 +162,9 @@ List<PlayerAction> actionableMenuItems(List<PlayerAction> items) {
 
 /// `⋮` 的内容：按清单顺序列出「图标 + 标题」，容器由调用方给。
 ///
-/// [rightPanel]＝true 开右侧面板（全屏／小窗／格子），false 开底部抽屉（桌面窗口化、
-/// 页级 AppBar 那颗「更多」）。判据与清单类弹层同一份（`usesRightPanelSurface`），
-/// 别在这里再问一次平台。移动端不会走到这里（平台门短路）。
+/// [rightPanel]＝true 开右侧面板（全屏／小窗／格子），false 开底部抽屉（桌面窗口化）。
+/// 判据与清单类弹层同一份（`usesRightPanelSurface`），
+/// 别在这里再问一次平台。移动端单画面/多开格子同样走这里，容器由判据统一给。
 ///
 /// [items] 允许直接把 resolver 的 `layout.overflow` 递进来，所以行先过
 /// [actionableMenuItems]（滤由它一处定义，与条带那颗 `⋮` 的可见性同源）。
@@ -171,7 +188,7 @@ void showActionMenu({
           title: Text(item.title),
           onTap: () {
             // 收起的是自己那块容器：右侧面板归 hideRightDialog，
-            // 底部抽屉是模态路由，只能 Get.back（与页级「更多」改造前同一写法）。
+            // 底部抽屉是模态路由，只能 Get.back。
             if (rightPanel) {
               Utils.hideRightDialog();
             } else {
@@ -213,6 +230,9 @@ IconData playerActionIcon(PlayerActionId id) {
     PlayerActionId.openApp => Icons.open_in_new,
     PlayerActionId.volume => Icons.volume_up,
     PlayerActionId.muteTile => Icons.volume_off,
+    PlayerActionId.title => Icons.title,
+    PlayerActionId.back => Icons.arrow_back,
+    PlayerActionId.more => Icons.more_horiz,
   };
 }
 

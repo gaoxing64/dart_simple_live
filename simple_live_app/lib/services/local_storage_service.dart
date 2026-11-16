@@ -222,6 +222,12 @@ class LocalStorageService extends GetxService {
   /// 是否启用自定义键位（关＝全部走默认值，覆盖表保留但不生效）
   static const String kPlayerShortcutsCustom = "PlayerShortcutsCustom";
 
+  /// 播放器控制项布局的**用户覆盖表**（JSON 字符串，见 `player_layout.dart`）。
+  ///
+  /// 只存被用户改过的宿主；一个宿主都没改时是空串。键名用枚举的 `name`
+  /// 而不是序号：将来插入新的宿主/槽位/动作时，旧配置不会错位。
+  static const String kPlayerLayout = "PlayerLayout";
+
   /// 小窗隐藏弹幕
   static const String kPIPHideDanmu = "PIPHideDanmu";
 

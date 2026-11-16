@@ -17,8 +17,6 @@ import 'package:simple_live_app/modules/live_room/multi_play/multi_play_grid.dar
 import 'package:simple_live_app/models/layout/multi_play_layout.dart';
 import 'package:simple_live_app/modules/live_room/multi_play/multi_play_selection.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_bar.dart';
-import 'package:simple_live_app/modules/live_room/player/player_action_views.dart';
-import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controls.dart';
 import 'package:simple_live_app/modules/live_room/player/player_fit.dart';
 import 'package:simple_live_app/modules/live_room/player/player_shortcuts.dart';
@@ -156,7 +154,10 @@ class LiveRoomPage extends GetView<LiveRoomController> {
             title: Obx(
               () => Text(room.detail.value?.title ?? "直播间"),
             ),
-            actions: buildAppbarActions(context),
+            actions: buildAppbarActions(
+              // 竖屏没有右侧面板，收起/展开无从谈起；横屏才给这颗开关。
+              showChatToggle: orientation == Orientation.landscape,
+            ),
           ),
           body: orientation == Orientation.portrait ? buildPhoneUI(context) : buildTabletUI(context),
         );
@@ -245,7 +246,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
   }
 
   /// 横屏骨架：左视频、右聊天栏。侧栏宽度可拖拽（约束见 [sidebar_layout]），
-  /// 布局形态与 DEV 分支一致：侧栏始终显示，底栏是一条跨整窗的单行。
+  /// 也能从 AppBar 整块收起/展开；底栏是一条跨整窗的单行。
   ///
   /// 分隔条**不占布局宽度**：它浮在视频与侧栏的交界线上（Stack 叠层），
   /// 竖线正好落在交界处。以前它作为 Row 的第三个孩子占 12px，竖线画在这 12px
@@ -256,6 +257,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
       builder: (context, constraints) {
         return Obx(() {
           final settings = AppSettingsController.instance;
+          final sidebarVisible = controller.sidebarVisible.value;
           // 分隔条已改成叠层，可用宽不必再扣掉它，视频区的 320 下限才是真的。
           final sidebarWidth = resolveLiveRoomSidebarWidth(
             desired: settings.roomSidebarWidth.value,
@@ -274,7 +276,8 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                         Expanded(
                           child: buildLiveRoomVideoArea(),
                         ),
-                        SizedBox(
+                        CollapsibleSidebar(
+                          visible: sidebarVisible,
                           width: sidebarWidth,
                           child: buildChatColumn(context),
                         ),
@@ -282,28 +285,31 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                     ),
                     // 热区横跨交界线（左右各半），竖线正好压在交界上；
                     // 侧栏内容从交界线开始，中间不再夹一段空带。
-                    Positioned(
-                      top: 0,
-                      bottom: 0,
-                      right: sidebarWidth - kLiveRoomSidebarHandleWidth / 2,
-                      width: kLiveRoomSidebarHandleWidth,
-                      child: _SidebarResizeHandle(
-                        width: sidebarWidth,
-                        onWidthChanged: (width) {
-                          // 拖动期间只改内存值：每个像素写一次 Hive 既没必要也卡。
-                          settings.setRoomSidebarWidth(width, persist: false);
-                        },
-                        onWidthChangeEnd: () {
-                          // 松手才落盘；多开下限按新的侧栏宽度重算。
-                          settings.setRoomSidebarWidth(
-                            settings.roomSidebarWidth.value,
-                          );
-                          if (controller.multiPlay.isActive) {
-                            controller.multiPlay.refreshWindowFloor();
-                          }
-                        },
+                    // 收起后没有交界线可拖：这颗按钮会跟着面板一起消失，
+                    // 展开入口留在 AppBar（见 buildAppbarActions）。
+                    if (sidebarVisible)
+                      Positioned(
+                        top: 0,
+                        bottom: 0,
+                        right: sidebarWidth - kLiveRoomSidebarHandleWidth / 2,
+                        width: kLiveRoomSidebarHandleWidth,
+                        child: _SidebarResizeHandle(
+                          width: sidebarWidth,
+                          onWidthChanged: (width) {
+                            // 拖动期间只改内存值：每个像素写一次 Hive 既没必要也卡。
+                            settings.setRoomSidebarWidth(width, persist: false);
+                          },
+                          onWidthChangeEnd: () {
+                            // 松手才落盘；多开下限按新的侧栏宽度重算。
+                            settings.setRoomSidebarWidth(
+                              settings.roomSidebarWidth.value,
+                            );
+                            if (controller.multiPlay.isActive) {
+                              controller.multiPlay.refreshWindowFloor();
+                            }
+                          },
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -1342,181 +1348,41 @@ class LiveRoomPage extends GetView<LiveRoomController> {
     );
   }
 
-  List<Widget> buildAppbarActions(BuildContext context) {
-    return [
-      IconButton(
-        tooltip: "更多",
-        onPressed: () {
-          showMore();
-        },
-        icon: const Icon(Icons.more_horiz),
-      ),
-    ];
-  }
-
-  /// 房间菜单。
+  /// AppBar 右上角。原先那颗「更多」的清单已并入 OSD 的 `⋮`（见
+  /// `player_controls.dart` 里窗口化宿主的 `menuItems`），这里只剩聊天面板开关：
+  /// 标题栏是这个面板唯一的常驻入口——OSD 会随播放自动隐藏，收起来以后就再也
+  /// 找不到地方把它叫回来。
   ///
-  /// 桌面走视频区同一份动作清单（`resolvePlayerActions` + `showActionMenu`），移动端仍
-  /// 是下面那份底部抽屉清单——移动端不进这套模型，两条分支各管一个平台，内容不再两处各写一份。
-  /// 两支**容器相同**（都是底部抽屉：这页此刻就是窗口化），只是清单同源。
-  ///
-  /// 多开时的分工：路由级动作（刷新 / 清晰度 / 线路 / 截图 / 分享 / 链接 / 播放信息，
-  /// 以及可按格独立的画面尺寸）跟着聚焦格（[room]）走；定时关闭、小窗、全屏是窗口级，
-  /// 恒走页面主格（[controller]）——四路各跑一份倒计时或直接 `exit(0)` 是不能接受的。
-  /// 桌面把这条分工交给 `invokePlayerAction` 的 target/page（窗口级只认 page），移动分支
-  /// 逐条写死；多开只在桌面可用（`MultiPlaySession` 按平台门短路），那里 [room] 与
-  /// [controller] 恒为同一个控制器，两支说法一致。
-  void showMore() {
-    if (!Platform.isAndroid && !Platform.isIOS) {
-      // 与视频区条带同一份清单：两处内容同源，不再各写一份 ListTile。
-      final layout = resolvePlayerActions(
-        host: PlayerHost.windowed,
-        // 抽屉不受条带宽度约束：给足宽度让全部动作进 overflow 之外的部分也列出来
-        availableWidth: 4000,
-        isVertical: room.isVertical.value,
-        hasQuality: room.hasMultipleQualities,
-        hasLine: room.hasMultipleLines,
-      );
-      showActionMenu(
-        title: "更多",
-        // 页级这颗「更多」本来就挂在窗口化的 AppBar 上，容器跟着窗口化走＝底部抽屉
-        // （改造前它就是 `showModalBottomSheet`，行内再落各自的底部 sheet）。
-        rightPanel: false,
-        // 页级菜单列**全集**，当直达入口用——它不是「条带放不下的那些」那份子集。
-        // 用 `layout.all`（= `_kAllActions` 的声明顺序）而不是 bar+overflow 现拼：
-        // 拆簇之后「平铺的」分顶簇与底栏两份，现拼出来的顺序与条带里的不一致。
-        // 抽屉里点了没反应的锚定件（volume）由 showActionMenu 内部的
-        // actionableMenuItems 统一滤掉，这里不再另判一次。
-        items: layout.all,
-        onSelect: (id) => invokePlayerAction(
-          host: PlayerHost.windowed,
-          target: room,
-          page: controller,
-          id: id,
-        ),
-      );
-      return;
+  /// 只在横屏出现：竖屏的聊天在视频下方，没有「右侧面板」可收。
+  List<Widget> buildAppbarActions({required bool showChatToggle}) {
+    if (!showChatToggle) {
+      return const [];
     }
-    // 移动端：原来的底部抽屉清单原样保留（不进模型）。
-    showModalBottomSheet(
-      context: Get.context!,
-      constraints: const BoxConstraints(
-        maxWidth: 600,
-      ),
-      isScrollControlled: true,
-      builder: (sheetContext) => Container(
-        padding: EdgeInsets.only(
-          bottom: AppStyle.bottomBarHeightOf(sheetContext),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.refresh),
-              title: const Text("刷新"),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () {
-                room.refreshRoom();
-              },
+    return [
+      Obx(() {
+        final visible = controller.sidebarVisible.value;
+        return IconButton(
+          key: const ValueKey("live-room-chat-toggle"),
+          // tooltip 说的是**按下去会发生什么**，与图标方向同一侧语义：面板开着
+          // 时箭头朝右＝收进右边，关掉时朝左＝从右边展开。
+          tooltip: visible ? "收起右侧聊天面板" : "展开右侧聊天面板",
+          onPressed: controller.toggleSidebar,
+          icon: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            switchInCurve: Curves.easeOut,
+            switchOutCurve: Curves.easeIn,
+            transitionBuilder: (child, animation) => ScaleTransition(
+              scale: animation,
+              child: FadeTransition(opacity: animation, child: child),
             ),
-            ListTile(
-              leading: const Icon(Icons.play_circle_outline),
-              trailing: const Icon(Icons.chevron_right),
-              title: const Text("切换清晰度"),
-              onTap: () {
-                Get.back();
-                room.showQualitySheet();
-              },
+            child: Icon(
+              visible ? Icons.keyboard_double_arrow_right : Icons.keyboard_double_arrow_left,
+              key: ValueKey(visible),
             ),
-            ListTile(
-              leading: const Icon(Icons.switch_video_outlined),
-              title: const Text("切换线路"),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () {
-                Get.back();
-                room.showPlayUrlsSheet();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.aspect_ratio_outlined),
-              title: const Text("画面尺寸"),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () {
-                Get.back();
-                // 跟其余路由级动作一样走聚焦格（见 showMore 的说明）；
-                // 原来写的是页面主格，多开时点完只有第 1 路变。
-                room.showPlayerSettingsSheet();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.camera_alt_outlined),
-              title: const Text("截图"),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () {
-                room.saveScreenshot();
-              },
-            ),
-            Visibility(
-              visible: Platform.isAndroid,
-              child: ListTile(
-                leading: const Icon(Icons.picture_in_picture),
-                title: const Text("小窗播放"),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () {
-                  Get.back();
-                  controller.enablePIP();
-                },
-              ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.timer_outlined),
-              title: const Text("定时关闭"),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () {
-                Get.back();
-                controller.showAutoExitSheet();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.share_sharp),
-              title: const Text("分享直播间"),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () {
-                Get.back();
-                room.share();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.copy),
-              title: const Text("复制链接"),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () {
-                Get.back();
-                room.copyUrl();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.open_in_new),
-              title: const Text("APP 中打开"),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () {
-                Get.back();
-                room.openNaviteAPP();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.info_outline_rounded),
-              title: const Text("播放信息"),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () {
-                Get.back();
-                room.showDebugInfo();
-              },
-            ),
-          ],
-        ),
-      ),
-    );
+          ),
+        );
+      }),
+    ];
   }
 
   String parseDuration(int sec) {
@@ -1603,6 +1469,96 @@ class _SidebarResizeHandleState extends State<_SidebarResizeHandle> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 可收起的右侧聊天面板。
+///
+/// 收起只动**宽度**、内容保持展开时的排版（`OverflowBox` 固定按目标宽度布局再
+/// `ClipRect` 裁掉），所以动画途中聊天气泡不会跟着变窄重排——宽度从 320 掉到 0
+/// 的 220ms 里若实时重排，每一帧的文字回流与滚动位置跳动比「面板滑出去」更显眼。
+///
+/// 宽度由动画自己插值，不用 `AnimatedContainer`：拖分隔条时 [width] 每帧都在变，
+/// 隐式动画会去追一个一直在跑的目标，手感会发黏。
+class CollapsibleSidebar extends StatefulWidget {
+  const CollapsibleSidebar({
+    super.key,
+    required this.visible,
+    required this.width,
+    required this.child,
+  });
+
+  final bool visible;
+  final double width;
+  final Widget child;
+
+  @override
+  State<CollapsibleSidebar> createState() => _CollapsibleSidebarState();
+}
+
+class _CollapsibleSidebarState extends State<CollapsibleSidebar> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    value: widget.visible ? 1 : 0,
+  );
+  late final Animation<double> _progress = CurvedAnimation(
+    parent: _controller,
+    curve: Curves.easeOutCubic,
+  );
+
+  @override
+  void didUpdateWidget(covariant CollapsibleSidebar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.visible != oldWidget.visible) {
+      widget.visible ? _controller.forward() : _controller.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _progress,
+      child: widget.child,
+      builder: (context, child) {
+        final width = widget.width * _progress.value;
+        // 宽度到 0 也不摘掉 child：聊天列表的状态（滚动位置、局部 State）应该在
+        // 再展开时还在，而这里一换 `SizedBox.shrink` 就会把整棵子树卸载。
+        //
+        // 但只裁剪是不够的：`ClipRect` 不管语义、焦点与 Ticker，收起后 Tab 仍能
+        // 走到看不见的聊天控件、读屏仍会念整片聊天、加载动画也还在出帧。收起期间
+        // 一并停掉这四条通路（与 `widgets/ticker_offstage.dart` 同一思路），展开
+        // 时立刻恢复。
+        return SizedBox(
+          width: width,
+          child: ClipRect(
+            child: OverflowBox(
+              // 左对齐：面板宽度收缩时内容跟着交界线一起往右滑出去，
+              // 而不是先被画面从左边盖住一半。
+              alignment: Alignment.centerLeft,
+              minWidth: widget.width,
+              maxWidth: widget.width,
+              child: TickerMode(
+                enabled: widget.visible,
+                child: ExcludeSemantics(
+                  excluding: !widget.visible,
+                  child: ExcludeFocus(
+                    excluding: !widget.visible,
+                    child: child!,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

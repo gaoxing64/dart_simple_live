@@ -23,10 +23,12 @@ import 'package:simple_live_app/app/utils/sandbox.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/models/db/follow_user_block.dart';
 import 'package:simple_live_app/models/db/history.dart';
+import 'package:simple_live_app/models/shortcut_binding.dart';
 import 'package:simple_live_app/modules/live_room/danmaku_merge_plan.dart';
 import 'package:simple_live_app/modules/live_room/player/danmaku_emoticon.dart';
 import 'package:simple_live_app/modules/live_room/player/playback_starvation_detector.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controller.dart';
+import 'package:simple_live_app/modules/live_room/player/player_shortcut_dismiss.dart';
 import 'package:simple_live_app/modules/live_room/multi_play/multi_play_session.dart';
 import 'package:simple_live_app/modules/live_room/multi_play/multi_play_volume.dart';
 import 'package:simple_live_app/modules/settings/danmu_settings_page.dart';
@@ -135,6 +137,14 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   @override
   bool get allowsWindowOps => !isSecondaryTile;
 
+  /// 横屏右侧聊天面板是否展开。
+  ///
+  /// 页面级、会话内、不落盘：这是「这一场想不想看聊天」的临时选择，按房间记住反而
+  /// 会让下次进来莫名其妙少一块面板。竖屏没有右侧面板，这个值不参与那里的布局。
+  final RxBool sidebarVisible = true.obs;
+
+  void toggleSidebar() => sidebarVisible.value = !sidebarVisible.value;
+
   /// 这一路相对基准音量的系数（0~1）。1 = 按焦点（及可选压低）规则算出来的值，0 = 静音。
   ///
   /// 格子底栏的音量按钮改的就是它：点一下在 0 与上次的值之间切换，悬停滑条可细调。
@@ -157,6 +167,45 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   void setTileScaleMode(int mode) {
     scaleModeOverride.value = mode;
     updateScaleMode();
+  }
+
+  /// 画面尺寸的档数（与 [buildScaleModeRadioList] 的六行一一对应）。
+  static const int kScaleModeCount = 6;
+
+  /// 某一档的显示名：循环读数、tooltip 与弹层标题共用，不各写一份。
+  static String scaleModeLabel(int mode) => switch (mode) {
+        1 => "拉伸",
+        2 => "铺满",
+        3 => "16:9",
+        4 => "4:3",
+        5 => "自定义",
+        _ => "适应",
+      };
+
+  /// 写入一档画面尺寸。
+  ///
+  /// 多开时按格写覆盖值，单画面写全局并清掉本格的会话覆盖——与弹层列表原来
+  /// 那段逻辑逐字同源；OSD 的单击循环也走这里，两条入口不会写出两种结果。
+  void setScaleModeValue(int mode) {
+    if (multiPlay.isActive) {
+      setTileScaleMode(mode);
+      return;
+    }
+    // 从多开退回单画面时本格可能还留着会话期的覆盖值：既然这次写的是
+    // 全局设置，就把它一并清掉，否则本格有效值仍被覆盖值主导，
+    // 单选钮点完会跳回旧值。
+    scaleModeOverride.value = null;
+    AppSettingsController.instance.setScaleMode(mode);
+    updateScaleMode();
+  }
+
+  /// OSD 上的画面尺寸：单击在六档里循环到下一档，并在画面中央给出读数。
+  ///
+  /// 长按展开完整列表那条入口由 renderer 接到 [buildScaleModeRadioList]。
+  void cycleScaleMode() {
+    final next = (effectiveScaleMode + 1) % kScaleModeCount;
+    setScaleModeValue(next);
+    showCenterTip("画面尺寸：${scaleModeLabel(next)}");
   }
 
   /// 静音前的系数，取消静音时还原。
@@ -2095,19 +2144,19 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   }
 
   /// 底部打开弹幕设置
-  void showDanmuSettingsSheet() {
+  ///
+  /// [perStreamerShield] 决定「关键词屏蔽」落到按主播的屏蔽面板（true）还是全局
+  /// 屏蔽设置页（false）。底部抽屉这条入口改造前就带这个入口，所以默认 true；
+  /// 调用方按 surface 传入，别让移动端沿用改造前全局屏蔽页的路径被顺手改掉。
+  void showDanmuSettingsSheet({bool perStreamerShield = true}) {
     Utils.showBottomSheet(
       title: "弹幕设置",
       child: ListView(
         padding: AppStyle.edgeInsetsA12,
         children: [
-          // 落到底部抽屉的三个宿主（移动非全屏底栏、页面「更多设置」面板、竖屏主播
-          // 兜底）改前就有这条入口，所以这里恒给 true。唯独移动横屏全屏不落这儿：
-          // 它经 `showDanmakuSettings` 进右侧抽屉，那一层的 perStreamerShield 是关的。
-          // 「移动端逐位不变」钉的是全屏那一层，别把它也算成底部抽屉的宿主再补 true。
           buildDanmuSettingsBody(
             onDismiss: () => Get.back(),
-            perStreamerShield: true,
+            perStreamerShield: perStreamerShield,
           ),
         ],
       ),
@@ -2117,49 +2166,53 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   void showQualitySheet() {
     Utils.showBottomSheet(
       title: "切换清晰度",
-      child: RadioGroup(
-        groupValue: currentQuality,
-        onChanged: (e) async {
-          Get.back();
-          currentQuality = e ?? 0;
-          await getPlayUrl();
-        },
-        child: ListView.builder(
-          itemCount: qualities.length,
-          itemBuilder: (_, i) {
-            var item = qualities[i];
-            return ListTile(
-              leading: Radio<int>(
-                // 选中值/回调由外层 `RadioGroup` 统一提供（新 API）。
-                // 这里再写一遍 `groupValue` / `onChanged` 会触发
-                // `deprecated_member_use`（v3.32 之后废弃），而且两处回调会打架。
-                value: i,
-              ),
-              title: Text(item.quality),
-              trailing: IconButton(
-                tooltip: "复制直链",
-                icon: const Icon(Icons.copy),
-                onPressed: () async {
-                  try {
-                    var playUrl = await site.liveSite.getPlayUrls(detail: detail.value!, quality: item);
-                    if (playUrl.urls.isNotEmpty) {
-                      Utils.copyToClipboard(playUrl.urls.first);
-                      SmartDialog.showToast("已复制直链");
-                    } else {
-                      SmartDialog.showToast("无法获取播放链接");
-                    }
-                  } catch (e) {
-                    SmartDialog.showToast("获取直链失败: $e");
-                  }
-                },
-              ),
-              onTap: () async {
-                Get.back();
-                currentQuality = i;
-                await getPlayUrl();
-              },
-            );
+      // 抽屉会接管键盘焦点：Q 的收起循环要在抽屉内部自己认（见 dismissOnShortcut）。
+      child: dismissOnShortcut(
+        PlayerShortcut.quality,
+        RadioGroup(
+          groupValue: currentQuality,
+          onChanged: (e) async {
+            Get.back();
+            currentQuality = e ?? 0;
+            await getPlayUrl();
           },
+          child: ListView.builder(
+            itemCount: qualities.length,
+            itemBuilder: (_, i) {
+              var item = qualities[i];
+              return ListTile(
+                leading: Radio<int>(
+                  // 选中值/回调由外层 `RadioGroup` 统一提供（新 API）。
+                  // 这里再写一遍 `groupValue` / `onChanged` 会触发
+                  // `deprecated_member_use`（v3.32 之后废弃），而且两处回调会打架。
+                  value: i,
+                ),
+                title: Text(item.quality),
+                trailing: IconButton(
+                  tooltip: "复制直链",
+                  icon: const Icon(Icons.copy),
+                  onPressed: () async {
+                    try {
+                      var playUrl = await site.liveSite.getPlayUrls(detail: detail.value!, quality: item);
+                      if (playUrl.urls.isNotEmpty) {
+                        Utils.copyToClipboard(playUrl.urls.first);
+                        SmartDialog.showToast("已复制直链");
+                      } else {
+                        SmartDialog.showToast("无法获取播放链接");
+                      }
+                    } catch (e) {
+                      SmartDialog.showToast("获取直链失败: $e");
+                    }
+                  },
+                ),
+                onTap: () async {
+                  Get.back();
+                  currentQuality = i;
+                  await getPlayUrl();
+                },
+              );
+            },
+          ),
         ),
       ),
     );
@@ -2209,19 +2262,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     return Obx(
       () => RadioGroup(
         groupValue: effectiveScaleMode,
-        onChanged: (e) {
-          final mode = e ?? 0;
-          if (multiPlay.isActive) {
-            setTileScaleMode(mode);
-          } else {
-            // 从多开退回单画面时本格可能还留着会话期的覆盖值：既然这次写的是
-            // 全局设置，就把它一并清掉，否则本格有效值仍被覆盖值主导，
-            // 单选钮点完会跳回旧值。
-            scaleModeOverride.value = null;
-            AppSettingsController.instance.setScaleMode(mode);
-            updateScaleMode();
-          }
-        },
+        // 写入口与 OSD 单击循环同源（setScaleModeValue），两边不会各写各的。
+        onChanged: (e) => setScaleModeValue(e ?? 0),
         child: Column(
           children: [
             RadioListTile(
@@ -2433,52 +2475,56 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   void showFollowUserSheet() {
     Utils.showBottomSheet(
       title: "关注列表",
-      child: Obx(
-        () => Stack(
-          children: [
-            RefreshIndicator(
-              onRefresh: FollowService.instance.refresh,
-              child: ListView.builder(
-                itemCount: FollowService.instance.liveList.length,
-                itemBuilder: (_, i) {
-                  var item = FollowService.instance.liveList[i];
-                  return Obx(
-                    () => FollowUserItem(
-                      item: item,
-                      playing: rxSite.value.id == item.siteId && rxRoomId.value == item.roomId,
-                      onTap: () {
-                        Get.back();
-                        // 多画面模式下挑选的是「加入哪一格」，单画面模式仍是切换当前房间
-                        multiPlay.onFollowItemTap(
-                          Sites.allSites[item.siteId]!,
-                          item.roomId,
-                        );
-                      },
-                    ),
-                  );
-                },
-              ),
-            ),
-            // 开播状态还没到（冷启动直接进直播间时 onInit 触发的那一轮）：
-            // 空列表不等于「没人播」，先给加载反馈，别让人以为关注丢了。
-            if (FollowService.instance.updating.value && FollowService.instance.liveList.isEmpty)
-              const Positioned.fill(
-                child: IgnorePointer(
-                  child: Center(child: M3ELoadingIndicator()),
+      // 竖屏/进入抽屉的换台也走 G 的循环：抽屉内部自己认 G。
+      child: dismissOnShortcut(
+        PlayerShortcut.pick,
+        Obx(
+          () => Stack(
+            children: [
+              RefreshIndicator(
+                onRefresh: FollowService.instance.refresh,
+                child: ListView.builder(
+                  itemCount: FollowService.instance.liveList.length,
+                  itemBuilder: (_, i) {
+                    var item = FollowService.instance.liveList[i];
+                    return Obx(
+                      () => FollowUserItem(
+                        item: item,
+                        playing: rxSite.value.id == item.siteId && rxRoomId.value == item.roomId,
+                        onTap: () {
+                          Get.back();
+                          // 多画面模式下挑选的是「加入哪一格」，单画面模式仍是切换当前房间
+                          multiPlay.onFollowItemTap(
+                            Sites.allSites[item.siteId]!,
+                            item.roomId,
+                          );
+                        },
+                      ),
+                    );
+                  },
                 ),
               ),
-            if (Platform.isLinux || Platform.isWindows || Platform.isMacOS)
-              Positioned(
-                right: 12,
-                bottom: 12,
-                child: Obx(
-                  () => DesktopRefreshButton(
-                    refreshing: FollowService.instance.updating.value,
-                    onPressed: FollowService.instance.refresh,
+              // 开播状态还没到（冷启动直接进直播间时 onInit 触发的那一轮）：
+              // 空列表不等于「没人播」，先给加载反馈，别让人以为关注丢了。
+              if (FollowService.instance.updating.value && FollowService.instance.liveList.isEmpty)
+                const Positioned.fill(
+                  child: IgnorePointer(
+                    child: Center(child: M3ELoadingIndicator()),
                   ),
                 ),
-              ),
-          ],
+              if (Platform.isLinux || Platform.isWindows || Platform.isMacOS)
+                Positioned(
+                  right: 12,
+                  bottom: 12,
+                  child: Obx(
+                    () => DesktopRefreshButton(
+                      refreshing: FollowService.instance.updating.value,
+                      onPressed: FollowService.instance.refresh,
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );

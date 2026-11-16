@@ -12,6 +12,8 @@ import 'package:simple_live_app/models/db/follow_snapshot.dart';
 import 'package:simple_live_app/models/layout/multi_play_layout.dart';
 import 'package:simple_live_app/models/layout/sidebar_layout.dart';
 import 'package:simple_live_app/models/shortcut_binding.dart';
+import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
+import 'package:simple_live_app/modules/live_room/player/player_layout.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
 
 class AppSettingsController extends GetxController {
@@ -173,6 +175,8 @@ class AppSettingsController extends GetxController {
     loadAggregateSearchEnabled();
 
     loadShortcuts();
+
+    loadPlayerLayout();
 
     // 「自定义键位」开关比覆盖表晚出现：从旧版本升上来的用户覆盖表里已经有内容，
     // 若缺省按「关」处理，他们之前改的键会静默失效。所以缺省值取「覆盖表是否为空」，
@@ -805,6 +809,252 @@ class AppSettingsController extends GetxController {
     }
     shortcutOverrides.value = <PlayerShortcut, ShortcutBinding?>{};
     _saveShortcutOverrides();
+  }
+
+  /// 播放器布局只有**一份通用配置**：四槽位全序，四个宿主默认都投影自它。
+  ///
+  /// null＝用户从没配过，各宿主仍走自己的默认 resolver，渲染行为与改造前一致。
+  /// 每次变更换一个新实例写回——GetX 的 `==` 是同一性比较，原地改内容不会通知订阅者。
+  final Rx<PlayerLayoutOverride?> playerLayoutBase = Rx<PlayerLayoutOverride?>(null);
+
+  /// 显式「为此场景单独设置」过的宿主。键只在用户 fork 时出现，其余宿主共享
+  /// [playerLayoutBase]。这里存的是该场景自己的完整布局，不是跟随关系——
+  /// 没有链、没有成环，也不再需要一份跨形态的只读态。
+  final Rx<Map<PlayerHost, PlayerLayoutOverride>> playerLayoutScenes =
+      Rx<Map<PlayerHost, PlayerLayoutOverride>>(<PlayerHost, PlayerLayoutOverride>{});
+
+  PlayerLayoutState get _playerLayoutState => PlayerLayoutState(
+        base: playerLayoutBase.value,
+        exceptions: playerLayoutScenes.value,
+      );
+
+  bool get hasCustomPlayerLayout => !_playerLayoutState.isEmpty;
+
+  /// 这个宿主是否脱离了通用布局、单独设置过。
+  bool playerLayoutIsScoped(PlayerHost host) => playerLayoutScenes.value.containsKey(host);
+
+  void loadPlayerLayout() {
+    final state = decodePlayerLayoutState(
+      LocalStorageService.instance.getValue(
+        LocalStorageService.kPlayerLayout,
+        "",
+      ),
+    );
+    playerLayoutBase.value = state.base;
+    playerLayoutScenes.value = state.exceptions;
+  }
+
+  void _savePlayerLayout() {
+    LocalStorageService.instance.setValue(
+      LocalStorageService.kPlayerLayout,
+      encodePlayerLayoutState(_playerLayoutState),
+    );
+  }
+
+  /// 编辑器/默认布局在**当前设备**上的能力。桌面格子不是触屏（没有「静音这一路」），
+  /// iOS 没有系统小窗；不区分就会留下「编辑器里能摆、条带上永远不画」的孤儿。
+  bool get _layoutIsTouch => !isDesktop;
+  bool get _layoutCanSmallWindow => isDesktop || Platform.isAndroid;
+
+  /// 某个宿主此刻生效的布局：场景例外 > 通用布局 > 自己的默认，末尾统一投影到
+  /// 这个宿主的拓扑（见 [effectivePlayerLayout]）。设置页与渲染层共用同一份结果。
+  PlayerLayoutOverride playerLayoutFor(PlayerHost host) => effectivePlayerLayout(
+        host,
+        _playerLayoutState,
+        isTouch: _layoutIsTouch,
+        canSmallWindow: _layoutCanSmallWindow,
+      );
+
+  /// 渲染层问句：null＝既没配过通用布局、这个场景也没单独设置，resolver 继续走
+  /// 默认的宽度策略。返回非空（哪怕某一簇为空列表）＝用户接管了排布，按槽位原样渲染。
+  ///
+  /// 签名与语义对播放器保持兼容：`player_controls.dart` / `multi_play_tile.dart`
+  /// 的六个调用点一行都不用改。
+  PlayerLayoutOverride? playerLayoutOverrideFor(PlayerHost host) {
+    final state = _playerLayoutState;
+    if (state.base == null && !state.isScoped(host)) {
+      return null;
+    }
+    return effectivePlayerLayout(
+      host,
+      state,
+      isTouch: _layoutIsTouch,
+      canSmallWindow: _layoutCanSmallWindow,
+    );
+  }
+
+  /// 某一簇此刻的控制项（设置页展示用）。
+  List<PlayerActionId> playerLayoutSlot(
+    PlayerHost host,
+    PlayerLayoutSlot slot,
+  ) =>
+      playerLayoutFor(host)[slot] ?? const [];
+
+  /// 整份布局一次写入（可视化编辑器每次拖放后调用）。
+  ///
+  /// 归一化规则：
+  /// * 只保留这个宿主可编辑的槽位（`playerLayoutSlotsFor`），空槽位也保留——
+  ///   「全部移除」是一份合法的自定义布局，不能退回默认 resolver；
+  /// * 丢弃运行时不可用的动作、首现去重；
+  /// * 落点按 `playerLayoutCanPlace` 校验：返回/标题只进左上角，`⋮` 只进右簇，
+  ///   普通动作不进左上角。
+  ///
+  /// 写入目标由作用域决定：场景已单独设置 → 只改它；否则写进**通用布局**，
+  /// 一次改动四个场景同时生效（无顶栏宿主只覆盖底栏两簇，见
+  /// [foldLayoutIntoBase]）。
+  void setPlayerLayout(PlayerHost host, PlayerLayoutOverride layout) {
+    final normalized = _normalizeWrittenLayout(host, layout);
+    if (playerLayoutScenes.value.containsKey(host)) {
+      playerLayoutScenes.value = {
+        ...playerLayoutScenes.value,
+        host: normalized,
+      };
+    } else {
+      final currentBase = playerLayoutBase.value ??
+          playerLayoutDefaultFor(
+            kPlayerLayoutBaseHost,
+            isTouch: _layoutIsTouch,
+            canSmallWindow: _layoutCanSmallWindow,
+          );
+      playerLayoutBase.value = foldLayoutIntoBase(
+        host,
+        normalized,
+        currentBase,
+        isTouch: _layoutIsTouch,
+        canSmallWindow: _layoutCanSmallWindow,
+      );
+    }
+    _savePlayerLayout();
+  }
+
+  PlayerLayoutOverride _normalizeWrittenLayout(
+    PlayerHost host,
+    PlayerLayoutOverride layout,
+  ) {
+    final available = playerLayoutAvailableFor(
+      host,
+      isTouch: _layoutIsTouch,
+      canSmallWindow: _layoutCanSmallWindow,
+    ).toSet();
+    final seen = <PlayerActionId>{};
+    final normalized = <PlayerLayoutSlot, List<PlayerActionId>>{};
+    for (final slot in playerLayoutSlotsFor(host)) {
+      final ids = <PlayerActionId>[];
+      for (final id in layout[slot] ?? const <PlayerActionId>[]) {
+        if (!available.contains(id)) {
+          continue;
+        }
+        // 先判落点再 `seen.add`：错位项被丢掉时不能顺手占住「已出现」，
+        // 否则同一个动作在正确槽位里会被误判成重复项。
+        if (!playerLayoutCanPlace(host, slot, id)) {
+          continue;
+        }
+        if (!seen.add(id)) {
+          continue;
+        }
+        ids.add(id);
+      }
+      normalized[slot] = ids;
+    }
+    return normalized;
+  }
+
+  /// 改一簇。基于 [setPlayerLayout] 做归一化，其他槽位原样保留。
+  ///
+  /// 同一宿主内一个动作只占一个槽位：这次放进 [ids] 的项会从其他槽位摘掉
+  /// （「从右上角移到右下角」＝一次 setter 调用，两边同时更新）。
+  void setPlayerLayoutSlot(
+    PlayerHost host,
+    PlayerLayoutSlot slot,
+    List<PlayerActionId> ids,
+  ) {
+    final nextHost = Map<PlayerLayoutSlot, List<PlayerActionId>>.of(
+      playerLayoutFor(host),
+    );
+    // 先摘掉其他槽位里的同名项，再写入目标：`setPlayerLayout` 按槽位顺序去重，
+    // 不先摘的话「从左上角搬到右下角」会被靠前的槽位重新抢回去。
+    final placed = ids.toSet();
+    for (final other in nextHost.keys.toList()) {
+      if (other == slot) {
+        continue;
+      }
+      nextHost[other] = [
+        for (final id in nextHost[other] ?? const <PlayerActionId>[])
+          if (!placed.contains(id)) id,
+      ];
+    }
+    nextHost[slot] = List<PlayerActionId>.of(ids);
+    setPlayerLayout(host, nextHost);
+  }
+
+  /// 单簇恢复默认（编辑器右上角那颗 ↺）。完全没配过时什么都不用做。
+  void resetPlayerLayoutSlot(PlayerHost host, PlayerLayoutSlot slot) {
+    if (!hasCustomPlayerLayout) {
+      return;
+    }
+    setPlayerLayoutSlot(
+      host,
+      slot,
+      playerLayoutDefaultFor(
+            host,
+            isTouch: _layoutIsTouch,
+            canSmallWindow: _layoutCanSmallWindow,
+          )[slot] ??
+          const [],
+    );
+  }
+
+  /// 恢复当前作用域的默认：
+  /// * 场景已单独设置 → 删掉它的例外，回到通用布局；
+  /// * 通用布局 → 清掉它，四个场景一起回到各自的默认。
+  void resetPlayerLayout(PlayerHost host) {
+    if (playerLayoutScenes.value.containsKey(host)) {
+      playerLayoutScenes.value = Map<PlayerHost, PlayerLayoutOverride>.of(
+        playerLayoutScenes.value,
+      )..remove(host);
+      _savePlayerLayout();
+      return;
+    }
+    if (playerLayoutBase.value == null) {
+      return;
+    }
+    playerLayoutBase.value = null;
+    _savePlayerLayout();
+  }
+
+  /// 切换作用域：true＝把此刻生效的布局 fork 成「只此场景」，false＝删掉例外、
+  /// 回到通用布局。返回是否真的改了。
+  ///
+  /// fork 以当前生效布局为起点，所以开启单独设置那一刻画面不会跳变。
+  bool setPlayerLayoutScope(PlayerHost host, {required bool scoped}) {
+    final scenes = playerLayoutScenes.value;
+    if (scoped) {
+      if (scenes.containsKey(host)) {
+        return false;
+      }
+      playerLayoutScenes.value = {
+        ...scenes,
+        host: playerLayoutFor(host),
+      };
+    } else {
+      if (!scenes.containsKey(host)) {
+        return false;
+      }
+      playerLayoutScenes.value = Map<PlayerHost, PlayerLayoutOverride>.of(scenes)
+        ..remove(host);
+    }
+    _savePlayerLayout();
+    return true;
+  }
+
+  /// 全部恢复默认（设置页右上角那颗 ↺）：通用布局与所有场景例外一起清空。
+  void resetAllPlayerLayouts() {
+    if (!hasCustomPlayerLayout) {
+      return;
+    }
+    playerLayoutBase.value = null;
+    playerLayoutScenes.value = <PlayerHost, PlayerLayoutOverride>{};
+    _savePlayerLayout();
   }
 
   RxSet<String> shieldList = <String>{}.obs;

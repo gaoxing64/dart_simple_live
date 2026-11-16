@@ -2,10 +2,8 @@ import 'dart:io';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:media_kit_video/media_kit_video.dart';
-import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
@@ -51,8 +49,8 @@ Widget playerControls(
   LiveRoomController controller,
 ) {
   return Obx(() {
-    // 移动端不进这套模型：安卓走下面两个既有 builder 的原样清单，
-    // 桌面才用 resolver 驱动的条带（spec §3 的平台门）。
+    // 两端都用 resolver 驱动的条带；移动端保留自己的手势层与 builder 形态
+    // （竖屏没有顶栏、方向键/竖向拖动调音量），但动作清单与桌面同源。
     if (Platform.isAndroid || Platform.isIOS) {
       if (controller.fullScreenState.value) {
         return buildFullControls(videoState, controller);
@@ -139,6 +137,12 @@ Widget _buildDesktopControls(VideoState videoState, LiveRoomController controlle
     final isVertical = controller.isVertical.value;
     final hasQuality = controller.hasMultipleQualities;
     final hasLine = controller.hasMultipleLines;
+    // 布局覆盖的读取留在本层 Obx：内层 LayoutBuilder 在布局阶段执行，在那里读 Rx
+    // 订不上（见下方 build 的同一说明）。设置里改过这个宿主就按用户的槽位排，
+    // 没改过仍走默认宽度策略。
+    final customLayout = AppSettingsController.instance.playerLayoutOverrideFor(
+      PlayerHost.windowed,
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         // availableWidth 扣掉条带自己的左右内边距（各 12），否则 resolver 会按整窗宽
@@ -149,6 +153,7 @@ Widget _buildDesktopControls(VideoState videoState, LiveRoomController controlle
           isVertical: isVertical,
           hasQuality: hasQuality,
           hasLine: hasLine,
+          customLayout: customLayout,
         );
         return Stack(
           children: [
@@ -186,8 +191,8 @@ Widget _buildDesktopControls(VideoState videoState, LiveRoomController controlle
                 ),
               ),
             ),
-            // 顶栏：只有右上那一簇（截图／换台／小窗 + `⋮`），没有返回键与标题——
-            // 那两个是全屏容器结构，窗口化里返回走页级 AppBar。
+            // 顶栏：右上那一簇（截图／小窗 + `⋮`）与布局里的左上项。窗口化的返回
+            // 走页级 AppBar，所以左上角默认只有用户自己加的标题；全屏才默认有返回。
             // WHY 窗口化也要有这一簇（作者 2026-10-03）：改造前「截图／关注列表／更多」
             // 就挂在右上角，接线后全被塞进底栏，顶上一片空——同一批动作在两种形态下
             // 位置不同，正是这轮重构要消灭的东西。滑入时序、渐变方向与全屏顶栏同源。
@@ -209,7 +214,12 @@ Widget _buildDesktopControls(VideoState videoState, LiveRoomController controlle
                   ),
                   child: Row(
                     children: [
-                      const Spacer(),
+                      // 左上角：返回/标题都来自布局槽位（全屏默认 [返回, 标题]，
+                      // 窗口化默认空）。删掉谁，这里就少谁。
+                      Expanded(
+                        child: buildPlayerTopLeft(controller, layout.topLeft),
+                      ),
+                      AppStyle.hGap12,
                       ...playerTopClusterItems(
                         layout: layout,
                         host: PlayerHost.windowed,
@@ -218,15 +228,19 @@ Widget _buildDesktopControls(VideoState videoState, LiveRoomController controlle
                         textStyle: playerToolbarTextStyle(),
                         onInteract: controller.showControls,
                       ),
-                      PlayerOverflowButton(
-                        host: PlayerHost.windowed,
-                        target: controller,
-                        page: controller,
-                        overflow: layout.overflow,
-                        placement: PlayerActionPlacement.top,
-                        buttonStyle: playerActionIconStyle(),
-                        onInteract: controller.showControls,
-                      ),
+                      if (layout.showMore)
+                        PlayerOverflowButton(
+                          host: PlayerHost.windowed,
+                          target: controller,
+                          page: controller,
+                          overflow: layout.overflow,
+                          // 页级 AppBar 那颗「更多」已并入这里：菜单列全集，
+                          // 条带上的件也留在菜单里当直达入口。
+                          menuItems: layout.all,
+                          placement: PlayerActionPlacement.top,
+                          buttonStyle: playerActionIconStyle(),
+                          onInteract: controller.showControls,
+                        ),
                     ],
                   ),
                 ),
@@ -260,6 +274,7 @@ Widget _buildDesktopControls(VideoState videoState, LiveRoomController controlle
                     page: controller,
                     bar: layout.bar,
                     overflow: layout.overflow,
+                    showMore: layout.showMore,
                     textStyle: playerToolbarTextStyle(),
                     onInteract: controller.showControls,
                   ),
@@ -304,6 +319,8 @@ Widget _buildDesktopFullControls(
     final isVertical = controller.isVertical.value;
     final hasQuality = controller.hasMultipleQualities;
     final hasLine = controller.hasMultipleLines;
+    // 与窗口化同理：Rx 读取必须在本层 Obx 的同步执行期，不能被塞进 LayoutBuilder。
+    final customLayout = AppSettingsController.instance.playerLayoutOverrideFor(host);
     // 顶栏只在非小窗的全屏画：小窗没有返回/标题那一行。
     final showTopBar = host == PlayerHost.fullscreen;
     // 全屏空闲时指针跟随条带一起隐藏：条带收起后画面里只剩视频，箭头留着就像
@@ -326,6 +343,7 @@ Widget _buildDesktopFullControls(
             isVertical: isVertical,
             hasQuality: hasQuality,
             hasLine: hasLine,
+            customLayout: customLayout,
           );
           return Stack(
             children: [
@@ -412,29 +430,10 @@ Widget _buildDesktopFullControls(
                         ),
                         child: Row(
                           children: [
-                            IconButton(
-                              tooltip: "退出全屏",
-                              // 返回键走 exitFull：这条顶栏只在 host==fullscreen 出现
-                              // （pip 时 showTopBar 为假），此刻 smallWindowState 恒
-                              // false，不必再判退小窗那条臂。
-                              onPressed: controller.exitFull,
-                              icon: const Icon(
-                                Icons.arrow_back,
-                                color: Colors.white,
-                                size: 24,
-                              ),
-                            ),
-                            AppStyle.hGap12,
+                            // 返回键与标题都在布局的 topLeft 槽位里：用户可以只留返回、
+                            // 只留标题，或把两者都移除。
                             Expanded(
-                              child: Text(
-                                "${controller.detail.value?.title} - ${controller.detail.value?.userName}",
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                ),
-                              ),
+                              child: buildPlayerTopLeft(controller, layout.topLeft),
                             ),
                             AppStyle.hGap12,
                             // 右上那一簇（截图／换台／小窗…）与窗口化顶栏共用同一个组装函数，
@@ -448,15 +447,16 @@ Widget _buildDesktopFullControls(
                               textStyle: playerToolbarTextStyle(),
                               onInteract: controller.showControls,
                             ),
-                            PlayerOverflowButton(
-                              host: PlayerHost.fullscreen,
-                              target: controller,
-                              page: controller,
-                              overflow: layout.overflow,
-                              placement: PlayerActionPlacement.top,
-                              buttonStyle: playerActionIconStyle(),
-                              onInteract: controller.showControls,
-                            ),
+                            if (layout.showMore)
+                              PlayerOverflowButton(
+                                host: PlayerHost.fullscreen,
+                                target: controller,
+                                page: controller,
+                                overflow: layout.overflow,
+                                placement: PlayerActionPlacement.top,
+                                buttonStyle: playerActionIconStyle(),
+                                onInteract: controller.showControls,
+                              ),
                           ],
                         ),
                       ),
@@ -491,6 +491,7 @@ Widget _buildDesktopFullControls(
                         page: controller,
                         bar: layout.bar,
                         overflow: layout.overflow,
+                        showMore: layout.showMore,
                         textStyle: playerToolbarTextStyle(),
                         onInteract: controller.showControls,
                       ),
@@ -593,9 +594,23 @@ Widget buildFullControls(
           ),
         ),
 
-        // 顶部
-        Obx(
-          () => AnimatedPositioned(
+        // 顶部：返回 + 标题 + resolver 的右上簇（截图／换台／小窗）+ ⋮。
+        // 与桌面全屏顶栏共用同一套组装函数；自定义布局在这一层同样生效，
+        // 「更多设置」那颗手工按钮由 ⋮ 取代（清单里点得动的动作都在里面）。
+        Obx(() {
+          final layout = resolvePlayerActions(
+            host: PlayerHost.fullscreen,
+            availableWidth: MediaQuery.of(videoState.context).size.width - 24,
+            isVertical: controller.isVertical.value,
+            hasQuality: controller.hasMultipleQualities,
+            hasLine: controller.hasMultipleLines,
+            isTouch: true,
+            canSmallWindow: Platform.isAndroid,
+            customLayout: AppSettingsController.instance.playerLayoutOverrideFor(
+              PlayerHost.fullscreen,
+            ),
+          );
+          return AnimatedPositioned(
             left: 0,
             right: 0,
             top: (controller.showControlsState.value && !controller.lockControlsState.value) ? 0 : -(48 + padding.top),
@@ -619,86 +634,50 @@ Widget buildFullControls(
               ),
               child: Row(
                 children: [
-                  IconButton(
-                    tooltip: controller.smallWindowState.value ? "退出小窗" : "退出全屏",
-                    onPressed: () {
-                      if (controller.smallWindowState.value) {
-                        controller.exitSmallWindow();
-                      } else {
-                        controller.exitFull();
-                      }
-                    },
-                    icon: const Icon(
-                      Icons.arrow_back,
-                      color: Colors.white,
-                      size: 24,
-                    ),
-                  ),
-                  AppStyle.hGap12,
+                  // 与桌面全屏同源：返回/标题都从布局的 topLeft 槽位来。
                   Expanded(
-                    child: Text(
-                      "${controller.detail.value?.title} - ${controller.detail.value?.userName}",
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 16),
-                    ),
+                    child: buildPlayerTopLeft(controller, layout.topLeft),
                   ),
                   AppStyle.hGap12,
-                  IconButton(
-                    tooltip: "截图",
-                    onPressed: () {
-                      controller.saveScreenshot();
-                    },
-                    icon: const Icon(
-                      Icons.camera_alt_outlined,
-                      color: Colors.white,
-                      size: 24,
-                    ),
+                  ...playerTopClusterItems(
+                    layout: layout,
+                    host: PlayerHost.fullscreen,
+                    target: controller,
+                    page: controller,
+                    textStyle: playerToolbarTextStyle(),
+                    onInteract: controller.showControls,
                   ),
-                  IconButton(
-                    tooltip: "关注列表",
-                    onPressed: () {
-                      showFollowUser(controller);
-                    },
-                    icon: const Icon(
-                      Remix.play_list_2_line,
-                      color: Colors.white,
-                      size: 24,
+                  if (layout.showMore)
+                    PlayerOverflowButton(
+                      host: PlayerHost.fullscreen,
+                      target: controller,
+                      page: controller,
+                      overflow: layout.overflow,
+                      placement: PlayerActionPlacement.top,
+                      buttonStyle: playerActionIconStyle(),
+                      onInteract: controller.showControls,
                     ),
-                  ),
-                  Visibility(
-                    visible: Platform.isAndroid,
-                    child: IconButton(
-                      tooltip: "小窗播放",
-                      onPressed: () {
-                        controller.enablePIP();
-                      },
-                      icon: const Icon(
-                        Icons.picture_in_picture,
-                        color: Colors.white,
-                        size: 24,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: "更多设置",
-                    onPressed: () {
-                      showPlayerSettings(controller);
-                    },
-                    icon: const Icon(
-                      Icons.more_horiz,
-                      color: Colors.white,
-                      size: 24,
-                    ),
-                  ),
                 ],
               ),
             ),
-          ),
-        ),
-        // 底部
-        Obx(
-          () => AnimatedPositioned(
+          );
+        }),
+        // 底部：同一份 resolver + renderer，与桌面全屏底栏同源。
+        // 旧手写 Row 里的清晰度/线路/弹幕设置/全屏/刷新都已收进清单。
+        Obx(() {
+          final layout = resolvePlayerActions(
+            host: PlayerHost.fullscreen,
+            availableWidth: MediaQuery.of(videoState.context).size.width - 24,
+            isVertical: controller.isVertical.value,
+            hasQuality: controller.hasMultipleQualities,
+            hasLine: controller.hasMultipleLines,
+            isTouch: true,
+            canSmallWindow: Platform.isAndroid,
+            customLayout: AppSettingsController.instance.playerLayoutOverrideFor(
+              PlayerHost.fullscreen,
+            ),
+          );
+          return AnimatedPositioned(
             left: 0,
             right: 0,
             bottom: (controller.showControlsState.value && !controller.lockControlsState.value)
@@ -721,123 +700,19 @@ Widget buildFullControls(
                 right: padding.right + 12,
                 bottom: padding.bottom,
               ),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: "刷新",
-                    onPressed: () {
-                      controller.refreshRoom();
-                    },
-                    icon: const Icon(
-                      Remix.refresh_line,
-                      color: Colors.white,
-                    ),
-                  ),
-                  Offstage(
-                    offstage: controller.showDanmakuState.value,
-                    child: IconButton(
-                      tooltip: "开启弹幕",
-                      onPressed: () => controller.toggleDanmaku(),
-                      icon: const ImageIcon(
-                        AssetImage('assets/icons/icon_danmaku_open.png'),
-                        size: 24,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                  Offstage(
-                    offstage: !controller.showDanmakuState.value,
-                    child: IconButton(
-                      tooltip: "关闭弹幕",
-                      onPressed: () => controller.toggleDanmaku(),
-                      icon: const ImageIcon(
-                        AssetImage('assets/icons/icon_danmaku_close.png'),
-                        size: 24,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: "弹幕设置",
-                    onPressed: () {
-                      showDanmakuSettings(controller);
-                    },
-                    icon: const ImageIcon(
-                      AssetImage('assets/icons/icon_danmaku_setting.png'),
-                      size: 24,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const Expanded(child: Center()),
-                  Tooltip(
-                    message: "切换清晰度",
-                    child: TextButton(
-                      onPressed: () {
-                        showQualitesInfo(controller);
-                      },
-                      child: Obx(
-                        () => Text(
-                          controller.currentQualityInfo.value,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Tooltip(
-                    message: "切换线路",
-                    child: TextButton(
-                      onPressed: () {
-                        showLinesInfo(controller);
-                      },
-                      child: Text(
-                        controller.currentLineInfo.value,
-                        style: const TextStyle(color: Colors.white, fontSize: 15),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    // 和顶部返回按钮同一个动作，提示文案也要一致：
-                    // 小窗态下两处都该说「退出小窗」，不然同一屏两个同义按钮
-                    // 给出不同提示。
-                    tooltip: controller.smallWindowState.value ? "退出小窗" : "退出全屏",
-                    onPressed: () {
-                      if (controller.smallWindowState.value) {
-                        controller.exitSmallWindow();
-                      } else {
-                        controller.exitFull();
-                      }
-                    },
-                    icon: Icon(
-                      // 退出小窗用与「小窗播放」入口相同的图标，
-                      // 全屏的进入/退出才用 fullscreen 图标族
-                      controller.smallWindowState.value ? Icons.picture_in_picture : Remix.fullscreen_exit_fill,
-                      color: Colors.white,
-                    ),
-                  ),
-                  Obx(
-                    // only pip
-                    () => Visibility(
-                      visible: controller.smallWindowState.value,
-                      child: IconButton(
-                        tooltip: "全屏播放",
-                        onPressed: () {
-                          controller.enterFullScreen();
-                        },
-                        icon: const Icon(
-                          Remix.fullscreen_line,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+              child: PlayerActionBar(
+                host: PlayerHost.fullscreen,
+                target: controller,
+                page: controller,
+                bar: layout.bar,
+                overflow: layout.overflow,
+                showMore: layout.showMore,
+                textStyle: playerToolbarTextStyle(),
+                onInteract: controller.showControls,
               ),
             ),
-          ),
-        ),
+          );
+        }),
 
         // 右侧锁定
         Obx(
@@ -945,165 +820,115 @@ Widget buildControls(
   VideoState videoState,
   LiveRoomController controller,
 ) {
-  return Stack(
-    children: [
-      Container(),
-      buildDanmuView(videoState, controller),
-      // 中间
-      Center(
-        child: StreamBuilder(
-          stream: videoState.widget.controller.player.stream.buffering,
-          initialData: videoState.widget.controller.player.state.buffering,
-          builder: (_, s) => Visibility(
-            visible: s.data ?? false,
-            child: const PlayerLoadingOverlay(),
-          ),
-        ),
-      ),
-      Positioned.fill(
-        child: GestureDetector(
-          onTap: controller.onTap,
-          onDoubleTapDown: controller.onDoubleTap,
-          onVerticalDragStart: controller.onVerticalDragStart,
-          onVerticalDragUpdate: controller.onVerticalDragUpdate,
-          onVerticalDragEnd: controller.onVerticalDragEnd,
-          //onLongPress: controller.showDebugInfo,
-          child: MouseRegion(
-            onEnter: controller.onEnter,
-            child: Container(
-              width: double.infinity,
-              height: double.infinity,
-              color: Colors.transparent,
+  // LayoutBuilder 必须在 Stack **外面**：`Positioned` 与 Stack 之间只允许
+  // Stateless/StatefulWidget，中间夹一个 RenderObjectWidget 会抛
+  // `Incorrect use of ParentDataWidget`，底栏直接变成错误块。
+  // 量到的宽度是真宿主宽（手机横屏只覆盖视频区，不等于窗口宽）。
+  return LayoutBuilder(
+    builder: (context, constraints) => Stack(
+      children: [
+        Container(),
+        buildDanmuView(videoState, controller),
+        // 中间
+        Center(
+          child: StreamBuilder(
+            stream: videoState.widget.controller.player.stream.buffering,
+            initialData: videoState.widget.controller.player.state.buffering,
+            builder: (_, s) => Visibility(
+              visible: s.data ?? false,
+              child: const PlayerLoadingOverlay(),
             ),
           ),
         ),
-      ),
-      Obx(
-        () => AnimatedPositioned(
-          left: 0,
-          right: 0,
-          bottom: controller.showControlsState.value ? 0 : -48,
-          duration: const Duration(milliseconds: 200),
-          child: Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.transparent,
-                  Colors.black87,
-                ],
+        Positioned.fill(
+          child: GestureDetector(
+            onTap: controller.onTap,
+            onDoubleTapDown: controller.onDoubleTap,
+            onVerticalDragStart: controller.onVerticalDragStart,
+            onVerticalDragUpdate: controller.onVerticalDragUpdate,
+            onVerticalDragEnd: controller.onVerticalDragEnd,
+            //onLongPress: controller.showDebugInfo,
+            child: MouseRegion(
+              onEnter: controller.onEnter,
+              child: Container(
+                width: double.infinity,
+                height: double.infinity,
+                color: Colors.transparent,
               ),
             ),
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: "刷新",
-                  onPressed: () {
-                    controller.refreshRoom();
-                  },
-                  icon: const Icon(
-                    Remix.refresh_line,
-                    color: Colors.white,
-                  ),
-                ),
-                Offstage(
-                  offstage: controller.showDanmakuState.value,
-                  child: IconButton(
-                    tooltip: "开启弹幕",
-                    onPressed: () => controller.toggleDanmaku(),
-                    icon: const ImageIcon(
-                      AssetImage('assets/icons/icon_danmaku_open.png'),
-                      size: 24,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-                Offstage(
-                  offstage: !controller.showDanmakuState.value,
-                  child: IconButton(
-                    tooltip: "关闭弹幕",
-                    onPressed: () => controller.toggleDanmaku(),
-                    icon: const ImageIcon(
-                      AssetImage('assets/icons/icon_danmaku_close.png'),
-                      size: 24,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: "弹幕设置",
-                  onPressed: () {
-                    controller.showDanmuSettingsSheet();
-                  },
-                  icon: const ImageIcon(
-                    AssetImage('assets/icons/icon_danmaku_setting.png'),
-                    size: 24,
-                    color: Colors.white,
-                  ),
-                ),
-                const Expanded(child: Center()),
-                Offstage(
-                  offstage: isPortrait,
-                  child: Tooltip(
-                    message: "切换清晰度",
-                    child: TextButton(
-                      onPressed: () {
-                        controller.showQualitySheet();
-                      },
-                      child: Obx(
-                        () => Text(
-                          controller.currentQualityInfo.value,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Offstage(
-                  offstage: isPortrait,
-                  child: Tooltip(
-                    message: "切换线路",
-                    child: TextButton(
-                      onPressed: () {
-                        controller.showPlayUrlsSheet();
-                      },
-                      child: Text(
-                        controller.currentLineInfo.value,
-                        style: const TextStyle(color: Colors.white, fontSize: 15),
-                      ),
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: "全屏播放",
-                  onPressed: () {
-                    controller.enterFullScreen();
-                  },
-                  icon: const Icon(
-                    Remix.fullscreen_line,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
-      ),
-      Obx(
-        () => Offstage(
-          offstage: !controller.showGestureTip.value,
-          child: Center(child: buildPlayerCenterTip(controller)),
+        // 底栏：移动端单画面也接同一份动作清单与 renderer。之前这里是手写 Row，
+        // 「播放器布局」在手机上就改不动它；接上之后两端的控制项与顺序同源。
+        // 竖屏没有顶栏（`showTopCluster: false`）：截图/小窗这些件与 `⋮` 留在底栏。
+        Obx(() {
+          final hasQuality = controller.hasMultipleQualities;
+          final hasLine = controller.hasMultipleLines;
+          // 这些 Rx 读取必须落在 Obx 的同步 builder 里：放进 LayoutBuilder.builder
+          // 是在 layout 阶段读的，订阅不到，控制条就再也不会随点击滑入滑出。
+          final isVertical = isPortrait || controller.isVertical.value;
+          final showControls = controller.showControlsState.value;
+          final customLayout = AppSettingsController.instance.playerLayoutOverrideFor(
+            PlayerHost.windowed,
+          );
+          final layout = resolvePlayerActions(
+            host: PlayerHost.windowed,
+            availableWidth: constraints.maxWidth - 24,
+            // 手机竖屏不放清晰度/线路的读数（沿用旧竖屏条带），收进 ⋮。
+            isVertical: isVertical,
+            hasQuality: hasQuality,
+            hasLine: hasLine,
+            isTouch: true,
+            canSmallWindow: Platform.isAndroid,
+            showTopCluster: false,
+            customLayout: customLayout,
+          );
+          return AnimatedPositioned(
+            left: 0,
+            right: 0,
+            bottom: showControls ? 0 : -48,
+            duration: const Duration(milliseconds: 200),
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.transparent,
+                    Colors.black87,
+                  ],
+                ),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: PlayerActionBar(
+                host: PlayerHost.windowed,
+                target: controller,
+                page: controller,
+                bar: layout.bar,
+                overflow: layout.overflow,
+                // 竖屏只有底栏这一簇 `⋮`，页级「更多」拆掉后它就是唯一入口，
+                // 同样列全集（与桌面窗口化顶簇一致）。
+                menuItems: layout.all,
+                showMore: layout.showMore,
+                textStyle: playerToolbarTextStyle(),
+                onInteract: controller.showControls,
+                topBarRendered: false,
+              ),
+            ),
+          );
+        }),
+        Obx(
+          () => Offstage(
+            offstage: !controller.showGestureTip.value,
+            child: Center(child: buildPlayerCenterTip(controller)),
+          ),
         ),
-      ),
-      // OSD 统计浮层（Flutter 自绘，开关开启时显示）
-      Positioned.fill(
-        child: buildOsdOverlay(videoState.context, controller),
-      ),
-    ],
+        // OSD 统计浮层（Flutter 自绘，开关开启时显示）
+        Positioned.fill(
+          child: buildOsdOverlay(videoState.context, controller),
+        ),
+      ],
+    ),
   );
 }
 
