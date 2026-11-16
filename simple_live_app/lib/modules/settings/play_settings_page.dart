@@ -178,6 +178,12 @@ class PlaySettingsPage extends GetView<AppSettingsController> {
                   onTap: () => Get.toNamed(RoutePath.kSettingsShortcuts),
                 ),
                 AppStyle.divider,
+                SettingsAction(
+                  title: "播放器布局",
+                  subtitle: "按场景自定义控制项与排列顺序",
+                  onTap: () => Get.toNamed(RoutePath.kSettingsPlayerLayout),
+                ),
+                AppStyle.divider,
                 Obx(
                   () => SettingsMenu<String>(
                     title: "统计信息后端",

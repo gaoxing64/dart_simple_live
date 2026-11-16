@@ -24,6 +24,9 @@ class RoutePath {
   /// 键盘控制设置
   static const kSettingsShortcuts = "/settings/shortcuts";
 
+  /// 播放器布局设置
+  static const kSettingsPlayerLayout = "/settings/player-layout";
+
   /// 弹幕关键词屏蔽
   static const kSettingsDanmuShield = "/settings/danmu/shield";
 

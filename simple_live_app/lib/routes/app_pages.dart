@@ -34,6 +34,7 @@ import 'package:simple_live_app/modules/settings/indexed_settings/indexed_settin
 import 'package:simple_live_app/modules/settings/other/other_settings_controller.dart';
 import 'package:simple_live_app/modules/settings/other/other_settings_page.dart';
 import 'package:simple_live_app/modules/settings/play_settings_page.dart';
+import 'package:simple_live_app/modules/settings/player_layout_settings_page.dart';
 import 'package:simple_live_app/modules/settings/shortcut_settings_page.dart';
 import 'package:simple_live_app/modules/sync/local_sync/device/sync_device_controller.dart';
 import 'package:simple_live_app/modules/sync/local_sync/device/sync_device_page.dart';
@@ -137,6 +138,11 @@ class AppPages {
     GetPage(
       name: RoutePath.kSettingsShortcuts,
       page: () => const ShortcutSettingsPage(),
+    ),
+    //播放器布局
+    GetPage(
+      name: RoutePath.kSettingsPlayerLayout,
+      page: () => const PlayerLayoutSettingsPage(),
     ),
     //自动关闭
     GetPage(
