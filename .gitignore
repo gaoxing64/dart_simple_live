@@ -4,6 +4,8 @@ simple_live_tv_app/.vscode/settings.json
 .vscode/
 .vercel/
 .flatpak-builder/
+.github
+.delta
 .crush/
 CRUSH.md
 .zvec-grep/
