@@ -19,6 +19,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
+import 'package:simple_live_app/modules/settings/danmu_settings_page.dart';
+import 'package:simple_live_app/widgets/settings/settings_switch.dart';
 
 /// 跳过本地存储（Hive 在 widget test 的 fake-async 环境下不可用）。
 /// `DanmuSettingsView` 是 `GetView<AppSettingsController>`，build 时逐项读设置值。
@@ -26,6 +28,11 @@ class _FakeSettings extends AppSettingsController {
   @override
   // ignore: must_call_super
   Future<void> onInit() async {}
+
+  @override
+  void setDanmuFormatColorEnable(bool e) {
+    danmuFormatColorEnable.value = e;
+  }
 }
 
 /// 被测的那一格：空掉两处真依赖——下发音量给 mpv，以及屏蔽面板本身（它要
@@ -60,6 +67,35 @@ void main() {
 
   tearDown(() {
     Get.reset();
+  });
+
+  testWidgets('格式化颜色默认关闭，点击后同步更新设置状态', (tester) async {
+    final settings = Get.find<AppSettingsController>();
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: DanmuSettingsView(),
+          ),
+        ),
+      ),
+    );
+
+    final title = find.text('格式化颜色');
+    await tester.ensureVisible(title);
+    var switchWidget = tester.widget<SettingsSwitch>(
+      find.ancestor(of: title, matching: find.byType(SettingsSwitch)),
+    );
+    expect(switchWidget.value, isFalse);
+
+    await tester.tap(title);
+    await tester.pump();
+
+    switchWidget = tester.widget<SettingsSwitch>(
+      find.ancestor(of: title, matching: find.byType(SettingsSwitch)),
+    );
+    expect(settings.danmuFormatColorEnable.value, isTrue);
+    expect(switchWidget.value, isTrue);
   });
 
   testWidgets('桌面那层带屏蔽入口：先收起当前层，再开这一格的屏蔽面板', (tester) async {

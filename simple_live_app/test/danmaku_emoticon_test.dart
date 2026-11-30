@@ -227,6 +227,83 @@ void main() {
     });
   });
 
+  group('文字颜色不染图片表情', () {
+    late Uint8List png;
+
+    const small = LiveMessageEmoticon(
+      name: '[doge]',
+      url: 'https://i0.hdslb.com/bfs/live/doge.png',
+      width: 20,
+      height: 20,
+    );
+    const large = LiveMessageEmoticon(
+      name: '[冲鸭]',
+      url: 'https://i0.hdslb.com/bfs/live/chongya.png',
+      width: 300,
+      height: 300,
+      large: true,
+    );
+
+    setUpAll(() async {
+      png = await _makePng();
+    });
+
+    tearDown(() {
+      DanmakuEmoticonRenderer.debugImageProviderFactory = null;
+      DanmakuEmoticonRenderer.clearCache();
+    });
+
+    Future<DanmakuEmoticonBitmap?> render(
+      String text,
+      List<LiveMessageEmoticon> emoticons,
+      Color color,
+    ) {
+      return DanmakuEmoticonRenderer.render(
+        text: text,
+        emoticons: emoticons,
+        option: const DanmakuOption(),
+        color: color,
+      );
+    }
+
+    test('仅小表情和大表情在不同文字颜色下像素完全一致', () async {
+      DanmakuEmoticonRenderer.debugImageProviderFactory = (_) => MemoryImage(png);
+
+      for (final emoticon in [small, large]) {
+        final red = await render(emoticon.name!, [emoticon], const Color(0xFFFF0000));
+        final white = await render(emoticon.name!, [emoticon], const Color(0xFFFFFFFF));
+        expect(red, isNotNull);
+        expect(white, isNotNull);
+        addTearDown(red!.image.dispose);
+        addTearDown(white!.image.dispose);
+
+        expect(red.width, white.width);
+        expect(red.height, white.height);
+        expect(
+          await _rawBytes(red.image),
+          orderedEquals(await _rawBytes(white.image)),
+          reason: '文字颜色不能通过整体滤镜染到${emoticon.large ? '大' : '小'}表情图片',
+        );
+      }
+    });
+
+    test('文字与表情混排时，普通文字仍受文字颜色影响', () async {
+      DanmakuEmoticonRenderer.debugImageProviderFactory = (_) => MemoryImage(png);
+
+      final red = await render('你好[doge]', const [small], const Color(0xFFFF0000));
+      final white = await render('你好[doge]', const [small], const Color(0xFFFFFFFF));
+      expect(red, isNotNull);
+      expect(white, isNotNull);
+      addTearDown(red!.image.dispose);
+      addTearDown(white!.image.dispose);
+
+      expect(
+        await _rawBytes(red.image),
+        isNot(orderedEquals(await _rawBytes(white.image))),
+      );
+    });
+  });
+
   // ---------------------------------------------------------------------------
   // apply：把已经加进弹幕库的那条弹幕就地换成表情位图
   //
@@ -429,6 +506,11 @@ void main() {
       );
     });
   });
+}
+
+Future<Uint8List> _rawBytes(ui.Image image) async {
+  final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+  return data!.buffer.asUint8List();
 }
 
 /// 造一张最小的 ui.Image，用来模拟弹幕库为纯文本弹幕生成的占位符位图。

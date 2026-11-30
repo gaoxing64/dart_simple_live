@@ -95,6 +95,8 @@ class AppSettingsController extends GetxController {
     danmuArea.value = LocalStorageService.instance.getValue(LocalStorageService.kDanmuArea, 0.8);
     danmuSpeed.value = LocalStorageService.instance.getValue(LocalStorageService.kDanmuSpeed, 10.0);
     danmuEnable.value = LocalStorageService.instance.getValue(LocalStorageService.kDanmuEnable, true);
+    danmuFormatColorEnable.value =
+        LocalStorageService.instance.getValue(LocalStorageService.kDanmuFormatColorEnable, false);
     danmakuMaskEnable.value = LocalStorageService.instance.getValue(LocalStorageService.kDanmakuMaskEnable, false);
     danmakuMergeEnable.value = LocalStorageService.instance.getValue(LocalStorageService.kDanmakuMergeEnable, true);
     danmuStrokeWidth.value = LocalStorageService.instance.getValue(LocalStorageService.kDanmuStrokeWidth, 2.0);
@@ -556,6 +558,13 @@ class AppSettingsController extends GetxController {
   void setDanmuEnable(bool e) {
     danmuEnable.value = e;
     LocalStorageService.instance.setValue(LocalStorageService.kDanmuEnable, e);
+  }
+
+  var danmuFormatColorEnable = false.obs;
+
+  void setDanmuFormatColorEnable(bool e) {
+    danmuFormatColorEnable.value = e;
+    LocalStorageService.instance.setValue(LocalStorageService.kDanmuFormatColorEnable, e);
   }
 
   var danmakuMaskEnable = false.obs;

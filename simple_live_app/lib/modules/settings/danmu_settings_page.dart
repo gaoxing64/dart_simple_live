@@ -96,6 +96,17 @@ class DanmuSettingsView extends GetView<AppSettingsController> {
               ),
               AppStyle.divider,
               Obx(
+                () => SettingsSwitch(
+                  title: "格式化颜色",
+                  subtitle: "开启后，新弹幕的彩色文字显示为白色，表情图片保持原样",
+                  value: controller.danmuFormatColorEnable.value,
+                  onChanged: (e) {
+                    controller.setDanmuFormatColorEnable(e);
+                  },
+                ),
+              ),
+              AppStyle.divider,
+              Obx(
                 () => SettingsNumber(
                   title: "显示区域",
                   value: (controller.danmuArea.value * 100).toInt(),

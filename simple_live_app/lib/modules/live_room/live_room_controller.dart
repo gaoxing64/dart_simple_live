@@ -24,6 +24,7 @@ import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/models/db/follow_user_block.dart';
 import 'package:simple_live_app/models/db/history.dart';
 import 'package:simple_live_app/models/shortcut_binding.dart';
+import 'package:simple_live_app/modules/live_room/danmaku_content.dart';
 import 'package:simple_live_app/modules/live_room/danmaku_merge_plan.dart';
 import 'package:simple_live_app/modules/live_room/player/danmaku_emoticon.dart';
 import 'package:simple_live_app/modules/live_room/player/playback_starvation_detector.dart';
@@ -579,16 +580,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       }
 
       addDanmaku(filteredBatch
-          .map((msg) => DanmakuContentItem(
-                msg.message,
-                color: Color.fromARGB(
-                  255,
-                  msg.color.r,
-                  msg.color.g,
-                  msg.color.b,
-                ),
-                // 表情包（目前仅 B 站下发）：交给渲染层把 [占位符] 换成图片
-                extra: msg.emoticons,
+          .map((msg) => buildDanmakuContentItem(
+                msg,
+                formatColor: AppSettingsController.instance.danmuFormatColorEnable.value,
               ))
           .toList());
     } finally {
@@ -621,15 +615,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
           _mergeEntries[action.key] = _DanmakuMergeEntry(action.message);
           newItems.add(action.message);
           flyItems.add(
-            DanmakuContentItem(
-              danmakuMergeText(action.message.message, action.count),
-              color: Color.fromARGB(
-                255,
-                action.message.color.r,
-                action.message.color.g,
-                action.message.color.b,
-              ),
-              extra: action.message.emoticons,
+            buildDanmakuContentItem(
+              action.message,
+              formatColor: AppSettingsController.instance.danmuFormatColorEnable.value,
+              text: danmakuMergeText(action.message.message, action.count),
             ),
           );
           touched = true;
@@ -958,16 +947,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
         }
 
         addDanmaku([
-          DanmakuContentItem(
-            msg.message,
-            color: Color.fromARGB(
-              255,
-              msg.color.r,
-              msg.color.g,
-              msg.color.b,
-            ),
-            // 表情包（目前仅 B 站下发）：交给渲染层把 [占位符] 换成图片
-            extra: msg.emoticons,
+          buildDanmakuContentItem(
+            msg,
+            formatColor: AppSettingsController.instance.danmuFormatColorEnable.value,
           ),
         ]);
       }
