@@ -71,8 +71,10 @@ class FollowInfoPage extends GetView<FollowInfoController> {
                         isFollowed: controller.isFollowed.value,
                       ),
                       AppStyle.vGap12,
-                      _WatchStatsCard(controller: controller, follow: follow),
-                      AppStyle.vGap12,
+                      if (controller.isFollowed.value) ...[
+                        _WatchStatsCard(controller: controller, follow: follow),
+                        AppStyle.vGap12,
+                      ],
                       if (controller.isFollowed.value)
                         _FollowSettingsCard(controller: controller)
                       else

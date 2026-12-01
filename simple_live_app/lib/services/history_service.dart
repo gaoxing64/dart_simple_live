@@ -73,21 +73,30 @@ class HistoryService extends GetxService {
   final Map<String, History> _histories = {};
   final Map<String, RoomWatchClock> _clocks = {};
 
-  /// 开始/继续计时。
+  /// 所有房间都保留观看记录；只有已关注房间累计观看时长。
   ///
   /// 幂等：刷新、重进同一房间都会再走一次 `loadData → addHistory`，这里必须复用
   /// 已有计时单元。原实现每次调用都会重新读一遍基线（让计时翻倍）并新建一个
   /// 2 分钟定时器（旧定时器不取消，泄漏）。
   void start(History history) {
+    final record = DBService.instance.getHistory(history.id) ?? history;
+    record
+      ..roomId = history.roomId
+      ..siteId = history.siteId
+      ..userName = history.userName
+      ..face = history.face
+      ..updateTime = history.updateTime;
+    DBService.instance.addOrUpdateHistory(record);
+
+    if (!DBService.instance.getFollowExist(history.id)) {
+      _discard(history.id);
+      return;
+    }
+
     final exist = _clocks[history.id];
     if (exist != null) {
       exist.start();
       return;
-    }
-    var record = DBService.instance.getHistory(history.id);
-    if (record == null) {
-      record = history;
-      DBService.instance.addOrUpdateHistory(record);
     }
     _histories[history.id] = record;
     _clocks[history.id] = RoomWatchClock(baseline: record.duration)..start();
@@ -104,6 +113,10 @@ class HistoryService extends GetxService {
   void reset(String roomId) {
     _save(roomId);
 
+    if (!DBService.instance.getFollowExist(roomId)) {
+      _discard(roomId);
+      return;
+    }
     final clock = _clocks[roomId];
     if (clock != null) {
       clock.rewind(clock.total);
@@ -125,11 +138,7 @@ class HistoryService extends GetxService {
   void stop({String? roomId}) {
     if (roomId != null) {
       _save(roomId);
-      _histories.remove(roomId);
-      _clocks.remove(roomId);
-      if (_clocks.isEmpty) {
-        _cancelTimer();
-      }
+      _discard(roomId);
       return;
     }
     for (final id in _clocks.keys.toList()) {
@@ -145,6 +154,14 @@ class HistoryService extends GetxService {
     _timer = null;
   }
 
+  void _discard(String roomId) {
+    _histories.remove(roomId);
+    _clocks.remove(roomId);
+    if (_clocks.isEmpty) {
+      _cancelTimer();
+    }
+  }
+
   void _saveAll() {
     for (final id in _clocks.keys.toList()) {
       _save(id);
@@ -156,6 +173,11 @@ class HistoryService extends GetxService {
     final clock = _clocks[roomId];
     final record = _histories[roomId];
     if (clock == null || record == null) {
+      return;
+    }
+    // 关注状态可能在播放中变化；未关注房间直接摘表，避免把这段时长落盘。
+    if (!DBService.instance.getFollowExist(roomId)) {
+      _discard(roomId);
       return;
     }
     final elapsed = clock.elapsed;

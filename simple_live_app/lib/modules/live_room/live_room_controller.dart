@@ -2016,6 +2016,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
         ..cover.value = detail.value?.cover ?? "",
     );
     followed.value = true;
+    addHistory();
     EventBus.instance.emit(Constant.kUpdateFollow, id);
   }
 
@@ -2060,6 +2061,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     }
 
     var id = "${site.id}_$roomId";
+    HistoryService.instance.stop(roomId: id);
     await FollowService.instance.removeFollowUser(id);
     followed.value = false;
     EventBus.instance.emit(Constant.kUpdateFollow, id);
