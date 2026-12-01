@@ -46,7 +46,7 @@
 
 确保你的环境中已安装：
 
-- **Flutter 3.47.8**（以仓库根的 `.fvmrc` 为准）
+- **Flutter 3.50.1**（以仓库根的 `.fvmrc` 为准）
 - **Rust stable**（`rustup` 安装；编译 `rust_lib_livecore` 需要）
 - **Visual Studio Build Tools**（Windows 上编译 Rust 与桌面端插件）
 
@@ -66,7 +66,7 @@ choco install fvm
 # Windows
 fvm version
 fvm list
-fvm install 3.47.8
+fvm install 3.50.1
 ```
 
 **Linux**
@@ -123,7 +123,7 @@ git submodule update --init --recursive
 **Flutter依赖**：
 
 ```bash
-fvm use 3.47.8
+fvm use 3.50.1
 flutter pub get
 ```
 

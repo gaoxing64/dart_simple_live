@@ -77,7 +77,7 @@ Windows建议下载UWP版[聚合直播](https://www.microsoft.com/store/apps/9N1
 
 ## 环境
 
-- Flutter 3.47.8（以 `.fvmrc` 为准）
+- Flutter 3.50.1（以 `.fvmrc` 为准）
 - Rust stable（编译 `rust_lib_livecore` 需要）
 
 ## 参考及引用
