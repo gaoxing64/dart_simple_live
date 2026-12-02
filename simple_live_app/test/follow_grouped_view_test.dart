@@ -10,7 +10,7 @@
 // 分组改从第二栏的分组标签进，「全部」页与分组筛选共用一套平铺渲染。
 import 'dart:ui' show PointerDeviceKind, Rect;
 
-import 'package:flutter/material.dart' show FlutterError, FlutterErrorDetails, Key, ValueKey;
+import 'package:material_ui/material_ui.dart' show FlutterError, FlutterErrorDetails, Key, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
@@ -220,6 +220,8 @@ void main() {
     await tester.tap(find.byTooltip('移入分组'));
     await settle(tester);
     expect(find.text('分组名称'), findsOneWidget);
+    // 点「移入分组」就意味着接下来要命名，输入法应直接进入可输入状态。
+    expect(tester.testTextInput.isVisible, isTrue);
     await tester.enterText(
       find.byKey(const Key('quick-group-name-field')),
       '新观赛组',

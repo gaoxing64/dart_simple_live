@@ -125,6 +125,7 @@ class _FollowQuickGroupSheetState extends State<FollowQuickGroupSheet> {
                     TextField(
                       key: const Key('quick-group-name-field'),
                       controller: _nameController,
+                      autofocus: true,
                       textInputAction: TextInputAction.done,
                       onSubmitted: (_) => _create(),
                       decoration: InputDecoration(
