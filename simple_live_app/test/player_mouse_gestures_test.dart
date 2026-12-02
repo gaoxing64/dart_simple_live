@@ -292,6 +292,29 @@ void main() {
     expect(room.showGestureTip.value, isFalse, reason: '读数应当自动收起');
   });
 
+  testWidgets('最大音量 130 时：居中读数显示实际总音量，而不是归一化的 100%', (tester) async {
+    final room = await pumpLayer(tester);
+    final settings = AppSettingsController.instance;
+    settings.playerMaxVolume.value = 130;
+    settings.setPlayerVolume(100);
+    final center = tester.getCenter(find.byType(PlayerMouseGestureLayer));
+
+    final pointer = TestPointer(1, PointerDeviceKind.mouse);
+    pointer.hover(center);
+    await tester.pump();
+    // 每 100px 滚一轮 = 10% 量程；上限 130 时这一步让实际音量越过 100。
+    await tester.sendEventToBinding(pointer.scroll(const Offset(0, -100)));
+    await tester.pump();
+    expect(settings.playerVolume.value, greaterThan(100.0), reason: '上限 130 时应当允许调到 100% 以上');
+    expect(
+      room.gestureTipText.value,
+      "音量 ${settings.playerVolume.value.round()}%",
+      reason: '读数必须显示实际总音量（可到 130%），滑条位置 ×100 的归一化读数会撒谎',
+    );
+
+    await tester.pump(kPlayerTipDuration);
+  });
+
   testWidgets('全屏宿主：2px 就认领竖向拖动，抢在外层拖窗 pan 之前', (tester) async {
     final room = await pumpLayer(tester, competesWithWindowDrag: true);
     final settings = AppSettingsController.instance;

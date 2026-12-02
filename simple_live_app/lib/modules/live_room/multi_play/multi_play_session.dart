@@ -106,6 +106,16 @@ class MultiPlaySession {
     if (enabled.value) {
       return;
     }
+    // 单画面静音（总音量落在 `muted` 的比值阈值内）时进多开：格子的音量颗绑的是
+    // 各格系数，画面上没有总音量入口，静音会让所有路都哑且点不回来。进多开前把
+    // 总音量从静音前的值接回来——加入新一路本来就该能听见；恢复后当场下发，
+    // 不依赖调用方后续的 applyVolumes。
+    final settings = AppSettingsController.instance;
+    if (settings.playerVolume.value <= settings.playerMaxVolume.value * 0.001) {
+      settings.restorePlayerVolumeFromMute();
+      // 音量在切换边界就送达播放器，不依赖调用方后续的 applyVolumes。
+      applyVolumes();
+    }
     enabled.value = true;
     refreshWindowFloor();
   }
@@ -256,6 +266,13 @@ class MultiPlaySession {
       removedIndex: index,
       remainingLength: slots.length,
     );
+    if (slots.length <= 1) {
+      // 回到单画面：按格系数只是多开会话里的相对倍率，单画面的音量权威只剩总音量。
+      // 不复位的话，把主格静音后关掉其余几路，单画面会带着系数 0 继续静音，而
+      // 音量颗绑的是总音量——点它、拖滑条都点不出声音。必须赶在 applyVolumes 前复位，
+      // 否则这次下发还是按旧系数算的。
+      page.volumeFactor.value = 1.0;
+    }
     applyVolumes();
     _clearScaleModeOverridesWhenIdle();
     refreshWindowFloor();

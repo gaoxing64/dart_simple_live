@@ -122,8 +122,9 @@ void invokePlayerAction({
       // 去改 `volumeFactor`——那会把「这一路系数」当成用户点的那个量。
       break;
     case PlayerActionId.muteTile:
-      // `⋮` 抽屉里的一行，写的量与桌面那颗点音量完全相同
-      // （`toggleMute` 落 `_owner.volumeFactor`，不落盘），两条入口共用同一个权威。
+      // `⋮` 抽屉里的一行，写的就是格子音量颗滑条绑的那个量（本路系数，不落盘）：
+      // 静音＝系数 0，取消静音＝还原静音前的系数，两条入口共用同一个权威。
+      // 桌面单播放那颗音量颗绑的是总音量，不走这里。
       // 居中提示也由同一条方法给出：多开格子的浮层已由 `MultiPlayTile` 挂上。
       VolumeTarget.tile(target).toggleMute();
     case PlayerActionId.closeTile:

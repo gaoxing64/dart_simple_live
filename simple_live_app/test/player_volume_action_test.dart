@@ -12,6 +12,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
+import 'package:simple_live_app/modules/live_room/multi_play/multi_play_session.dart';
+import 'package:simple_live_app/modules/live_room/player/player_action_views.dart';
+import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_volume_action.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
@@ -73,6 +76,15 @@ class _FakeMaster extends LiveRoomController {
 
   @override
   Future<void> applyTargetVolume() async {}
+}
+
+/// 多开会话的替身：窗口下限调整与音量语义无关，空掉（否则要挂整个
+/// window_manager 平台通道）。
+class _FakeSession extends MultiPlaySession {
+  _FakeSession(super.page);
+
+  @override
+  Future<void> refreshWindowFloor() async {}
 }
 
 void main() {
@@ -299,26 +311,66 @@ void main() {
     );
     expect(page.gestureTipText.value, '取消静音', reason: '恢复的反馈文案别写反');
 
-    // 反方向也要成立：点图标静音 → 再点恢复（这一段是旧有行为，别改坏）。
+    // 反方向也要成立：点图标静音 → 再点恢复。
     await tester.tap(button);
     await tester.pump();
-    expect(page.muted, isTrue, reason: '点一下应当静音');
+    // 静音写的就是总音量本身，不再另设一套 `volumeFactor` 静音态。
+    expect(settings.playerVolume.value, 0.0, reason: '点一下应当把总音量写 0');
     expect(find.byIcon(Icons.volume_off), findsOneWidget);
     expect(page.gestureTipText.value, '已静音');
     await tester.tap(button);
     await tester.pump();
-    expect(page.muted, isFalse, reason: '再点一下应当取消静音');
+    expect(settings.playerVolume.value, greaterThan(0.0), reason: '再点一下应当还原总音量');
     expect(find.byIcon(Icons.volume_up), findsOneWidget);
     expect(page.gestureTipText.value, '取消静音');
     // 居中提示的自动隐藏计时器：收尾把它走完，否则测试框架会报 pending timer。
     await tester.pump(kPlayerTipDuration);
   });
 
-  testWidgets('两处同时为 0（系数与总音量）时点图标：两处都恢复', (tester) async {
+  testWidgets('总音量静音只写总音量，不碰每路系数', (tester) async {
     final page = _FakeMaster();
     final settings = AppSettingsController.instance;
-    page.volumeFactor.value = 0.0;
-    settings.playerVolume.value = 0.0;
+    // 页面上残留的按格系数（多开期调过）：单画面的静音动作不该再动它。
+    page.volumeFactor.value = 0.4;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: VolumeActionWidget(
+              target: VolumeTarget.master(page),
+              style: const ButtonStyle(),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.byIcon(Icons.volume_up),
+      findsOneWidget,
+      reason: '总音量在 100，图标只看绑定的总音量，不该被残留系数误报成静音',
+    );
+    await tester.tap(find.byType(IconButton));
+    await tester.pump();
+    expect(settings.playerVolume.value, 0.0, reason: '静音写的就是总音量');
+    expect(page.volumeFactor.value, 0.4, reason: '总音量静音不再另写一套系数');
+    expect(find.byIcon(Icons.volume_off), findsOneWidget);
+    await tester.tap(find.byType(IconButton));
+    await tester.pump();
+    expect(settings.playerVolume.value, 100.0, reason: '取消静音还原静音前的总音量');
+    expect(page.volumeFactor.value, 0.4, reason: '还原同样不碰每路系数');
+    expect(find.byIcon(Icons.volume_up), findsOneWidget);
+    expect(page.gestureTipText.value, '取消静音');
+    // 居中提示的自动隐藏计时器：收尾把它走完，否则测试框架会报 pending timer。
+    await tester.pump(kPlayerTipDuration);
+  });
+
+  testWidgets('总音量停在静音侧（0.0x%）时点图标：退回上限，一定听得见', (tester) async {
+    final page = _FakeMaster();
+    final settings = AppSettingsController.instance;
+    settings.playerMaxVolume.value = 130;
+    // 拖动最后一步可能把总音量停在 0.1（上限 130 的 0.077%，与 `muted` 同一口径
+    // 仍算静音）。还原这个值等于原地打转，点一下图标必须能真的听见声音。
+    settings.setPlayerVolume(0.1);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -334,12 +386,192 @@ void main() {
     expect(find.byIcon(Icons.volume_off), findsOneWidget);
     await tester.tap(find.byType(IconButton));
     await tester.pump();
-    expect(page.muted, isFalse, reason: '系数那一份也要被还原');
-    expect(settings.playerVolume.value, greaterThan(0.0), reason: '总音量那一份也要被还原');
-    expect(page.gestureTipText.value, '取消静音');
+    expect(settings.playerVolume.value, 130.0, reason: '记忆值本身在静音侧时退回上限');
     expect(find.byIcon(Icons.volume_up), findsOneWidget);
     // 居中提示的自动隐藏计时器：收尾把它走完，否则测试框架会报 pending timer。
     await tester.pump(kPlayerTipDuration);
+  });
+
+  testWidgets('静音后调低最大音量：取消静音不超过新上限', (tester) async {
+    final page = _FakeMaster();
+    final settings = AppSettingsController.instance;
+    settings.playerMaxVolume.value = 130;
+    settings.setPlayerVolume(120);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: VolumeActionWidget(
+              target: VolumeTarget.master(page),
+              style: const ButtonStyle(),
+            ),
+          ),
+        ),
+      ),
+    );
+    final button = find.byType(IconButton);
+    // 静音（记忆值 120）。
+    await tester.tap(button);
+    await tester.pump();
+    expect(settings.playerVolume.value, 0.0);
+
+    // 静音期间把上限降到 100。
+    settings.setPlayerMaxVolume(100);
+    await tester.pump();
+
+    // 取消静音：记忆值必须夹进新上限——mpv 对超过 volume-max 的 volume 拒绝写入。
+    await tester.tap(button);
+    await tester.pump();
+    expect(settings.playerVolume.value, 100.0, reason: '还原值不能超过调低后的上限');
+    // 居中提示的自动隐藏计时器：收尾把它走完，否则测试框架会报 pending timer。
+    await tester.pump(kPlayerTipDuration);
+  });
+
+  testWidgets('静音后拖动滑条：直接写总音量并自动解除静音', (tester) async {
+    final page = _FakeMaster();
+    final settings = AppSettingsController.instance;
+    settings.setPlayerVolume(100);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: VolumeActionWidget(
+              target: VolumeTarget.master(page),
+              style: const ButtonStyle(),
+            ),
+          ),
+        ),
+      ),
+    );
+    final button = find.byType(IconButton);
+    await tester.tap(button);
+    await tester.pump();
+    expect(settings.playerVolume.value, 0.0);
+    expect(find.byIcon(Icons.volume_off), findsOneWidget);
+    await tester.pump(kPlayerTipDuration);
+
+    // 悬停展开滑条，从 0 的位置往右拖：写的是同一个总音量，>0 即自动解除静音。
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(gesture.removePointer);
+    final buttonRect = tester.getRect(button);
+    await gesture.addPointer(location: buttonRect.center);
+    await tester.pump();
+    final slider = find.byType(Slider);
+    expect(slider, findsOneWidget, reason: '悬停应当展开滑条');
+    final sliderCenter = tester.getCenter(slider);
+    await gesture.moveTo(Offset(sliderCenter.dx, buttonRect.top - 2));
+    await tester.pump();
+    await gesture.moveTo(sliderCenter);
+    await tester.pump();
+    await gesture.down(sliderCenter);
+    await tester.pump();
+    await gesture.moveTo(sliderCenter + const Offset(25, 0));
+    await tester.pump();
+
+    expect(settings.playerVolume.value, greaterThan(0.0), reason: '拖动滑条写的就是总音量');
+    expect(
+      find.byIcon(Icons.volume_up),
+      findsOneWidget,
+      reason: '总音量 >0 即自动解除静音，没有第二套静音状态',
+    );
+
+    await gesture.up();
+    await tester.pump();
+    // 收尾：离开按钮与浮层后收起（顺带确认没有挂着的计时器）。
+    await gesture.moveTo(Offset(buttonRect.right + 80, buttonRect.bottom + 80));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // 静音记忆跟随每一次非零写入：静音态拖出来的值就是下一次静音前的值。
+    final dragged = settings.playerVolume.value;
+    await tester.tap(button);
+    await tester.pump();
+    expect(settings.playerVolume.value, 0.0);
+    await tester.tap(button);
+    await tester.pump();
+    expect(
+      settings.playerVolume.value,
+      dragged,
+      reason: '取消静音要还原到静音前（也就是静音态拖出来的）音量，而不是默认值或上限',
+    );
+    await tester.pump(kPlayerTipDuration);
+  });
+
+  testWidgets('触屏格子的静音行：本路系数 0 ⇄ 还原，提示同源', (tester) async {
+    final tile = _FakeTile();
+    // 走真实入口把系数调到 0.6（nudge 会维护「静音前的系数」）。
+    tile.nudgeVolumeFactor(-0.4);
+    expect(tile.volumeFactor.value, closeTo(0.6, 1e-9));
+
+    invokePlayerAction(
+      host: PlayerHost.tile,
+      target: tile,
+      page: tile,
+      id: PlayerActionId.muteTile,
+    );
+    expect(tile.volumeFactor.value, 0.0, reason: '静音＝本路系数写 0');
+    expect(tile.gestureTipText.value, '已静音');
+
+    invokePlayerAction(
+      host: PlayerHost.tile,
+      target: tile,
+      page: tile,
+      id: PlayerActionId.muteTile,
+    );
+    expect(tile.volumeFactor.value, closeTo(0.6, 1e-9), reason: '取消静音还原静音前的系数');
+    expect(tile.gestureTipText.value, '取消静音');
+    // 居中提示的自动隐藏计时器：收尾把它走完，否则测试框架会报 pending timer。
+    await tester.pump(kPlayerTipDuration);
+  });
+
+  testWidgets('最大音量 130 时：滑条读数显示实际音量，而不是归一化的 100%', (tester) async {
+    final page = _FakeMaster();
+    final settings = AppSettingsController.instance;
+    settings.playerMaxVolume.value = 130;
+    settings.setPlayerVolume(100);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: VolumeActionWidget(
+              target: VolumeTarget.master(page),
+              style: const ButtonStyle(),
+            ),
+          ),
+        ),
+      ),
+    );
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(gesture.removePointer);
+    final button = find.byType(IconButton);
+    final buttonRect = tester.getRect(button);
+    await gesture.addPointer(location: buttonRect.center);
+    await tester.pump();
+    final slider = find.byType(Slider);
+    expect(slider, findsOneWidget, reason: '悬停应当展开滑条');
+    final sliderCenter = tester.getCenter(slider);
+    await gesture.moveTo(Offset(sliderCenter.dx, buttonRect.top - 2));
+    await tester.pump();
+    await gesture.moveTo(sliderCenter);
+    await tester.pump();
+
+    // 拖到接近右端：上限 130 时这里应当能超过 100%。
+    await gesture.down(sliderCenter);
+    await tester.pump();
+    await gesture.moveTo(sliderCenter + const Offset(80, 0));
+    await tester.pump();
+    expect(settings.playerVolume.value, greaterThan(100.0), reason: '用例必须真的拖过了 100%');
+    final shown = tester.widget<Text>(find.textContaining('%')).data!;
+    expect(
+      shown.trim(),
+      '${settings.playerVolume.value.round()}%',
+      reason: '读数必须是实际总音量（可达 130%），不是滑条位置 ×100 的归一化读数',
+    );
+    expect(shown.trim(), isNot('100%'), reason: '拖过 100% 后读数不能再停在 100%');
+
+    await gesture.up();
+    await tester.pump();
+    await gesture.moveTo(Offset(buttonRect.right + 80, buttonRect.bottom + 80));
+    await tester.pump(const Duration(milliseconds: 300));
   });
 
   testWidgets('页面宿主：悬停仍展开滑条，但滚轮不再在这颗按钮上改音量', (tester) async {
@@ -534,5 +766,26 @@ void main() {
     final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
     expect(tooltip.richMessage, isNull);
     expect(tooltip.message, '音量');
+  });
+
+  test('关掉最后一路副格：主格的按路系数复位，单画面只剩总音量权威', () {
+    final page = _FakeMaster();
+    final session = _FakeSession(page);
+    session.enabled.value = true;
+    final tile = _FakeTile();
+    tile.attachHostSession(session);
+    session.slots.add(tile);
+    // 多开时把主格那一格静音过（系数 0）。
+    page.volumeFactor.value = 0;
+
+    session.removeTile(tile);
+
+    expect(session.isActive, isFalse);
+    expect(
+      page.volumeFactor.value,
+      1.0,
+      reason: '系数只是多开的相对倍率；不复位的话单画面会带着 0 继续静音，'
+          '而音量颗绑的是总音量，点不出声音',
+    );
   });
 }

@@ -150,6 +150,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   ///
   /// 格子底栏的音量按钮改的就是它：点一下在 0 与上次的值之间切换，悬停滑条可细调。
   /// 让用户能对「这一路」做细调（两路都听得见时把吵的那路再压低；或从静音慢慢加上来）。
+  /// 它是**多开会话**里的临时倍率，单画面（`!multiPlay.isActive`）的音量权威只剩
+  /// 总音量：退出多开时由 `MultiPlaySession._dropTile` 复位为 1，否则主格带着
+  /// 系数 0 回到单画面，而单画面音量颗绑的是总音量，点不出声音。
   final RxDouble volumeFactor = 1.0.obs;
 
   /// 这一格的画面尺寸覆盖值；null ＝跟随全局设置。
@@ -212,6 +215,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   /// 静音前的系数，取消静音时还原。
   double _factorBeforeMute = 1.0;
 
+  /// 本路系数是否在 0（静音）。只描述格子宿主绑定的那个量；
+  /// 单播放的总音量静音在 `VolumeTarget.toggleMute` 的 master 分支，写的是总音量。
   bool get muted => volumeFactor.value <= 0.001;
 
   void toggleMute() {

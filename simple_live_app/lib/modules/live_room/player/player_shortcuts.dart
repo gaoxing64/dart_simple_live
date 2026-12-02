@@ -271,8 +271,9 @@ class _PlayerShortcutsState extends State<PlayerShortcuts> {
         // 格子绑本格系数，其余宿主绑总音量。
         final volumeTarget = host == PlayerHost.tile ? VolumeTarget.tile(target) : VolumeTarget.master(page);
         volumeTarget.nudge(delta);
-        final percent = (volumeTarget.ratio.clamp(0.0, 1.0) * 100).round();
-        _showShortcutTip(target, "音量 $percent%");
+        // 用绑定的那个量的实际读数：master 是总音量百分比（上限 130 时能显示到
+        // 130%），tile 是本路系数，与滑条/拖动/滚轮同一口径。
+        _showShortcutTip(target, "音量 ${volumeTarget.percent}%");
 
       case PlayerShortcut.prevLine:
       case PlayerShortcut.nextLine:
@@ -395,9 +396,9 @@ class _PlayerShortcutsState extends State<PlayerShortcuts> {
         }
 
       case PlayerShortcut.mute:
-        // 必须与音量按钮的点击路径同源：`invokePlayerAction(volume)` 只切
-        // `volumeFactor`，当总音量被拖到 0 时无法真正取消静音。
-        // 居中提示由 `toggleMute` 自己给出，按钮与快捷键不会各自漂移。
+        // 必须与音量按钮的点击路径同源：静音＝把绑定的那个量写 0（master 写总音量、
+        // tile 写本路系数），取消静音＝还原静音前的值。居中提示由 `toggleMute`
+        // 自己给出，按钮与快捷键不会各自漂移。
         final volumeTarget = host == PlayerHost.tile ? VolumeTarget.tile(target) : VolumeTarget.master(page);
         volumeTarget.toggleMute();
     }

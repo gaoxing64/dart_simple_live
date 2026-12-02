@@ -142,8 +142,10 @@ class _PlayerMouseGestureLayerState extends State<PlayerMouseGestureLayer> {
     }
     _dragging = true;
     _startY = y;
-    _startRatio = VolumeTarget.master(widget.controller).ratio.clamp(0.0, 1.0).toDouble();
-    final percent = (_startRatio * 100).round();
+    final target = VolumeTarget.master(widget.controller);
+    _startRatio = target.ratio.clamp(0.0, 1.0).toDouble();
+    // 读数取实际总音量：上限设成 130 时，拖到顶要显示 130 而不是归一化的 100。
+    final percent = target.percent;
     _lastPercent = percent;
     final c = widget.controller;
     // 拖动期间浮层归手势管：撤掉一次性提示的计时器，否则它可能在拖动中途把读数关掉。
@@ -158,13 +160,14 @@ class _PlayerMouseGestureLayerState extends State<PlayerMouseGestureLayer> {
     final height = _height > 0 ? _height : 1.0;
     // 半屏高度 = 满量程，与 `setGestureVolume` 同一口径；向上拖增大。
     final ratio = (_startRatio + dy / (height * 0.5)).clamp(0.0, 1.0).toDouble();
-    final percent = (ratio * 100).round();
+    final target = VolumeTarget.master(widget.controller);
+    final percent = target.percentAt(ratio);
     if (percent == _lastPercent) {
       return;
     }
     _lastPercent = percent;
     widget.controller.gestureTipText.value = "音量 $percent%";
-    VolumeTarget.master(widget.controller).setValueRatio(ratio);
+    target.setValueRatio(ratio);
   }
 
   void _endDrag() {
@@ -243,9 +246,10 @@ class _PlayerMouseGestureLayerState extends State<PlayerMouseGestureLayer> {
     }
     final target = VolumeTarget.master(widget.controller);
     final before = target.ratio;
-    // 已在边界（0%/100%）：再往同方向滚不会改变比值，但 `nudge` 会一路写到设置。
-    // 先挡掉，高频滚轮在边界上空转时不做无意义的落盘与读数刷新。
-    if ((delta > 0 && before >= 1.0) || (delta < 0 && before <= 0.0)) {
+    // 已在边界（静音侧/100%）：再往同方向滚不会改变听感，但 `nudge` 会一路写到设置。
+    // 先挡掉，高频滚轮在边界上空转时不做无意义的落盘与读数刷新。下界与
+    // `VolumeTarget.muted` 同口径（比值 0.001），静音侧不再继续写。
+    if ((delta > 0 && before >= 1.0) || (delta < 0 && before <= 0.001)) {
       return;
     }
     target.nudge(delta);
@@ -253,8 +257,8 @@ class _PlayerMouseGestureLayerState extends State<PlayerMouseGestureLayer> {
     if (now == before) {
       return;
     }
-    final percent = (now.clamp(0.0, 1.0) * 100).round();
-    widget.controller.showCenterTip("音量 $percent%");
+    // 与拖动同一个读数口径：实际总音量（上限 >100 时最高显示到上限值）。
+    widget.controller.showCenterTip("音量 ${target.percent}%");
   }
 
   @override

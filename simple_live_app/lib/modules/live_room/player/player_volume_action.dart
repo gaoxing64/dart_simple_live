@@ -47,17 +47,32 @@ class VolumeTarget {
     return _tile!.volumeFactor.value;
   }
 
-  /// 图标回答的是「这一路现在听得到吗」：本格被静音（`_owner.volumeFactor`，
-  /// 与点击写的 [toggleMute] 同一个量）**或**当前绑定的比值已拖到 0。
+  /// 图标回答的是「这一路现在听得到吗」：绑定的那个量在 0。
   ///
-  /// 后者只是显示侧的 `||`：把总音量拖到 0 时用户听到的是无声，图标仍亮
-  /// `volume_up` 就是在撒谎；但这一读**不**引入第二条音量权威——写路径只有
-  /// [toggleMute]（落 `_owner.volumeFactor`）与滑条（落各自绑定的量），
-  /// 拖回总音量>0 图标就自己回来了，临时静音也绝不因此写进设置。
+  /// 静音没有自己的状态位——master 看总音量 `playerVolume`，tile 看本路系数
+  /// （即 [ratio]），与滑条、滚轮、快捷键写的是**同一个量**。所以静音后拖滑条
+  /// 本身就是一次音量写入，拖回 >0 即自然解除静音，图标、滑条与实际出声
+  /// 三者永远一致。
+  bool get muted => ratio <= 0.001;
+
+  /// 滑条/滚轮的显示读数（百分比）。
   ///
-  /// 滑条回答的是另一个问题：「这一路／总音量现在多大」（master 绑 `playerVolume`、
-  /// tile 绑 `volumeFactor`）。
-  bool get muted => _owner.muted || ratio <= 0.001;
+  /// master 显示**实际总音量**（0~volume-max）：上限设成 130 时读数最高就是
+  /// 130%，而不是把量程归一化回「100%」——归一化读数会让用户分不清当前是原
+  /// 音量还是已经放大。tile 显示本路系数的百分比。
+  int get percent => isMaster ? AppSettingsController.instance.playerVolume.value.round() : (ratio * 100).round();
+
+  /// 把滑条位置 [ratio] 换算成显示读数。
+  ///
+  /// 拖动/滚轮在**写之前**先算读数做去重：读数没跨过一个整数百分比就不落盘，
+  /// 与改造前的行为一致。
+  int percentAt(double ratio) {
+    final clamped = ratio.clamp(0.0, 1.0);
+    if (isMaster) {
+      return (clamped * AppSettingsController.instance.playerMaxVolume.value).round();
+    }
+    return (clamped * 100).round();
+  }
 
   void setValueRatio(double ratio) {
     final clamped = ratio.clamp(0.0, 1.0);
@@ -77,33 +92,26 @@ class VolumeTarget {
 
   void nudge(double deltaRatio) => setValueRatio(ratio + deltaRatio);
 
-  /// 点一下静音／取消静音。
+  /// 点一下静音／取消静音：写的就是绑定的那个量。
   ///
-  /// 写路径必须与 [muted] 的读路径**对称**——这是它先前单向的根因：[muted] 读的是
-  /// `_owner.muted || ratio <= 0.001`（两处任意为0 即静音），而旧的 [LiveRoomController
-  /// .toggleMute] 只写 `volumeFactor` 这一套量。于是「总音量被滑条拖到 0」这种静音，
-  /// 点图标只会去动 `volumeFactor`（它本来还是 1.0），总音量仍是 0 —— 听感上毫无变化，
-  /// 图标也永远回不到 `volume_up`，控件就成了单向的。
-  ///
-  /// 现在按「是哪一处把它按成静音的」分别还原，两处都归零就两处都还原：
-  /// - `volumeFactor == 0`（点图标静音造成的）：交给 [LiveRoomController.toggleMute]
-  ///   还原到静音前的系数，与格子宿主同一套语义。
-  /// - 总音量 `== 0`（滑条拖到 0 造成的）：写回全量。**不**去还原「拖到 0 之前的值」
-  ///   —— 拖动是连续过程，那个值没有 well-defined 的定义（多半是拖动最后一个小步，
-  ///   还原回去只有 5% 音量、仍然几乎听不见）。点图标是明确的「把声音还给我」，
-  ///   给全量才是明确且一定听得见的答案；这与格子宿主 `_factorBeforeMute` 的初值
-  ///   同为 1.0 是一致的。
+  /// 静音＝把它拖到 0（master 写总音量、tile 写本路系数），取消静音＝还原到
+  /// 静音前的值。没有第二套静音权威，所以「静音状态下拖滑条」就是一次正常的
+  /// 音量写入：拖回 >0 即自然解除静音，不会出现「读数变了、声音还是 0」。
   /// 提示走 [_owner.showCenterTip]：点音量颗、`⋮` 里的静音行与快捷键 `M`
   /// 三条入口共用同一块居中浮层，和播放器的其它开关反馈一致。
   void toggleMute() {
-    if (muted) {
-      if (_owner.muted) {
-        _owner.toggleMute();
+    if (isMaster) {
+      final settings = AppSettingsController.instance;
+      if (muted) {
+        // 还原静音前的总音量；记忆值本身也在静音侧时退回上限（见该方法注释）。
+        settings.restorePlayerVolumeFromMute();
+      } else {
+        settings.setPlayerVolume(0);
       }
-      if (isMaster && ratio <= 0.001) {
-        setValueRatio(1.0);
-      }
+      // 总音量是唯一的音量权威：多开时各路按新总音量重算
+      _owner.multiPlay.applyVolumes();
     } else {
+      // 格子宿主：本路系数的 0 ⇄ 静音前系数，与 `muteTile` 同一个权威。
       _owner.toggleMute();
     }
     _owner.showCenterTip(muted ? "已静音" : "取消静音");
@@ -341,11 +349,14 @@ class _VolumeActionWidgetState extends State<VolumeActionWidget> {
 
   /// 拖动滑条时在面板里浮一下百分比：眼睛盯着滑条时，有个读数才知道这次改到了哪儿。
   /// 颜色交给面板的 `Material`（`cardColor` 上不能用死白色，浅色主题会直接看不见）。
+  ///
+  /// 读数取 [VolumeTarget.percent]（master＝实际总音量），不是滑条位置 ×100：
+  /// 上限设到 130 时，滑条右端必须显示 130%，否则用户无从判断当前是不是放大态。
   Widget _buildTip() {
     return IgnorePointer(
       child: Obx(
         () => Text(
-          "${(widget.target.ratio * 100).round()}%",
+          "${widget.target.percent}%",
           style: const TextStyle(fontSize: 12),
         ),
       ),

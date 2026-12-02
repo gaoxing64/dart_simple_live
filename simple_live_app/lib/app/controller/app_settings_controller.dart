@@ -219,6 +219,17 @@ class AppSettingsController extends GetxController {
       LocalStorageService.kPlayerMaxVolume,
       100,
     );
+    // 存量数据可能越界（上限在别处被调低过而我们只在 setPlayerMaxVolume 夹一次）：
+    // 夹回上限再落盘。不夹的话读数会按 130% 显示，而 mpv 对超过 volume-max 的
+    // volume 是拒绝写入，肉眼读数与实际出声会对不上。
+    if (playerVolume.value > playerMaxVolume.value) {
+      setPlayerVolume(playerMaxVolume.value.toDouble());
+    }
+    // 静音记忆：正常有值就记当前音量；冷启动就是静音态（0）时退回上限，交给
+    // `volumeBeforeMute` 的约定（否则会停在字段默认的 100——上限 130 时点取消
+    // 静音只回到 100，与旧行为不一致）。
+    _volumeBeforeMute =
+        playerVolume.value > 0.001 ? playerVolume.value : playerMaxVolume.value.toDouble();
     pipHideDanmu.value = LocalStorageService.instance.getValue(LocalStorageService.kPIPHideDanmu, true);
     pipLockAspect.value = LocalStorageService.instance.getValue(LocalStorageService.kPipLockAspect, true);
 
@@ -1137,8 +1148,42 @@ class AppSettingsController extends GetxController {
 
   Rx<double> playerVolume = 100.0.obs;
 
+  /// 静音前的总音量（内存态、不落盘）。
+  ///
+  /// 静音就是「把总音量写 0」，取消静音时从这里还原——不再另设一份静音状态，
+  /// 也不用第二套音量权威表达它。跟随每一次非零写入更新，所以「先把滑条拖到 0
+  /// 再点音量颗」也能还原到拖到 0 之前的音量；静音后拖滑条本身就是一次音量写入，
+  /// 拖回 >0 即自然解除静音。
+  double _volumeBeforeMute = 100.0;
+
+  /// 取消静音时还原到的总音量。
+  ///
+  /// 从没写过非零值（或读到旧数据为 0）时退回上限，保证点一下一定听得见；
+  /// 并夹进当前上限：上限调低后旧记忆里可能留着更大的值，而 mpv 对越界 volume
+  /// 是拒绝写入而不是夹紧，还原值必须自己先夹好。
+  double get volumeBeforeMute {
+    final max = playerMaxVolume.value.toDouble();
+    final restore = _volumeBeforeMute > 0.001 ? _volumeBeforeMute : max;
+    return restore.clamp(0.0, max);
+  }
+
+  /// 取消静音：把总音量还原到静音前的值。
+  ///
+  /// 记忆值本身也可能落在静音侧（拖动最后一步可能停在 0.0x%，与 `muted` 的
+  /// 比值阈值同一口径）：直接还原它，图标与听感上都还是静音，点一下就像没反应。
+  /// 点图标是明确的「把声音还给我」，这时退回上限，保证一定听得见。
+  void restorePlayerVolumeFromMute() {
+    setPlayerVolume(volumeBeforeMute);
+    if (playerVolume.value <= playerMaxVolume.value * 0.001) {
+      setPlayerVolume(playerMaxVolume.value.toDouble());
+    }
+  }
+
   void setPlayerVolume(double value) {
     playerVolume.value = value;
+    if (value > 0.001) {
+      _volumeBeforeMute = value;
+    }
     LocalStorageService.instance.setValue(
       LocalStorageService.kPlayerVolume,
       value,
