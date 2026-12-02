@@ -615,8 +615,6 @@ class AppSettingsController extends GetxController {
     LocalStorageService.instance.setValue(LocalStorageService.kDanmakuFontClamped, e);
   }
 
-  var danmakuFontResize = 16.0;
-
   var danmakuFontClampUpSens = 9.0.obs;
   void setDanmakuFontClampUpSens(double e) {
     danmakuFontClampUpSens.value = e;

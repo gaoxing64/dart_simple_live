@@ -730,7 +730,8 @@ class Utils {
     required double minSize,
     required double maxSize,
   }) {
-    if (designH <= 0 || minSize >= maxSize) {
+    // 布局期可能出现 0 / 未确定的尺寸，按「不缩放」兜底，避免算出异常字号
+    if (designH <= 0 || minSize >= maxSize || playerH <= 0 || !playerH.isFinite) {
       return value;
     }
     // 限制

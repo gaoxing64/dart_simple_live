@@ -148,9 +148,13 @@ class DanmuSettingsView extends GetView<AppSettingsController> {
                   max: 48,
                   onChanged: (e) {
                     controller.setDanmuSize(e.toDouble());
-                    updateDanmuOption(
-                      danmakuController?.option.copyWith(fontSize: e.toDouble()),
-                    );
+                    // 跟随缩放开启时，实际字号由播放器按视频区高度换算后下发；
+                    // 这里直写基准值会先闪一下未缩放的字号
+                    if (!controller.danmakuFontClamped.value) {
+                      updateDanmuOption(
+                        danmakuController?.option.copyWith(fontSize: e.toDouble()),
+                      );
+                    }
                   },
                 ),
               ),
@@ -238,11 +242,11 @@ class DanmuSettingsView extends GetView<AppSettingsController> {
                 child: Obx(
                   () => SettingsSwitch(
                     title: "弹幕随窗口大小缩放",
-                    subtitle: '以窗口高度为准,窗口变化后生效',
+                    subtitle: '以视频区高度为准，即时生效',
                     value: controller.danmakuFontClamped.value,
                     onChanged: (e) {
+                      // 播放器侧的弹幕层订阅了这个开关，切换当场重算字号
                       controller.setDanmakuFontClamped(e);
-                      // 直接调用 window_service.danmakuFontClamped() 多链路调用通知过重，用户手动即可
                     },
                   ),
                 ),

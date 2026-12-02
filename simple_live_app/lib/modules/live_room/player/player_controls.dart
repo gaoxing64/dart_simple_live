@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_bar.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.dart';
@@ -934,38 +935,63 @@ Widget buildControls(
 
 Widget buildDanmuView(VideoState videoState, LiveRoomController controller) {
   var padding = MediaQuery.of(videoState.context).padding;
-  // completed: resizeDanmakuFontSize if clamped is true
-  // danmakuFontResize is temp
-  // 多开时每格有自己的字号（按格子高度算），优先于「按整窗高度缩放」的口径
-  var reSize = controller.danmakuFontSizeOverride ?? controller.resolveWindowScaledDanmakuFontSize();
-  controller.danmakuView ??= DanmakuScreen(
-    createdController: controller.initDanmakuController,
-    option: DanmakuOption(
-      fontSize: reSize,
-      area: AppSettingsController.instance.danmuArea.value,
-      duration: AppSettingsController.instance.danmuSpeed.value,
-      opacity: AppSettingsController.instance.danmuOpacity.value,
-      strokeWidth: AppSettingsController.instance.danmuStrokeWidth.value,
-      fontWeight: AppSettingsController.instance.danmuFontWeight.value,
-      fontFamily: AppStyleSettingController.instance.curFontName.value,
-    ),
-  );
   return Positioned.fill(
     top: padding.top,
     bottom: padding.bottom,
-    child: Obx(
-      () => Offstage(
-        offstage: !controller.showDanmakuState.value,
-        child: Padding(
-          padding: controller.fullScreenState.value
-              ? EdgeInsets.only(
-                  top: AppSettingsController.instance.danmuTopMargin.value,
-                  bottom: AppSettingsController.instance.danmuBottomMargin.value,
-                )
-              : EdgeInsets.zero,
-          child: controller.danmakuView!,
-        ),
-      ),
+    // 弹幕字号按**弹幕区真实高度**换算（不再是整窗外框高度，也不等窗口事件）：
+    // LayoutBuilder 拿到的就是弹幕画布实际占用的高，窗口拖动、全屏切换、侧栏收放
+    // 都会走到这里；Obx 再订阅与字号相关的设置 → 开关/基准字号/灵敏度改动当场重算。
+    child: LayoutBuilder(
+      builder: (context, constraints) => Obx(() {
+        final settings = AppSettingsController.instance;
+        final rawSize = settings.danmuSize.value;
+        final areaHeight = constraints.maxHeight;
+        // 小窗（PiP）恢复原始字号：窗口缩到几百像素时按比例缩放会小到看不清
+        final clampOn = settings.danmakuFontClamped.value && !controller.smallWindowState.value;
+        final scaledSize = (clampOn && areaHeight > 0 && areaHeight.isFinite)
+            ? Utils.scaleValue(
+                value: rawSize,
+                playerH: areaHeight,
+                designH: 720.0,
+                upSens: settings.danmakuFontClampUpSens.value / 10,
+                downSens: settings.danmakuFontClampDownSens.value / 10,
+                minSize: 8,
+                maxSize: 48,
+              )
+            : rawSize;
+        // 多开格子：按格字号由 MultiPlaySession 下发（override 优先于这里算出的值）
+        controller.danmakuView ??= DanmakuScreen(
+          createdController: controller.initDanmakuController,
+          option: DanmakuOption(
+            fontSize: controller.danmakuFontSizeOverride ?? scaledSize,
+            area: AppSettingsController.instance.danmuArea.value,
+            duration: AppSettingsController.instance.danmuSpeed.value,
+            opacity: AppSettingsController.instance.danmuOpacity.value,
+            strokeWidth: AppSettingsController.instance.danmuStrokeWidth.value,
+            fontWeight: AppSettingsController.instance.danmuFontWeight.value,
+            fontFamily: AppStyleSettingController.instance.curFontName.value,
+          ),
+        );
+        // build 期间不改状态，排到帧后；多开时由按格路径接管，这里跳过
+        if (!controller.multiPlayActive) {
+          final target = scaledSize;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            controller.applyAreaDanmakuFontSize(target);
+          });
+        }
+        return Offstage(
+          offstage: !controller.showDanmakuState.value,
+          child: Padding(
+            padding: controller.fullScreenState.value
+                ? EdgeInsets.only(
+                    top: AppSettingsController.instance.danmuTopMargin.value,
+                    bottom: AppSettingsController.instance.danmuBottomMargin.value,
+                  )
+                : EdgeInsets.zero,
+            child: controller.danmakuView!,
+          ),
+        );
+      }),
     ),
   );
 }

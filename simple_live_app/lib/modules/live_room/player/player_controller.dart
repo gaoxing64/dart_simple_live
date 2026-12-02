@@ -613,11 +613,18 @@ mixin PlayerDanmakuMixin on PlayerStateMixin {
 
   /// 强制指定的弹幕字号（逻辑像素）。
   ///
-  /// 单开时为 null：`buildDanmuView` 沿用「按整窗高度缩放」那套口径
-  /// （`danmakuFontClamped` / `danmakuFontResize` / `danmuSize`）。
-  /// 多开时每格高度都不同，整窗口径对不上格子，由 `MultiPlaySession`
-  /// 按格子实际高度算好写进来。
+  /// 单开时为 null：`buildDanmuView` 按弹幕区**实际高度**换算（见
+  /// [applyAreaDanmakuFontSize]）。多开时每格高度都不同，由 `MultiPlaySession`
+  /// 按格子实际高度算好写进来，单画面口径让位。
   double? danmakuFontSizeOverride;
+
+  /// 单画面最后一次按弹幕区实际高度生效的字号。
+  ///
+  /// 退出多开时用它无缝回填，避免先跳回基准字号、下一帧再收敛的闪动。
+  double? lastAreaScaledDanmakuFontSize;
+
+  double? _pendingAreaFontSize;
+  Timer? _areaFontDebounce;
 
   void initDanmakuController(DanmakuController e) {
     danmakuController = e;
@@ -642,16 +649,42 @@ mixin PlayerDanmakuMixin on PlayerStateMixin {
     }
   }
 
-  /// 「按整窗高度缩放」那套字号口径。
+  /// 按弹幕区实际高度算出的目标字号，防抖后落地（单画面口径）。
   ///
-  /// 单开时 `buildDanmuView` 用它，`WindowService.danmakuFontClamped` 广播的
-  /// `kUpdateDanmaku` 也是这个值；多开时被 [danmakuFontSizeOverride] 顶掉。
-  double resolveWindowScaledDanmakuFontSize() {
-    final settings = AppSettingsController.instance;
-    return settings.danmakuFontClamped.value ? settings.danmakuFontResize : settings.danmuSize.value;
+  /// `canvas_danmaku` 在 fontSize 变化时会清空屏上正在飞的弹幕，所以不能每帧都
+  /// 下发：窗口拖动期间布局逐帧变化，这里只在数值稳定约 150ms 后应用一次。
+  void applyAreaDanmakuFontSize(double fontSize) {
+    // 多开时由按格路径接管（`MultiPlaySession.applyTileDanmakuFontSize`）
+    if (multiPlayActive || danmakuFontSizeOverride != null) {
+      return;
+    }
+    if (lastAreaScaledDanmakuFontSize == fontSize) {
+      _areaFontDebounce?.cancel();
+      _areaFontDebounce = null;
+      _pendingAreaFontSize = null;
+      return;
+    }
+    if (_pendingAreaFontSize == fontSize) {
+      // 与已排队的目标一致：不重置计时，让它按时落地
+      return;
+    }
+    _pendingAreaFontSize = fontSize;
+    _areaFontDebounce?.cancel();
+    _areaFontDebounce = Timer(const Duration(milliseconds: 150), () {
+      _areaFontDebounce = null;
+      _pendingAreaFontSize = null;
+      lastAreaScaledDanmakuFontSize = fontSize;
+      final option = danmakuController?.option;
+      if (option != null && option.fontSize != fontSize) {
+        updateDanmuOption(option.copyWith(fontSize: fontSize));
+      }
+    });
   }
 
-  /// 清掉按格字号，回到整窗口径（退出多开时用）。
+  /// 清掉按格字号，回到「按弹幕区高度缩放」口径（退出多开时用）。
+  ///
+  /// 回填上一次单画面生效的字号而不是基准值：退出多开时窗口尺寸已被还原，
+  /// 两者几乎一致，画面不会跳；随后下一帧布局再把它收敛到精确值。
   void clearDanmakuFontSizeOverride() {
     if (danmakuFontSizeOverride == null) {
       return;
@@ -659,7 +692,9 @@ mixin PlayerDanmakuMixin on PlayerStateMixin {
     danmakuFontSizeOverride = null;
     final option = danmakuController?.option;
     if (option != null) {
-      updateDanmuOption(option.copyWith(fontSize: resolveWindowScaledDanmakuFontSize()));
+      updateDanmuOption(option.copyWith(
+        fontSize: lastAreaScaledDanmakuFontSize ?? AppSettingsController.instance.danmuSize.value,
+      ));
     }
   }
 
@@ -669,6 +704,9 @@ mixin PlayerDanmakuMixin on PlayerStateMixin {
   }
 
   void disposeDanmakuController() {
+    _areaFontDebounce?.cancel();
+    _areaFontDebounce = null;
+    _pendingAreaFontSize = null;
     danmakuController?.clear();
   }
 
@@ -804,7 +842,6 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       _unbindPipAspectListener();
       await windowManager.setFullScreen(true); // in full
       await windowManager.setTitleBarStyle(TitleBarStyle.hidden); // no title
-      await WindowService.instance.danmakuFontClamped();
       await windowManager.setAlwaysOnTop(false);
     }
     //danmakuController?.clear();
@@ -871,7 +908,6 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
         Log.d('last_window_position:${_lastWindowPosition?.dx}__${_lastWindowPosition?.dy}');
         windowManager.setTitleBarStyle(TitleBarStyle.normal);
         _consumeNormalGeometry();
-        await WindowService.instance.danmakuFontClamped();
         _osFullScreenApplied = false;
       }
     }

@@ -23,11 +23,8 @@ class _FakeSettings extends AppSettingsController {
   Future<void> onInit() async {}
 }
 
-/// 弹幕字号重算要读真实窗口尺寸并广播事件，与本用例无关，空掉。
-class _FakeWindowService extends WindowService {
-  @override
-  Future<double> danmakuFontClamped() async => 20;
-}
+/// 弹幕字号重算走布局驱动（读真实弹幕区高度），与本用例无关，空掉。
+class _FakeWindowService extends WindowService {}
 
 /// 音量下发会惰性构造真播放器（media_kit `Player` → `DynamicLibrary.open`），
 /// 单测环境没有 libmpv，一律空转——本文件守护的是窗口几何，不是音量。

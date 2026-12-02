@@ -71,7 +71,6 @@ const int kCdnWarmupBudgetMs = 1200;
 const Duration kPrefetchDelay = Duration(seconds: 1);
 
 class LiveRoomController extends PlayerController with WidgetsBindingObserver implements LivePlaybackTarget {
-  StreamSubscription<dynamic>? subscription;
   final Site pSite;
   final String pRoomId;
   late LiveDanmaku liveDanmaku;
@@ -487,20 +486,6 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     loadData();
 
     scrollController.addListener(scrollListener);
-    // 这个字号是 WindowService 按**整窗高度**算出来的，多开时每格高度都不同，
-    // 只该由主格在单画面下消费；多开的字号走 MultiPlaySession 的按格缩放。
-    if (!isSecondaryTile) {
-      subscription = EventBus.instance.listen(Constant.kUpdateDanmaku, (data) {
-        // 多开时主格也只是其中一格，按整窗算出来的值会让它比其他格大一大截
-        // （「弹幕跟随窗口缩放」开着时尤其明显），必须让位给按格字号。
-        if (multiPlay.isActive) {
-          return;
-        }
-        if (danmakuController?.option.fontSize != data as double) {
-          updateDanmuOption(danmakuController?.option.copyWith(fontSize: data));
-        }
-      });
-    }
     _initDanmakuMask();
     DanmakuEmoticonRenderer.acquireCache();
     super.onInit();
@@ -2925,9 +2910,6 @@ ${error?.stackTrace}''');
     danmakuTimer?.cancel();
     _chatScrollTimer?.cancel();
     _cancelChatFollowResume();
-    // 这个 EventBus 订阅原来一直没被取消：每关一个直播间就漏一个 kUpdateDanmaku
-    // 监听者，多开时泄漏量翻四倍。
-    subscription?.cancel();
     HistoryService.instance.stop(roomId: historyId);
 
     liveDanmaku.stop();

@@ -25,11 +25,8 @@ class _FakeSettings extends AppSettingsController {
   Future<void> onInit() async {}
 }
 
-/// 弹幕字号重算要读真实窗口尺寸并广播事件，与本用例无关，空掉。
-class _FakeWindowService extends WindowService {
-  @override
-  Future<double> danmakuFontClamped() async => 20;
-}
+/// 弹幕字号重算走布局驱动（读真实弹幕区高度），与本用例无关，空掉。
+class _FakeWindowService extends WindowService {}
 
 class _FakeRoom extends LiveRoomController {
   _FakeRoom()
