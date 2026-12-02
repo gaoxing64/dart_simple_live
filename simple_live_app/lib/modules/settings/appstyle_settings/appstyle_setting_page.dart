@@ -1,11 +1,9 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/modules/settings/appstyle_settings/appstyle_setting_controller.dart';
-import 'package:simple_live_app/routes/route_path.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
 import 'package:simple_live_app/widgets/settings/settings_menu.dart';
 import 'package:simple_live_app/widgets/settings/settings_switch.dart';
@@ -103,7 +101,7 @@ class AppStyleSettingPage extends GetView<AppStyleSettingController> {
           Padding(
             padding: AppStyle.edgeInsetsA12,
             child: Text(
-              "底部导航",
+              "导航栏",
               style: context.textTheme.titleSmall,
             ),
           ),
@@ -111,8 +109,7 @@ class AppStyleSettingPage extends GetView<AppStyleSettingController> {
             child: Obx(() {
               final settings = AppSettingsController.instance;
               return SettingsSwitch(
-                title: "悬浮 dock 导航栏",
-                subtitle: "开启后导航栏浮在内容之上，选中标记可拖动（仅竖屏生效）",
+                title: "悬浮导航栏",
                 value: settings.navBarStyle.value == 1,
                 onChanged: (e) => settings.setNavBarStyle(e ? 1 : 0),
               );

@@ -22,7 +22,6 @@ import 'package:simple_live_app/modules/live_room/player/player_fit.dart';
 import 'package:simple_live_app/modules/live_room/player/player_shortcuts.dart';
 import 'package:simple_live_app/models/layout/sidebar_layout.dart';
 import 'package:simple_live_app/services/follow_service.dart';
-import 'package:simple_live_app/widgets/context_menu.dart';
 import 'package:simple_live_app/widgets/desktop_refresh_button.dart';
 import 'package:simple_live_app/widgets/follow_user_item.dart';
 import 'package:simple_live_app/widgets/keep_alive_wrapper.dart';
@@ -30,7 +29,6 @@ import 'package:simple_live_app/widgets/m3e_loading_indicator.dart';
 import 'package:simple_live_app/widgets/net_image.dart';
 import 'package:simple_live_app/widgets/settings/settings_action.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
-import 'package:simple_live_app/widgets/settings/settings_menu.dart';
 import 'package:simple_live_app/widgets/settings/settings_number.dart';
 import 'package:simple_live_app/widgets/settings/settings_switch.dart';
 import 'package:simple_live_app/widgets/superchat_card.dart';
@@ -820,79 +818,52 @@ class LiveRoomPage extends GetView<LiveRoomController> {
     }
 
     return Obx(
-      () => AppSettingsController.instance.chatBubbleStyle.value
-          ? Row(
-              mainAxisAlignment: MainAxisAlignment.start,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Flexible(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.blueGrey.withAlpha(25),
-                      //borderRadius: AppStyle.radius8,
-                      borderRadius: const BorderRadius.only(
-                        topRight: Radius.circular(12),
-                        bottomLeft: Radius.circular(12),
-                        bottomRight: Radius.circular(12),
-                      ),
-                    ),
-                    padding: AppStyle.edgeInsetsA4.copyWith(left: 12, right: 12),
-                    child: SelectableText.rich(
-                      TextSpan(
-                        text: "${message.userName}：",
-                        style: TextStyle(
-                          color: Colors.grey,
-                          fontSize: AppSettingsController.instance.chatTextSize.value,
-                        ),
-                        children: [
-                          ...buildChatMessageSpans(
-                            context,
-                            message,
-                            TextStyle(
-                              // 必须用本地的 Theme.of(context)：Get.isDarkMode 不建立
-                              // InheritedWidget 依赖，主题切换后这里不会重建，气泡文字
-                              // 会一直停在旧配色上（浅色底 + 白字）。
-                              color:
-                                  Theme.of(context).brightness == Brightness.dark ? Colors.white : AppColors.black333,
-                              fontSize: AppSettingsController.instance.chatTextSize.value,
-                            ),
-                          ),
-                          ..._repeatCountSpans(message),
-                        ],
-                      ),
-                      contextMenuBuilder: _contextMenuBuilderFor(
-                        message,
-                        fallback: _defaultContextMenu,
-                      ),
-                    ),
-                  ),
+      () => Row(
+        mainAxisAlignment: MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Flexible(
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.blueGrey.withAlpha(25),
+                borderRadius: const BorderRadius.only(
+                  topRight: Radius.circular(12),
+                  bottomLeft: Radius.circular(12),
+                  bottomRight: Radius.circular(12),
                 ),
-              ],
-            )
-          : SelectableText.rich(
-              TextSpan(
-                text: "${message.userName}：",
-                style: TextStyle(
-                  color: Colors.grey,
-                  fontSize: AppSettingsController.instance.chatTextSize.value,
-                ),
-                children: [
-                  ...buildChatMessageSpans(
-                    context,
-                    message,
-                    TextStyle(
-                      color: Theme.of(context).brightness == Brightness.dark ? Colors.white : AppColors.black333,
-                      fontSize: AppSettingsController.instance.chatTextSize.value,
-                    ),
-                  ),
-                  ..._repeatCountSpans(message),
-                ],
               ),
-              contextMenuBuilder: _contextMenuBuilderFor(
-                message,
-                fallback: _contextMenuBuilder,
+              padding: AppStyle.edgeInsetsA4.copyWith(left: 12, right: 12),
+              child: SelectableText.rich(
+                TextSpan(
+                  text: "${message.userName}：",
+                  style: TextStyle(
+                    color: Colors.grey,
+                    fontSize: AppSettingsController.instance.chatTextSize.value,
+                  ),
+                  children: [
+                    ...buildChatMessageSpans(
+                      context,
+                      message,
+                      TextStyle(
+                        // 必须用本地的 Theme.of(context)：Get.isDarkMode 不建立
+                        // InheritedWidget 依赖，主题切换后这里不会重建，气泡文字
+                        // 会一直停在旧配色上（浅色底 + 白字）。
+                        color: Theme.of(context).brightness == Brightness.dark ? Colors.white : AppColors.black333,
+                        fontSize: AppSettingsController.instance.chatTextSize.value,
+                      ),
+                    ),
+                    ..._repeatCountSpans(message),
+                  ],
+                ),
+                contextMenuBuilder: _contextMenuBuilderFor(
+                  message,
+                  fallback: _defaultContextMenu,
+                ),
               ),
             ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -921,7 +892,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
   /// `RangeError (start)`；系统默认菜单则干脆给出「复制」，复制出来的是一个
   /// 看不见的占位符——两者都不是可用状态。
   /// 判据因此不能只看 `selection.isValid`，要看剥掉占位符与空白之后还剩不剩
-  /// 真实文字：混排消息（`白花300块[热]`）右键点在正文上仍应保留屏蔽/复制能力。
+  /// 真实文字：混排消息（`白花300块[热]`）右键点在正文上仍应保留复制能力。
   Widget Function(BuildContext, EditableTextState) _contextMenuBuilderFor(
     LiveMessage message, {
     required Widget Function(BuildContext, EditableTextState) fallback,
@@ -945,22 +916,9 @@ class LiveRoomPage extends GetView<LiveRoomController> {
   }
 
   /// 与 `SelectableText` 的默认菜单等价（框架里那份 `_defaultContextMenuBuilder`
-  /// 是私有的，这里照抄它唯一的一行），保证气泡样式下普通消息的菜单不变。
+  /// 是私有的，这里照抄它唯一的一行），保持原气泡样式的文本菜单行为。
   Widget _defaultContextMenu(BuildContext context, EditableTextState state) {
     return AdaptiveTextSelectionToolbar.editableText(editableTextState: state);
-  }
-
-  Widget _contextMenuBuilder(BuildContext context, EditableTextState editableTextState) {
-    // 入参要先剥掉表情占位符：拖选跨过 `白花300块[热]` 时选中文本里带着 \uFFFC，
-    // 原样写进屏蔽表就与弹幕原文 `[热]` 永远匹配不上，屏蔽词静默失效
-    return customContextMenuBuilder(
-      context,
-      editableTextState,
-      {
-        '屏蔽用户': (s) => room.addCurBlockAccount(stripEmoticonPlaceholder(s)),
-        '屏蔽关键词': (s) => room.addCurBlockWord(stripEmoticonPlaceholder(s)),
-      },
-    );
   }
 
   Widget buildSuperChats() {
@@ -1101,8 +1059,6 @@ class LiveRoomPage extends GetView<LiveRoomController> {
             ],
           );
         }),
-        // 播放参数：从「我的 → 直播设置」的播放器卡片搬到这里——它就在播放现场，
-        // 改完即时生效（开关走事件总线下发到每一路），不必退出去再找。
         Padding(
           padding: AppStyle.edgeInsetsA12,
           child: Text(
@@ -1111,42 +1067,12 @@ class LiveRoomPage extends GetView<LiveRoomController> {
           ),
         ),
         SettingsCard(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Obx(
-                () => SettingsSwitch(
-                  title: "音量均衡",
-                  value: AppSettingsController.instance.volumeNormalize.value,
-                  onChanged: (e) {
-                    AppSettingsController.instance.setVolumeNormalize(e);
-                  },
-                ),
-              ),
-              Obx(
-                () => Visibility(
-                  visible: AppSettingsController.instance.volumeNormalize.value,
-                  child: Column(
-                    children: [
-                      AppStyle.divider,
-                      SettingsMenu<int>(
-                        title: "目标响度",
-                        value: AppSettingsController.instance.volumeNormalizeTargetLufs.value,
-                        valueMap: const {
-                          -18: "-18 LUFS（接近原声动态）",
-                          -16: "-16 LUFS（移动端标准）",
-                          -14: "-14 LUFS（偏响）",
-                          -12: "-12 LUFS（很响）",
-                        },
-                        onChanged: (e) {
-                          AppSettingsController.instance.setVolumeNormalizeTargetLufs(e);
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+          child: Obx(
+            () => SettingsSwitch(
+              title: "音量均衡",
+              value: AppSettingsController.instance.volumeNormalize.value,
+              onChanged: AppSettingsController.instance.setVolumeNormalize,
+            ),
           ),
         ),
         Padding(
@@ -1180,26 +1106,6 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                   max: 12,
                   onChanged: (e) {
                     AppSettingsController.instance.setChatTextGap(e.toDouble());
-                  },
-                ),
-              ),
-              AppStyle.divider,
-              Obx(
-                () => SettingsSwitch(
-                  title: "气泡样式",
-                  value: AppSettingsController.instance.chatBubbleStyle.value,
-                  onChanged: (e) {
-                    AppSettingsController.instance.setChatBubbleStyle(e);
-                  },
-                ),
-              ),
-              AppStyle.divider,
-              Obx(
-                () => SettingsSwitch(
-                  title: "聊天动画",
-                  value: AppSettingsController.instance.chatAnimationEnable.value,
-                  onChanged: (e) {
-                    AppSettingsController.instance.setChatAnimationEnable(e);
                   },
                 ),
               ),
@@ -1748,9 +1654,8 @@ class _ChatMessageEntranceState extends State<_ChatMessageEntrance> with SingleT
     super.initState();
     // 只在元素第一次挂载时决定，之后外层因新消息重建多少次都不变：若在
     // build 里判断，动画跑一半就会被换回静态内容、直接闪到终态。
-    // 名额无论如何都先消费掉：关着开关时看过的消息，之后打开开关也不该补播。
     final claimed = widget.room.claimChatMessageEntrance(widget.message);
-    if (!claimed || !AppSettingsController.instance.chatAnimationEnable.value) {
+    if (!claimed) {
       return;
     }
     final controller = AnimationController(vsync: this, duration: _kDuration)..forward();

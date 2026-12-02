@@ -820,8 +820,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     if (!scrollController.hasClients || disableAutoScroll.value) {
       return;
     }
-    // 设置里关掉聊天动画时回到旧行为：一次跳到底，不做节流与补滚。
-    if (!animate || !AppSettingsController.instance.chatAnimationEnable.value) {
+    if (!animate) {
       _chatScrollTimer?.cancel();
       _chatScrollTimer = null;
       _chatScrollPending = false;

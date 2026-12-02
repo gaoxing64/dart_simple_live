@@ -325,16 +325,6 @@ class PlaySettingsPage extends GetView<AppSettingsController> {
                     },
                   ),
                 ),
-                AppStyle.divider,
-                Obx(
-                  () => SettingsSwitch(
-                    title: "气泡样式",
-                    value: controller.chatBubbleStyle.value,
-                    onChanged: (e) {
-                      controller.setChatBubbleStyle(e);
-                    },
-                  ),
-                ),
               ],
             ),
           ),

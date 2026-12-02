@@ -120,16 +120,6 @@ class AppSettingsController extends GetxController {
 
     chatTextGap.value = LocalStorageService.instance.getValue(LocalStorageService.kChatTextGap, 4.0);
 
-    chatBubbleStyle.value = LocalStorageService.instance.getValue(
-      LocalStorageService.kChatBubbleStyle,
-      false,
-    );
-
-    chatAnimationEnable.value = LocalStorageService.instance.getValue(
-      LocalStorageService.kChatAnimationEnable,
-      true,
-    );
-
     // 本机窗口宽度可能变过，存量值统一夹回可用范围，避免拖到极值的记录
     // 在窄窗里把视频区挤没。
     roomSidebarWidth.value = LocalStorageService.instance
@@ -326,11 +316,6 @@ class AppSettingsController extends GetxController {
       true,
     );
 
-    volumeNormalizeTargetLufs.value = LocalStorageService.instance.getValue(
-      LocalStorageService.kVolumeNormalizeTargetLufs,
-      -16,
-    );
-
     osdBackend.value = LocalStorageService.instance.getValue(
       LocalStorageService.kOSDBackend,
       "app",
@@ -498,20 +483,6 @@ class AppSettingsController extends GetxController {
   void setChatTextGap(double e) {
     chatTextGap.value = e;
     LocalStorageService.instance.setValue(LocalStorageService.kChatTextGap, e);
-  }
-
-  var chatBubbleStyle = false.obs;
-
-  void setChatBubbleStyle(bool e) {
-    chatBubbleStyle.value = e;
-    LocalStorageService.instance.setValue(LocalStorageService.kChatBubbleStyle, e);
-  }
-
-  var chatAnimationEnable = true.obs;
-
-  void setChatAnimationEnable(bool e) {
-    chatAnimationEnable.value = e;
-    LocalStorageService.instance.setValue(LocalStorageService.kChatAnimationEnable, e);
   }
 
   /// 直播间横屏聊天侧栏宽度。
@@ -1440,27 +1411,13 @@ class AppSettingsController extends GetxController {
     LocalStorageService.instance.setValue(LocalStorageService.kEnableRtxVsr, e);
   }
 
-  /// 音量均衡：不同平台/主播的响度差异大，用 loudnorm 归一化到目标 LUFS 拉平。
-  /// 依赖 fork 的 libmpv 构建（feat/audio-filters，含 dynaudnorm/loudnorm），
-  /// 若运行在未编译该滤镜的内核上会走"探测失败→自动关闭"流程。
+  /// 音量均衡开关；开启时固定使用 -14 LUFS。
   var volumeNormalize = true.obs;
 
   void setVolumeNormalize(bool e) {
     volumeNormalize.value = e;
     LocalStorageService.instance.setValue(LocalStorageService.kVolumeNormalize, e);
-    // 通知当前播放器实时增删 af 滤波链，不必重进直播间
     EventBus.instance.emit(EventBus.kVolumeNormalizeChanged, e);
-  }
-
-  /// 音量均衡的目标响度（LUFS）。-16 为移动端流媒体惯例，觉得整体偏轻可调 -14/-12。
-  var volumeNormalizeTargetLufs = (-16).obs;
-
-  void setVolumeNormalizeTargetLufs(int e) {
-    volumeNormalizeTargetLufs.value = e;
-    LocalStorageService.instance.setValue(LocalStorageService.kVolumeNormalizeTargetLufs, e);
-    // 目标变了要重建 af 滤波链，通知当前播放器即时生效。
-    // 沿用 bool 负载：订阅方不读 payload，但事件名只有一个，别混入 int。
-    EventBus.instance.emit(EventBus.kVolumeNormalizeChanged, volumeNormalize.value);
   }
 
   /// Stats 覆盖层后端："app" = Flutter 自绘浮层（默认，HDR 屏不会出现 mpv OSD 的亮度闪烁），

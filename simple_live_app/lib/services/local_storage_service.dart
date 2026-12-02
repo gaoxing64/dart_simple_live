@@ -134,12 +134,6 @@ class LocalStorageService extends GetxService {
   /// 聊天区间隔
   static const String kChatTextGap = "ChatTextGap";
 
-  /// 聊天区-气泡样式
-  static const String kChatBubbleStyle = "ChatBubbleStyle";
-
-  /// 聊天区-消息入场与平滑滚底动画
-  static const String kChatAnimationEnable = "ChatAnimationEnable";
-
   /// 直播间横屏聊天侧栏宽度（逻辑像素）
   static const String kLiveRoomSidebarWidth = "LiveRoomSidebarWidth";
 
@@ -288,11 +282,8 @@ class LocalStorageService extends GetxService {
   /// NVIDIA RTX Video Super Resolution
   static const String kEnableRtxVsr = "EnableRtxVsr";
 
-  /// 音量均衡（loudnorm，EBU R128 响度标准化）
+  /// 音量均衡（loudnorm，固定目标响度 -14 LUFS）
   static const String kVolumeNormalize = "VolumeNormalize";
-
-  /// 音量均衡目标响度（LUFS）
-  static const String kVolumeNormalizeTargetLufs = "VolumeNormalizeTargetLufs";
 
   /// Stats 覆盖层后端（app = 应用自绘浮层 / mpv = mpv 内置 OSD）
   static const String kOSDBackend = "OSDBackend";

@@ -30,13 +30,13 @@ import 'package:simple_live_app/widgets/settings/settings_switch.dart';
 import 'package:livecore/livecore.dart';
 import 'package:window_manager/window_manager.dart';
 
-/// 音量均衡（loudnorm / EBU R128 响度标准化）的 mpv 音频滤波链，目标响度取设置项。
+/// 音量均衡（loudnorm / EBU R128 响度标准化）的 mpv 音频滤波链。
 ///
 /// 直播流没有内嵌 ReplayGain 元数据，mpv 的 `--replaygain=track` 对直播是空操作
 /// （它只认文件标签）。曾用 dynaudnorm，但它是**峰值**归一化：抖音等平台的转码
 /// 普遍挂限幅器，各主播流的峰值都贴着 0dBFS，目标 0.95 算出的增益趋近 1，
 /// 等于没效果；听感上的响度差异来自综合响度（LUFS），所以改用 loudnorm：
-/// - I=<设置项>  目标综合响度（默认 -16 LUFS，移动端流媒体惯例，可调 -14/-12 更响）
+/// - I=-14       目标综合响度
 /// - TP=-1.5     真峰值上限 -1.5 dBTP，防止增益后削波
 /// - LRA=11      响度范围 11 LU（默认值），限制压动态的程度
 ///
@@ -48,9 +48,7 @@ import 'package:window_manager/window_manager.dart';
 /// `--disable-filters` 只留 overlay/equalizer）没有它，挂载会导致 af 链初始化失败、
 /// mpv 直接禁用音频轨道（静音）。本项目使用 fork 构建（feat/audio-filters，已含
 /// dynaudnorm/loudnorm），运行时仍保留日志自愈，详见 volume-normalize-notes.md。
-String volumeNormalizeAF() => 'lavfi=[loudnorm='
-    'I=${AppSettingsController.instance.volumeNormalizeTargetLufs.value}:'
-    'TP=-1.5:LRA=11]';
+String volumeNormalizeAF() => 'lavfi=[loudnorm=I=-14:TP=-1.5:LRA=11]';
 
 /// 本次会话已探测到播放内核缺少音频滤镜。
 /// 滤镜有无是编译期属性，会话内不会变；置位后不再挂载，避免每次进直播间都静音一次。
@@ -301,10 +299,9 @@ mixin PlayerMixin {
     }
   }
 
-  /// 按设置开关当前播放器的音量均衡滤波链。
+  /// 按开关为当前播放器挂载或清空音量均衡滤波链。
   ///
-  /// `af` 属性支持运行时修改，mpv 会自动重建音频滤波链，直播中即时生效。
-  /// 关闭时写入空串清空滤波链（mpv 自身的软音量不走用户 af 链，不受影响）。
+  /// 开启时固定使用 -14 LUFS；`af` 属性支持运行时修改，mpv 会自动重建音频滤波链。
   Future<void> applyVolumeNormalize() async {
     if (player.platform is! NativePlayer) {
       return;
@@ -353,7 +350,7 @@ mixin PlayerMixin {
     }
     _volumeNormalizePending = false;
     _volumeNormalizeUnsupported = true;
-    // 让设置页开关如实反映不可用（只改内存不落盘，换回有滤镜的内核后重启即恢复）。
+    // 让开关如实反映本次会话不可用；不落盘，重启后仍按用户选择尝试。
     AppSettingsController.instance.volumeNormalize.value = false;
     Log.d('音量均衡：内核缺少音频滤镜（af 链初始化失败），自动关闭');
     Future(() async {
