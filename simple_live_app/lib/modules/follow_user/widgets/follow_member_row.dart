@@ -35,8 +35,8 @@ class FollowMemberRow extends StatelessWidget {
   /// 快速重组：是否被勾选。徽标显示在头像右下角。
   final bool selected;
 
-  /// 点头像触发（勾选/取消）。为 null 时头像不拦截点按，
-  /// 点头像和点行体一样进直播间。
+  /// 点头像触发（勾选/取消）；选择态下整行点按复用同一操作。
+  /// 为 null 时头像不拦截点按。
   ///
   /// 与长按拖拽（[draggable]）互不干扰：tap 与 long-press 是不同手势类型。
   final VoidCallback? onToggleSelect;
@@ -97,7 +97,7 @@ class FollowMemberRow extends StatelessWidget {
       );
     }
     if (onToggleSelect != null) {
-      // 点头像 = 勾选/取消（快速重组）；点行体其他位置仍进直播间。
+      // 普通态只有头像进入选择态；选择态下整行由 onTap 处理。
       core = GestureDetector(onTap: onToggleSelect, child: core);
     }
     return core;

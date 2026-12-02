@@ -579,16 +579,17 @@ class FollowUserPage extends GetView<FollowUserController> {
           // 紧凑行也要能看出在播：头像描边圈 + 直播标题
           // （FollowMemberRow 自己会按 liveStatus 切副标题）。
           return Obx(() {
+            final selectionActive = controller.selectedIds.isNotEmpty;
             final selected = controller.selectedIds.contains(u.id);
             return FollowMemberRow(
               item: u,
               // 进入选择态后全页展示标签，便于批量判断与多选。
-              groupNames: controller.selectedIds.isNotEmpty ? groups : const [],
+              groupNames: selectionActive ? groups : const [],
               draggable: false,
               selected: selected,
               onToggleSelect: () => controller.toggleSelected(u.id),
               onRemove: hide ? null : () => controller.removeFollow(u),
-              onTap: () => _toDetail(u),
+              onTap: selectionActive ? () => controller.toggleSelected(u.id) : () => _toDetail(u),
               onLongPress: () => controller.showBottomMenu(u),
             );
           });
@@ -631,14 +632,15 @@ class FollowUserPage extends GetView<FollowUserController> {
             return _buildLiveCard(u, groups);
           }
           return Obx(() {
+            final selectionActive = controller.selectedIds.isNotEmpty;
             final selected = controller.selectedIds.contains(u.id);
             return FollowMemberRow(
               item: u,
-              groupNames: controller.selectedIds.isNotEmpty ? groups : const [],
+              groupNames: selectionActive ? groups : const [],
               selected: selected,
               onToggleSelect: () => controller.toggleSelected(u.id),
               onRemove: hide ? null : () => controller.removeFollow(u),
-              onTap: () => _toDetail(u),
+              onTap: selectionActive ? () => controller.toggleSelected(u.id) : () => _toDetail(u),
               onLongPress: () => controller.showBottomMenu(u),
             );
           });
@@ -725,16 +727,17 @@ class FollowUserPage extends GetView<FollowUserController> {
             return _buildLiveCard(u, groups);
           }
           return Obx(() {
+            final selectionActive = controller.selectedIds.isNotEmpty;
             final selected = controller.selectedIds.contains(u.id);
             return FollowMemberRow(
               item: u,
-              groupNames: controller.selectedIds.isNotEmpty ? groups : const [],
+              groupNames: selectionActive ? groups : const [],
               // 平铺态没有分组卡片可拖，头像不起拖（换组走顶栏「移入分组」）。
               draggable: false,
               selected: selected,
               onToggleSelect: () => controller.toggleSelected(u.id),
               onRemove: hide ? null : () => controller.removeFollow(u),
-              onTap: () => _toDetail(u),
+              onTap: selectionActive ? () => controller.toggleSelected(u.id) : () => _toDetail(u),
               onLongPress: () => controller.showBottomMenu(u),
             );
           });
@@ -771,6 +774,7 @@ class FollowUserPage extends GetView<FollowUserController> {
     return Obx(
       () {
         final isLive = item.liveStatus.value == 2;
+        final selectionActive = controller.selectedIds.isNotEmpty;
         final selected = controller.selectedIds.contains(item.id);
         return LiveRoomCard(
           site,
@@ -783,8 +787,9 @@ class FollowUserPage extends GetView<FollowUserController> {
           ),
           avatar: isLive ? '' : item.face,
           // 选择态下所有卡片都展示标签，未选中项也必须可比较。
-          groupNames: controller.selectedIds.isNotEmpty ? groupNames : const [],
+          groupNames: selectionActive ? groupNames : const [],
           onLongPress: () => controller.showBottomMenu(item),
+          onTap: selectionActive ? () => controller.toggleSelected(item.id) : null,
           selected: selected,
           onToggleSelect: () => controller.toggleSelected(item.id),
         );

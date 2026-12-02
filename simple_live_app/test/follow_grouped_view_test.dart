@@ -36,6 +36,7 @@ FollowUser _u(String name, {int live = 1}) => FollowUser(
 Finder sidebarOf(String key) => find.byKey(ValueKey('sidebar-$key'));
 
 Finder rowOf(String name) => find.ancestor(of: find.text(name), matching: find.byType(FollowMemberRow));
+Finder cardOf(String name) => find.ancestor(of: find.text(name), matching: find.byType(LiveRoomCard));
 
 /// 接管 `FlutterError.onError` 跑 [body]，逐条断言期间收到的渲染异常都是
 /// LiveRoomCard 已知的 1px 竖向溢出（doc/test-suite.md §7 的红灯），
@@ -144,6 +145,58 @@ void main() {
     await settle(tester);
     expect(find.byType(LiveRoomCard), findsNothing);
     expect(rowOf('甲'), findsOneWidget);
+    await settleEnd(tester);
+  });
+
+  testWidgets('卡片选择态：进入后整张封面卡都可切换选中', (tester) async {
+    await seedGrouped(tester);
+    await withLiveCardOverflowTolerated(tester, () async {
+      Get.find<AppSettingsController>().setFollowStyleNotGrid(false);
+      await settle(tester);
+    });
+    final c = Get.find<FollowUserController>();
+
+    await tester.tap(find.text('甲'));
+    await settle(tester);
+    expect(c.selectedIds, contains('huya_甲'));
+    expect(find.text('已选择 1 位'), findsOneWidget);
+
+    await tester.tapAt(tester.getTopLeft(cardOf('乙')) + const Offset(20, 20));
+    await settle(tester);
+    expect(c.selectedIds, containsAll(['huya_甲', 'huya_乙']));
+    expect(find.text('已选择 2 位'), findsOneWidget);
+
+    await tester.tapAt(tester.getTopLeft(cardOf('甲')) + const Offset(20, 20));
+    await settle(tester);
+    expect(c.selectedIds, isNot(contains('huya_甲')));
+
+    await tester.tapAt(tester.getTopLeft(cardOf('乙')) + const Offset(20, 20));
+    await settle(tester);
+    expect(c.selectedIds, isEmpty);
+    expect(find.text('关注用户'), findsOneWidget);
+    await settleEnd(tester);
+  });
+
+  testWidgets('紧凑行选择态：进入后整行都可切换选中', (tester) async {
+    await seedGrouped(tester);
+    final c = Get.find<FollowUserController>();
+
+    await tester.tap(find.descendant(of: rowOf('甲'), matching: find.byType(NetImage)));
+    await settle(tester);
+    expect(c.selectedIds, contains('huya_甲'));
+
+    await tester.tap(rowOf('乙'));
+    await settle(tester);
+    expect(c.selectedIds, containsAll(['huya_甲', 'huya_乙']));
+
+    await tester.tap(rowOf('乙'));
+    await settle(tester);
+    expect(c.selectedIds, isNot(contains('huya_乙')));
+
+    await tester.tap(rowOf('甲'));
+    await settle(tester);
+    expect(c.selectedIds, isEmpty);
+    expect(find.text('关注用户'), findsOneWidget);
     await settleEnd(tester);
   });
 

@@ -39,19 +39,21 @@ Color _chipBackground(ColorScheme scheme) => scheme.surfaceContainerHighest.with
 /// [avatar] 在封面区画一个**圆形头像占位**（见 `_AvatarCover`），
 /// 让两种状态一眼可分。
 ///
-/// 它**不带取关按钮、也不显示累计观看时长**（用户明确要求）：卡面只负责
-/// 吸引点击进直播间，「统计」与「取关」这两件事统一收在紧凑行
+/// 它**不带取关按钮、也不显示累计观看时长**（用户明确要求）：普通态负责
+/// 吸引点击进直播间，关注页选择态下整卡切换勾选；「统计」与「取关」这两件事统一收在紧凑行
 /// （`FollowMemberRow`）。主播要取关走「点卡片 → 直播间 → 取消关注」。
 class LiveRoomCard extends StatelessWidget {
   final Site site;
   final LiveRoomItem item;
   final Function()? onLongPress;
 
+  /// 整卡点按；为空时进入直播间。
+  final VoidCallback? onTap;
+
   /// 勾选态（多开播放的批量选择用）：卡面加强调色描边 + 光晕。
   final bool selected;
 
-  /// 点**主播名那一行**切换勾选（卡面布局没有头像可点，而多开最常见的就是
-  /// 「直播中」这个卡面视图）。为 null 时主播名不可点，首页等处保持原样。
+  /// 点主播名切换勾选，为 null 时主播名不可点。
   final VoidCallback? onToggleSelect;
 
   /// 没有封面时的圆形占位头像（关注页未开播的卡面用）。
@@ -71,6 +73,7 @@ class LiveRoomCard extends StatelessWidget {
     this.item, {
     super.key,
     this.onLongPress,
+    this.onTap,
     this.selected = false,
     this.onToggleSelect,
     this.avatar = '',
@@ -80,9 +83,10 @@ class LiveRoomCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final card = ShadowCard(
-      onTap: () {
-        AppNavigator.toLiveRoomDetail(site: site, roomId: item.roomId);
-      },
+      onTap: onTap ??
+          () {
+            AppNavigator.toLiveRoomDetail(site: site, roomId: item.roomId);
+          },
       onLongPress: onLongPress,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -180,8 +184,7 @@ class LiveRoomCard extends StatelessWidget {
     );
   }
 
-  /// 主播名一行。选择态下整行可点（比只点几个字好按），点它就切换勾选；
-  /// 标题与封面仍然整卡进直播间。
+  /// 主播名是选择态入口；进入选择态后由整卡点按切换勾选。
   Widget _buildUserName() {
     final label = Text(
       item.userName,
