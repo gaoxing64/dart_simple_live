@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "433167251149",
+    "project_id": "slive-gaoxing",
+    "storage_bucket": "slive-gaoxing.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:433167251149:android:822b7304dd16ca1d1f5b84",
+        "android_client_info": {
+          "package_name": "com.gaoxing.slive"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBvrhMTUWpZ9aENKTe4crDR84Dec2k0664"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:433167251149:android:40d314b8cb789d7e1f5b84",
+        "android_client_info": {
+          "package_name": "com.golive.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBvrhMTUWpZ9aENKTe4crDR84Dec2k0664"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

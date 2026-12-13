@@ -1,0 +1,15 @@
+# IDE
+.idea/
+.vscode/
+simple_live_app/.vscode/settings.json
+simple_live_tv_app/.vscode/settings.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Flutter / FVM / Build
+.fvm/
+.flutter_tool_state
+build/
+.flatpak-builder/

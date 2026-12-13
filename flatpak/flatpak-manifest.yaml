@@ -1,0 +1,82 @@
+app-id: io.github.gaoxing.Golive
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.llvm21
+command: io.github.gaoxing.Golive
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --socket=pulseaudio
+  - --share=network
+  - --device=dri
+  - --talk-name=org.freedesktop.ScreenSaver
+  # user settings synchronization feature requires this D-Bus
+  - --system-talk-name=org.freedesktop.NetworkManager.IP4Config
+cleanup:
+  - '*.a'
+  - '*.la'
+  - /include
+  - /lib/cmake
+  - /lib/pkgconfig
+  - /man
+  - /share/man
+  - /share/doc
+  - /share/gtk-docmodules
+
+modules:
+  - name: rustup
+    buildsystem: simple
+    build-options:
+      build-args:
+        - --share=network
+      env:
+        CARGO_HOME: /var/lib/rustup
+        RUSTUP_HOME: /var/lib/rustup
+    build-commands:
+      - chmod -v +x rustup-init && ./rustup-init -y --profile minimal --no-modify-path
+    sources:
+      - type: file
+        only-arches: [x86_64]
+        url: https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init
+        sha256: b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
+      - type: file
+        only-arches: [aarch64]
+        url: https://static.rust-lang.org/rustup/dist/aarch64-unknown-linux-gnu/rustup-init
+        sha256: 9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282
+
+  - name: Golive
+    buildsystem: simple
+    build-options:
+      build-args:
+        - --share=network
+      arch:
+        x86_64:
+          env:
+            BUNDLE_PATH: simple_live_app/build/linux/x64/release/bundle
+        aarch64:
+          env:
+            BUNDLE_PATH: simple_live_app/build/linux/arm64/release/bundle
+      append-path: /var/lib/rustup/bin:/usr/lib/sdk/llvm21/bin:/run/build/Golive/flutter/bin
+      prepend-ld-library-path: /usr/lib/sdk/llvm21/lib
+      env:
+        RUSTUP_HOME: /var/lib/rustup
+        CARGO_HOME: /var/lib/rustup
+        PUB_CACHE: /run/build/Golive/.pub-cache
+    build-commands:
+      - cd simple_live_app && flutter build linux --release
+      - install -dvm755 ${FLATPAK_DEST}/bin
+      - cp -av ${BUNDLE_PATH}/* ${FLATPAK_DEST}/bin
+      - install -Dvm644 simple_live_app/assets/${FLATPAK_ID}.metainfo.xml -t ${FLATPAK_DEST}/share/metainfo
+      - install -Dvm644 simple_live_app/assets/images/logo.png ${FLATPAK_DEST}/share/icons/hicolor/512x512/apps/${FLATPAK_ID}.png
+      - install -Dvm644 simple_live_app/assets/${FLATPAK_ID}.desktop -t ${FLATPAK_DEST}/share/applications
+    sources:
+      - type: dir
+        path: "../"
+      - type: git
+        url: https://github.com/flutter/flutter.git
+        tag: 3.50.2
+        commit: 7ba05ddf9b7af365a5d690bd7c42718d74a17a75
+        dest: flutter

@@ -1,0 +1,3 @@
+[submodule "simple_live_tv_app"]
+	path = simple_live_tv_app
+	url = https://github.com/gaoxing64/dart_simple_live_tv_app.git

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Golive
+GenericName=Livestream Player
+Icon=io.github.gaoxing.Golive
+Exec=io.github.gaoxing.Golive %U
+Categories=AudioVideo;Audio;Video;Network
+Keywords=Livestream;Video
+StartupNotify=true

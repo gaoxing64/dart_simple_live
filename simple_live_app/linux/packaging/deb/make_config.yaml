@@ -1,0 +1,26 @@
+display_name: Golive
+package_name: golive
+maintainer:
+  name: gaoxing
+  email: slot_sun@outlook.com
+priority: optional
+section: x11
+installed_size: 24400
+essential: false
+icon: assets/images/logo.png
+
+generic_name: Livestream Player
+
+keywords:
+  - Livestream
+  - Video
+
+categories:
+  - AudioVideo
+  - Audio
+  - Video
+  - Network
+
+startup_notify: true
+
+metainfo: assets/io.github.gaoxing.Golive.metainfo.xml

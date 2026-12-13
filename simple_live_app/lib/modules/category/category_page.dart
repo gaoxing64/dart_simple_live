@@ -1,0 +1,42 @@
+import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:simple_live_app/app/sites.dart';
+import 'package:simple_live_app/modules/category/category_controller.dart';
+import 'package:simple_live_app/modules/category/category_list_view.dart';
+import 'package:simple_live_app/modules/indexed/indexed_controller.dart';
+import 'package:simple_live_app/widgets/collapsible_top_bar_scaffold.dart';
+import 'package:simple_live_app/widgets/expressive_site_tab_bar.dart';
+
+class CategoryPage extends GetView<CategoryController> {
+  const CategoryPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return CollapsibleTopBarScaffold(
+      appBar: _buildAppBar(),
+      body: _buildBody(),
+      collapseSource: Get.find<IndexedController>(),
+    );
+  }
+
+  PreferredSizeWidget _buildAppBar() {
+    return AppBar(
+      toolbarHeight: 56,
+      titleSpacing: 8,
+      title: ExpressiveSiteTabBar(controller: controller.tabController),
+    );
+  }
+
+  Widget _buildBody() {
+    return TabBarView(
+      controller: controller.tabController,
+      children: Sites.supportSites
+          .map(
+            (e) => CategoryListView(
+              e.id,
+            ),
+          )
+          .toList(),
+    );
+  }
+}
