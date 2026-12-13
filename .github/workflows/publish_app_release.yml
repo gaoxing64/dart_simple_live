@@ -177,7 +177,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           flutter-version-file: simple_live_app/pubspec.yaml
-          channel: stable
+          channel: master
       # 安装依赖
       - name: Update apt-get
         run: sudo apt-get update
@@ -314,6 +314,9 @@ jobs:
           # 生成更新日志需要完整历史与标签
           fetch-depth: 0
           submodules: recursive
+      # 安装 unzip（新版 windows-latest 镜像默认未内置，flutter-action 解压需要）
+      - name: Install unzip
+        run: choco install unzip -y
       # 设置 Flutter 环境
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
