@@ -1,0 +1,95 @@
+name: Android Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - chore/maintenance
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Download Android keystore
+        id: android_keystore
+        uses: timheuer/base64-to-file@v1.2
+        with:
+          fileName: keystore.jks
+          encodedString: ${{ secrets.KEYSTORE_BASE64 }}
+
+      - name: Create key.properties
+        run: |
+          echo "${{ secrets.FIREBASE_JSON }}" | base64 --decode > simple_live_app/android/app/google-services.json
+          echo "${{ secrets.FIREBASE_OPTIONS_DART }}" | base64 --decode > simple_live_app/lib/firebase_options.dart
+          echo "storeFile=${{ steps.android_keystore.outputs.filePath }}" > simple_live_app/android/key.properties
+          echo "storePassword=${{ secrets.STORE_PASSWORD }}" >> simple_live_app/android/key.properties
+          echo "keyPassword=${{ secrets.KEY_PASSWORD }}" >> simple_live_app/android/key.properties
+          echo "keyAlias=${{ secrets.KEY_ALIAS }}" >> simple_live_app/android/key.properties
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: "zulu"
+          java-version: "17"
+          cache: "gradle"
+          cache-dependency-path: |
+            simple_live_app/android/*.gradle*
+            simple_live_app/android/**/gradle-wrapper.properties
+
+      - name: Flutter action
+        uses: subosito/flutter-action@v2.16.0
+        with:
+          channel: stable
+          flutter-version-file: simple_live_app/pubspec.yaml
+          cache: true
+
+      - name: Restore packages
+        run: |
+          cd simple_live_app
+          flutter pub get
+
+      - name: Run playback tests
+        run: |
+          cd simple_live_app
+          flutter test --no-pub test/bilibili_playback_test.dart test/player_cache_policy_test.dart
+
+      - name: Read version for naming
+        id: naming_version
+        uses: juliangruber/read-file-action@v1
+        with:
+          path: assets/app_version.json
+
+      - name: Prepare artifact naming metadata
+        shell: bash
+        run: |
+          echo "VERSION=${{ fromJson(steps.naming_version.outputs.content).version }}" >> "$GITHUB_ENV"
+          echo "BUILD_TS=$(TZ=Asia/Shanghai date +%y%m%d%H%M%S)" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        run: |
+          cd simple_live_app
+          flutter build apk --release --split-per-abi
+
+      - name: Rename APK artifacts
+        shell: bash
+        run: |
+          for abi in armeabi-v7a arm64-v8a x86_64; do
+            src="simple_live_app/build/app/outputs/flutter-apk/app-$abi-release.apk"
+            dst="simple_live_app/build/app/outputs/flutter-apk/Golive_V${VERSION}_android-${abi}_app_(zh-cn)_release_${{ github.run_number }}_(Build${BUILD_TS}).apk"
+            mv "$src" "$dst"
+          done
+
+      - name: Upload APK to Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: |
+            simple_live_app/build/app/outputs/flutter-apk/Golive_*.apk
