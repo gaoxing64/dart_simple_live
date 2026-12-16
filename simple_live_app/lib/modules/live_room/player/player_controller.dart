@@ -76,6 +76,9 @@ const List<String> _kPlayerConfigProps = [
   'af',
   'hwdec',
   'force-seekable',
+  'tls-verify',
+  'tls-ca-file',
+  'ytdl',
   'osd-fonts-dir',
   'osd-font',
   'sub-fonts-dir',
@@ -148,6 +151,27 @@ Map<String, String> buildLiveCacheProperties({
   return props;
 }
 
+/// Android 端 B 站直播直链所需的 mpv 属性表（键 → 值，插入顺序即写入顺序）。
+///
+/// 抽成纯函数与 [buildLiveCacheProperties] 同构，便于单测在宿主机上钉住开启、
+/// 信任根读取失败回退、以及离开 B 站后的恢复路径。
+/// 未进入过 B 站且本次非 B 站时返回空表，避免改动其他站点的 mpv 默认值。
+Map<String, String> buildAndroidBilibiliProperties({
+  required bool enabled,
+  required bool previouslyConfigured,
+  String? caFile,
+}) {
+  if (!enabled && !previouslyConfigured) {
+    return const {};
+  }
+  return {
+    'tls-ca-file': enabled ? (caFile ?? '') : '',
+    'tls-verify': 'yes',
+    // 传入的是已经解析好的 CDN 直链，失败时无需再启动 yt-dlp 子进程。
+    'ytdl': enabled ? 'no' : 'yes',
+  };
+}
+
 mixin PlayerMixin {
   GlobalKey<VideoState> globalPlayerKey = GlobalKey<VideoState>();
   GlobalKey globalDanmuKey = GlobalKey();
@@ -215,8 +239,12 @@ mixin PlayerMixin {
     return AppSettingsController.instance.playerAutoPause.value;
   }
 
+  bool _configuredBilibili = false;
+  int _initializeGeneration = 0;
+
   /// 初始化播放器并设置 ao 参数
-  Future<void> initializePlayer() async {
+  Future<void> initializePlayer({bool androidBilibili = false}) async {
+    final generation = ++_initializeGeneration;
     var pp = player.platform as NativePlayer;
     // 设置音频输出驱动
     if (AppSettingsController.instance.customPlayerOutput.value) {
@@ -227,13 +255,45 @@ mixin PlayerMixin {
     } else if (Platform.isLinux) {
       await pp.setProperty('ao', 'alsa');
     }
+    if (pp.disposed || generation != _initializeGeneration) return;
     // 音量上限：mpv 默认 130，这里以设置项为准（100 即不放大）
     await pp.setProperty(
       'volume-max',
       AppSettingsController.instance.playerMaxVolume.value.toString(),
     );
+    if (pp.disposed || generation != _initializeGeneration) return;
     // media_kit 仓库更新导致的问题，临时解决办法
     if (Platform.isAndroid) {
+      // 换房会复用同一个 mpv，离开 B 站时清除只适用于直链的配置。
+      if (androidBilibili || _configuredBilibili) {
+        String? caFile;
+        if (androidBilibili) {
+          try {
+            caFile = await const MethodChannel('com.golive.app/player').invokeMethod<String>('getCaFile');
+          } on Exception catch (e) {
+            Log.w('读取 Android 信任根失败，保留播放器证书校验：$e');
+          }
+          if (pp.disposed || generation != _initializeGeneration) return;
+        }
+        final bilibiliProps = buildAndroidBilibiliProperties(
+          enabled: androidBilibili,
+          previouslyConfigured: _configuredBilibili,
+          caFile: caFile,
+        );
+        // 开启时先置位，确保写入中途被换房打断后，新房间也能识别并完成恢复；
+        // 关闭时等全部属性恢复完毕再清零，确保恢复中途被打断后仍会继续恢复。
+        if (androidBilibili) {
+          _configuredBilibili = true;
+        }
+        for (final entry in bilibiliProps.entries) {
+          if (pp.disposed || generation != _initializeGeneration) return;
+          await pp.setProperty(entry.key, entry.value);
+        }
+        if (pp.disposed || generation != _initializeGeneration) return;
+        if (!androidBilibili) {
+          _configuredBilibili = false;
+        }
+      }
       // 通过错误参数强制media_kit不seek, 解决了加载-pause-seek 在直播流上的开屏问题
       await pp.setProperty('force-seekable', 'yes');
       // media_kit 在安卓上把 sub-font-provider 设为 none，而安卓版 libass 又用

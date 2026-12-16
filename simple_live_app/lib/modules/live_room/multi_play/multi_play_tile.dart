@@ -336,11 +336,7 @@ class MultiPlayTile extends StatelessWidget {
       if (!tile.liveStatus.value) {
         return _buildCenterLabel("未开播", null);
       }
-      return StreamBuilder<bool>(
-        stream: tile.player.stream.buffering,
-        initialData: tile.player.state.buffering,
-        builder: (_, s) => (s.data ?? false) ? const PlayerLoadingOverlay(size: 32) : const SizedBox.shrink(),
-      );
+      return buildPlaybackOverlay(tile, size: 32);
     });
   }
 

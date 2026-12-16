@@ -1824,31 +1824,37 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     setPlayer();
   }
 
+  bool get useAndroidBilibiliPlayer => Platform.isAndroid && site.id == Constant.kBiliBili;
+
+  Media _mediaForUrl(String url) {
+    // 中转地址是本地 http，不改写协议，防盗链头由中转服务补在上游连接上。
+    if (StreamRelayService.instance.isRelayUrl(url)) return Media(url);
+    if (url.startsWith('http://') && AppSettingsController.instance.playerForceHttps.value) {
+      url = url.replaceFirst('http://', 'https://');
+    }
+    return Media(url, httpHeaders: playHeaders);
+  }
+
   Future<void> initPlaylist() async {
+    final generation = _playbackSelectionGeneration;
     currentLineInfo.value = "线路${currentLineIndex + 1}";
     errorMsg.value = "";
 
     // 斗鱼等平台的直链带硬性寿命（300 秒后 CDN 主动断开），先包一层本地
     // 续流中转，把「每 5 分钟断一次」变成一条对播放器不中断的流。
     await buildPlayerUrls();
-
-    final mediaList = playerUrls.map((url) {
-      if (StreamRelayService.instance.isRelayUrl(url)) {
-        // 中转地址是本地 http：不参与「强制 https」改写，也不带平台防盗链头
-        //（这些请求头由中转服务补在上游连接上）。
-        return Media(url);
-      }
-      var finalUrl = url;
-      if (AppSettingsController.instance.playerForceHttps.value) {
-        finalUrl = finalUrl.replaceAll("http://", "https://");
-      }
-      return Media(finalUrl, httpHeaders: playHeaders);
-    }).toList();
+    if (_mediaReleased || generation != _playbackSelectionGeneration) return;
 
     // 初始化播放器并设置 ao 参数
-    await initializePlayer();
-
-    await player.open(Playlist(mediaList));
+    await initializePlayer(androidBilibili: useAndroidBilibiliPlayer);
+    if (_mediaReleased || generation != _playbackSelectionGeneration) return;
+    if (useAndroidBilibiliPlayer) {
+      // 每次只交给 mpv 一条直链，避免内核自动推进播放列表与应用换线同时发生。
+      await setPlayer();
+    } else {
+      await player.open(Playlist(playerUrls.map(_mediaForUrl).toList()));
+    }
+    if (_mediaReleased || generation != _playbackSelectionGeneration) return;
     // 换台抑制位在这里解开（流的起点 = 新房间元数据的起点），并把通知重新挂上。
     // 此刻 playing 还是 false，所以只会发布元数据，不会去拉前台服务。
     _mediaSuppressed = false;
@@ -1911,11 +1917,39 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     _relaySessions.clear();
   }
 
+  String? _activeBilibiliUrl;
+  int? _activeBilibiliGeneration;
+
+  static bool _matchesOpenFailureUrl(String error, String targetUrl) {
+    const prefix = 'Failed to open ';
+    if (!error.startsWith(prefix)) return false;
+    var failedTarget = error.substring(prefix.length).trim();
+    if (failedTarget.endsWith('.')) {
+      failedTarget = failedTarget.substring(0, failedTarget.length - 1).trim();
+    }
+    if (failedTarget.length >= 2 &&
+        ((failedTarget.startsWith("'") && failedTarget.endsWith("'")) ||
+            (failedTarget.startsWith('"') && failedTarget.endsWith('"')))) {
+      failedTarget = failedTarget.substring(1, failedTarget.length - 1).trim();
+    }
+    return failedTarget == targetUrl || failedTarget.contains(targetUrl);
+  }
+
   Future<void> setPlayer() async {
+    if (_mediaReleased || currentLineIndex < 0 || currentLineIndex >= playerUrls.length) return;
     currentLineInfo.value = "线路${currentLineIndex + 1}";
     errorMsg.value = "";
 
-    await player.jump(currentLineIndex);
+    if (useAndroidBilibiliPlayer) {
+      final media = _mediaForUrl(playerUrls[currentLineIndex]);
+      _activeBilibiliUrl = media.uri;
+      _activeBilibiliGeneration = _playbackSelectionGeneration;
+      await player.open(media);
+    } else {
+      _activeBilibiliUrl = null;
+      _activeBilibiliGeneration = null;
+      await player.jump(currentLineIndex);
+    }
   }
 
   /// 恢复（重拉/换线）合并闸门：一次坏分片会同时产生解码噪音、tcp 错误与 EOS，
@@ -1931,6 +1965,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   @override
   void mediaEnd() {
     super.mediaEnd();
+    if (_mediaReleased || _playbackFailureFinalized) return;
     if (!_recoveryGate.tryAcquire()) {
       Log.d("播放结束事件在恢复抑制期内，忽略");
       return;
@@ -2014,6 +2049,29 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   @override
   void mediaError(String error) {
     super.mediaError(error);
+    if (_mediaReleased || _playbackFailureFinalized || currentLineIndex < 0) return;
+    // 一条新直链可能在上次恢复的 1.5s 冷却期内立即失败。这是独立的打开失败，
+    // 不能当作同一坏分片的解码噪音丢掉。迟到的旧线路或旧房间错误也不能推进当前线路。
+    final trimmedError = error.trim();
+    if (useAndroidBilibiliPlayer && trimmedError.startsWith('Failed to open ')) {
+      final activeUrl = _activeBilibiliUrl;
+      if (activeUrl == null ||
+          _activeBilibiliGeneration != _playbackSelectionGeneration ||
+          currentLineIndex >= playerUrls.length) {
+        return;
+      }
+      if (!_matchesOpenFailureUrl(trimmedError, activeUrl)) return;
+      final next = currentLineIndex + 1;
+      if (next < playerUrls.length) {
+        Log.w('B 站直播流打开失败，切换至线路${next + 1}');
+        changePlayLine(next);
+      } else {
+        _playbackFailureFinalized = true;
+        errorMsg.value = '播放失败，请刷新重试';
+        ScreenAwakeService.instance.release(this);
+      }
+      return;
+    }
     // 编码不支持类错误：原地重试必然无效，直接换线。
     // 若已是最后一条线路则无路可换，落到下面按「播放失败」收尾。
     if (_isUnrecoverableMediaError(error) && playUrls.length - 1 > currentLineIndex) {
@@ -2694,6 +2752,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     // 不必再靠整窗遮罩去遮住旧内容。
     detail.value = null;
     liveStatus.value = false;
+    errorMsg.value = "";
+    _playbackFailureFinalized = false;
+    _activeBilibiliUrl = null;
+    _activeBilibiliGeneration = null;
 
     // 与构造里的默认保持一致：抖音默认竖屏
     if (site.id == Constant.kDouyin) {
@@ -2856,6 +2918,8 @@ ${error?.stackTrace}''');
   /// 必须在 `player.dispose()` 之前调用（见 [onClose]）。
   Future<void> releaseMediaControls() async {
     _mediaReleased = true;
+    _activeBilibiliUrl = null;
+    _activeBilibiliGeneration = null;
     await _playingSyncSubscription?.cancel();
     await _bufferingSyncSubscription?.cancel();
     await _completedSyncSubscription?.cancel();

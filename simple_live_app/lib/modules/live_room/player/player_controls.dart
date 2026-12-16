@@ -46,6 +46,23 @@ class PlayerLoadingOverlay extends StatelessWidget {
   }
 }
 
+/// mpv 打开失败后 buffering 可能仍为 true，优先显示本路的终态。
+Widget buildPlaybackOverlay(LiveRoomController controller, {double size = 48}) {
+  return Obx(() {
+    final message = controller.errorMsg.value;
+    if (message.isNotEmpty) {
+      return Center(
+        child: Text(message, style: const TextStyle(color: Colors.white)),
+      );
+    }
+    return StreamBuilder<bool>(
+      stream: controller.player.stream.buffering,
+      initialData: controller.player.state.buffering,
+      builder: (_, s) => (s.data ?? false) ? PlayerLoadingOverlay(size: size) : const SizedBox.shrink(),
+    );
+  });
+}
+
 Widget playerControls(
   VideoState videoState,
   LiveRoomController controller,
@@ -166,16 +183,7 @@ Widget _buildDesktopControls(VideoState videoState, LiveRoomController controlle
           children: [
             Container(),
             buildDanmuView(videoState, controller),
-            Center(
-              child: StreamBuilder(
-                stream: videoState.widget.controller.player.stream.buffering,
-                initialData: videoState.widget.controller.player.state.buffering,
-                builder: (_, s) => Visibility(
-                  visible: s.data ?? false,
-                  child: const PlayerLoadingOverlay(),
-                ),
-              ),
-            ),
+            buildPlaybackOverlay(controller),
             Positioned.fill(
               // 桌面鼠标手势：右键＝应用内全屏（铺满窗口），竖向拖动与滚轮＝调音量。
               // 窗口化没有 `DragToMoveArea`，裸跟踪模式不会抢内层 tap 的手势；
@@ -351,16 +359,7 @@ Widget _buildDesktopFullControls(
             children: [
               Container(),
               buildDanmuView(videoState, controller),
-              Center(
-                child: StreamBuilder(
-                  stream: videoState.widget.controller.player.stream.buffering,
-                  initialData: videoState.widget.controller.player.state.buffering,
-                  builder: (_, s) => Visibility(
-                    visible: s.data ?? false,
-                    child: const PlayerLoadingOverlay(),
-                  ),
-                ),
-              ),
+              buildPlaybackOverlay(controller),
               Positioned.fill(
                 // 小窗宿主不挂右键/拖拽：内层竖向识别器会赢过外层 `DragToMoveArea`
                 // 的 pan（阈值只有它的一半），整窗就竖着拖不动了。小窗保留滚轮调音量；
@@ -544,17 +543,7 @@ Widget buildFullControls(
         Container(),
         buildDanmuView(videoState, controller),
 
-        Center(
-          child: // 中间
-              StreamBuilder(
-            stream: videoState.widget.controller.player.stream.buffering,
-            initialData: videoState.widget.controller.player.state.buffering,
-            builder: (_, s) => Visibility(
-              visible: s.data ?? false,
-              child: const PlayerLoadingOverlay(),
-            ),
-          ),
-        ),
+        buildPlaybackOverlay(controller),
         Positioned.fill(
           child: GestureDetector(
             onTap: controller.onTap,
@@ -827,16 +816,7 @@ Widget buildControls(
         Container(),
         buildDanmuView(videoState, controller),
         // 中间
-        Center(
-          child: StreamBuilder(
-            stream: videoState.widget.controller.player.stream.buffering,
-            initialData: videoState.widget.controller.player.state.buffering,
-            builder: (_, s) => Visibility(
-              visible: s.data ?? false,
-              child: const PlayerLoadingOverlay(),
-            ),
-          ),
-        ),
+        buildPlaybackOverlay(controller),
         Positioned.fill(
           child: GestureDetector(
             onTap: controller.onTap,
