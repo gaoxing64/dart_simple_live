@@ -6,6 +6,10 @@ Format: Each version section starts with `## x.x.x`, followed by change lines st
 
 ---
 
+## 2.0.1
+
+- fix: 修复 Android 端 B 站直播证书校验失败及持续加载
+
 ## 2.0.0
 
 - feat: 应用正式更名为 Golive，启用全新应用图标与全平台独立标识

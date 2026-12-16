@@ -1,7 +1,7 @@
 {
-    "version": "2.0.0",
-    "version_num": 20000,
-    "version_desc": "- feat: 应用正式更名为 Golive，启用全新应用图标与全平台独立标识 \n- feat: 全新 Material 3 Expressive 视觉重构，统一主页、我的、历史与全部设置页 \n- feat: 观看记录支持按日期分段呈现、吸顶段头与快捷跳转 \n- feat: 支持多画面同屏播放、可视化播放器布局编辑、自定义快捷键与系统媒体控制 \n- fix: 优化播放恢复事件合并、解码噪音过滤与桌面端跨显示器拖拽体验 \n- chore: 升级 Flutter SDK 至 3.50.2，LiveCore 协议核心以独立 Rust 仓库接入",
+    "version": "2.0.1",
+    "version_num": 20001,
+    "version_desc": "- fix: 修复 Android 端 B 站直播证书校验失败及持续加载",
     "prerelease": false,
     "download_url": "https://github.com/gaoxing64/dart_simple_live/releases"
 }
