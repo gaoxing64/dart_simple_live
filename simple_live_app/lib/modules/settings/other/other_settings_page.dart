@@ -42,17 +42,17 @@ class OtherSettingsPage extends GetView<OtherSettingsController> {
                 children: [
                   FilledButton.tonalIcon(
                     onPressed: controller.exportConfig,
-                    label: const Text("导出配置"),
+                    label: const Text("导出配置", maxLines: 1, softWrap: false),
                     icon: const Icon(Remix.export_line, size: 18),
                   ),
                   FilledButton.tonalIcon(
                     onPressed: controller.importConfig,
-                    label: const Text("导入配置"),
+                    label: const Text("导入配置", maxLines: 1, softWrap: false),
                     icon: const Icon(Remix.import_line, size: 18),
                   ),
                   OutlinedButton.icon(
                     onPressed: controller.resetDefaultConfig,
-                    label: const Text("重置配置"),
+                    label: const Text("重置配置", maxLines: 1, softWrap: false),
                     icon: const Icon(Remix.restart_line, size: 18),
                   ),
                 ],
@@ -239,7 +239,7 @@ class OtherSettingsPage extends GetView<OtherSettingsController> {
               onPressed: () {
                 controller.cleanLog();
               },
-              label: const Text("清空日志"),
+              label: const Text("清空日志", maxLines: 1, softWrap: false),
               icon: const Icon(Icons.clear_all_rounded, size: 18),
             ),
           ),

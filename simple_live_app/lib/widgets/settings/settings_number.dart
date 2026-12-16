@@ -75,6 +75,8 @@ class SettingsNumber extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Text(
                 displayValue ?? "$value$unit",
+                maxLines: 1,
+                softWrap: false,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   fontWeight: FontWeight.w600,

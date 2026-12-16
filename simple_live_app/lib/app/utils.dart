@@ -560,7 +560,7 @@ class Utils {
                       onPressed: () {
                         Get.back();
                       },
-                      child: const Text("取消"),
+                      child: const Text("取消", maxLines: 1, softWrap: false),
                     ),
                   ),
                   AppStyle.hGap12,
@@ -575,7 +575,7 @@ class Utils {
                           mode: LaunchMode.externalApplication,
                         );
                       },
-                      child: const Text("更新"),
+                      child: const Text("更新", maxLines: 1, softWrap: false),
                     ),
                   ),
                 ],

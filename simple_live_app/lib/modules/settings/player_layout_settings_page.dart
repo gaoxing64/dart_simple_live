@@ -506,8 +506,16 @@ class _PlayerLayoutSettingsPageState extends State<PlayerLayoutSettingsPage> {
                   const SizedBox(width: 8),
                   TextButton(
                     key: const ValueKey("player-layout-scope"),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      minimumSize: const Size(0, 36),
+                    ),
                     onPressed: _toggleScope,
-                    child: Text(scoped ? "恢复通用" : "为此场景单独设置"),
+                    child: Text(
+                      scoped ? "恢复通用" : "为此场景单独设置",
+                      maxLines: 1,
+                      softWrap: false,
+                    ),
                   ),
                 ],
               ),
@@ -640,7 +648,11 @@ class _PlayerLayoutSettingsPageState extends State<PlayerLayoutSettingsPage> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(_sceneLabel(host)),
+                Text(
+                  _sceneLabel(host),
+                  maxLines: 1,
+                  softWrap: false,
+                ),
                 if (scoped) ...[
                   const SizedBox(width: 3),
                   Icon(Icons.call_split, size: 12, color: foreground),
@@ -1036,6 +1048,8 @@ class _PlayerLayoutSettingsPageState extends State<PlayerLayoutSettingsPage> {
             icon: const Icon(Icons.restart_alt, size: 16),
             label: Text(
               AppSettingsController.instance.playerLayoutIsScoped(_host) ? "恢复本场景默认" : "恢复通用布局默认",
+              maxLines: 1,
+              softWrap: false,
             ),
           ),
         ),

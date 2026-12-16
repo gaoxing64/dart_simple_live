@@ -111,12 +111,12 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                             FilledButton.tonalIcon(
                               onPressed: controller.copyErrorDetail,
                               icon: const Icon(Remix.file_copy_line, size: 18),
-                              label: const Text("复制信息"),
+                              label: const Text("复制信息", maxLines: 1, softWrap: false),
                             ),
                             FilledButton.icon(
                               onPressed: controller.refreshRoom,
                               icon: const Icon(Remix.refresh_line, size: 18),
-                              label: const Text("刷新"),
+                              label: const Text("刷新", maxLines: 1, softWrap: false),
                             ),
                           ],
                         ),
@@ -367,7 +367,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
             ),
             onPressed: () => room.refreshRoom(),
             icon: const Icon(Remix.refresh_line),
-            label: const Text("刷新"),
+            label: const Text("刷新", maxLines: 1, softWrap: false),
           ),
           AppStyle.hGap8,
           Obx(
@@ -383,7 +383,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                       room.removeFollowUser();
                     },
                     icon: Icon(Remix.heart_fill, color: scheme.primary),
-                    label: const Text("取消关注"),
+                    label: const Text("取消关注", maxLines: 1, softWrap: false),
                   )
                 : FilledButton.tonalIcon(
                     style: FilledButton.styleFrom(
@@ -394,7 +394,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                       room.followUser();
                     },
                     icon: const Icon(Remix.heart_line),
-                    label: const Text("关注"),
+                    label: const Text("关注", maxLines: 1, softWrap: false),
                   ),
           ),
           const Expanded(child: Center()),
@@ -413,7 +413,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
         ),
         onPressed: () => room.share(),
         icon: const Icon(Remix.share_line),
-        label: const Text("分享"),
+        label: const Text("分享", maxLines: 1, softWrap: false),
       ),
       (Platform.isWindows || Platform.isLinux)
           ? TextButton.icon(
@@ -422,7 +422,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
               ),
               onPressed: () => room.visitWebLive(),
               icon: const Icon(Remix.chrome_fill),
-              label: const Text("浏览器打开"),
+              label: const Text("浏览器打开", maxLines: 1, softWrap: false),
             )
           : TextButton.icon(
               style: TextButton.styleFrom(
@@ -430,7 +430,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
               ),
               onPressed: () => room.copyUrl(),
               icon: const Icon(Remix.file_copy_line),
-              label: const Text("复制链接"),
+              label: const Text("复制链接", maxLines: 1, softWrap: false),
             ),
     ];
   }
@@ -641,11 +641,16 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                         height: 16,
                       ),
                       AppStyle.hGap4,
-                      Text(
-                        room.site.name,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurfaceVariant,
+                      Flexible(
+                        child: Text(
+                          room.site.name,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ],
@@ -673,6 +678,8 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                     Utils.onlineToString(
                       room.detail.value?.online ?? 0,
                     ),
+                    maxLines: 1,
+                    softWrap: false,
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -689,8 +696,29 @@ class LiveRoomPage extends GetView<LiveRoomController> {
     );
   }
 
+  Widget _buildSingleLineButtonLabel(String text) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        text,
+        maxLines: 1,
+        softWrap: false,
+      ),
+    );
+  }
+
   Widget buildBottomActions(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final followBaseStyle = FilledButton.styleFrom(
+      textStyle: _toolbarTextStyle,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      minimumSize: const Size(0, 40),
+    );
+    final actionButtonStyle = TextButton.styleFrom(
+      textStyle: _toolbarTextStyle,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      minimumSize: const Size(0, 40),
+    );
     return Container(
       decoration: BoxDecoration(
         color: scheme.surfaceContainer,
@@ -708,54 +736,52 @@ class LiveRoomPage extends GetView<LiveRoomController> {
       ),
       child: Row(
         children: [
+          // 关注按钮在已关注态显示 4 字「取消关注」，刷新/分享恒为 2 字；
+          // 按 4:3:3 分配宽度并收紧水平内边距，窄屏与较宽中文字体下也不换行。
           Expanded(
+            flex: 4,
             child: Obx(
               () => room.followed.value
                   ? FilledButton.tonalIcon(
-                      style: FilledButton.styleFrom(
-                        textStyle: _toolbarTextStyle,
-                        backgroundColor: scheme.surfaceContainerHighest,
-                        foregroundColor: scheme.onSurface,
+                      style: followBaseStyle.copyWith(
+                        backgroundColor: WidgetStatePropertyAll(scheme.surfaceContainerHighest),
+                        foregroundColor: WidgetStatePropertyAll(scheme.onSurface),
                       ),
                       onPressed: () {
                         M3EHaptics.light();
                         room.removeFollowUser();
                       },
                       icon: Icon(Remix.heart_fill, size: 18, color: scheme.primary),
-                      label: const Text("取消关注"),
+                      label: _buildSingleLineButtonLabel("取消关注"),
                     )
                   : FilledButton.tonalIcon(
-                      style: FilledButton.styleFrom(
-                        textStyle: _toolbarTextStyle,
-                      ),
+                      style: followBaseStyle,
                       onPressed: () {
                         M3EHaptics.light();
                         room.followUser();
                       },
                       icon: const Icon(Remix.heart_line, size: 18),
-                      label: const Text("关注"),
+                      label: _buildSingleLineButtonLabel("关注"),
                     ),
             ),
           ),
           AppStyle.hGap8,
           Expanded(
+            flex: 3,
             child: TextButton.icon(
-              style: TextButton.styleFrom(
-                textStyle: _toolbarTextStyle,
-              ),
+              style: actionButtonStyle,
               onPressed: () => room.refreshRoom(),
               icon: const Icon(Remix.refresh_line, size: 18),
-              label: const Text("刷新"),
+              label: _buildSingleLineButtonLabel("刷新"),
             ),
           ),
           Expanded(
+            flex: 3,
             child: TextButton.icon(
-              style: TextButton.styleFrom(
-                textStyle: _toolbarTextStyle,
-              ),
+              style: actionButtonStyle,
               onPressed: () => room.share(),
               icon: const Icon(Remix.share_line, size: 18),
-              label: const Text("分享"),
+              label: _buildSingleLineButtonLabel("分享"),
             ),
           ),
         ],
@@ -781,8 +807,13 @@ class LiveRoomPage extends GetView<LiveRoomController> {
           Tab(
             height: 34,
             child: Obx(
-              () => Text(
-                room.superChats.isNotEmpty ? "SC(${room.superChats.length})" : "SC",
+              () => FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  room.superChats.isNotEmpty ? "SC(${room.superChats.length})" : "SC",
+                  maxLines: 1,
+                  softWrap: false,
+                ),
               ),
             ),
           ),
@@ -844,7 +875,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                         child: FilledButton.tonalIcon(
                           onPressed: () => room.resumeChatFollow(),
                           icon: const Icon(Icons.expand_more_rounded, size: 18),
-                          label: const Text("最新"),
+                          label: const Text("最新", maxLines: 1, softWrap: false),
                         ),
                       ),
                     ),

@@ -57,6 +57,34 @@ class AppStyleSettingPage extends GetView<AppStyleSettingController> {
     );
   }
 
+  static ButtonSegment<int> _buildThemeSegment({
+    required int value,
+    required IconData icon,
+    required String label,
+  }) {
+    // 不走 ButtonSegment.icon：material_ui 在 icon 非空时会硬覆写每段 padding
+    // 为 fromSTEB(12, 8, 16, 8) + 8px 间距，窄屏下 4 字中文标签会被挤换行。
+    // 将图标与单行文案收进 label 并配合 FittedBox(scaleDown)，让段内边距可控且永不折行。
+    return ButtonSegment<int>(
+      value: value,
+      label: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -79,21 +107,24 @@ class AppStyleSettingPage extends GetView<AppStyleSettingController> {
               child: Obx(
                 () => SegmentedButton<int>(
                   showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment<int>(
+                  style: const ButtonStyle(
+                    padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 6, vertical: 8)),
+                  ),
+                  segments: [
+                    _buildThemeSegment(
                       value: 0,
-                      icon: Icon(Icons.brightness_auto_rounded, size: 18),
-                      label: Text("跟随系统"),
+                      icon: Icons.brightness_auto_rounded,
+                      label: "跟随系统",
                     ),
-                    ButtonSegment<int>(
+                    _buildThemeSegment(
                       value: 1,
-                      icon: Icon(Icons.light_mode_rounded, size: 18),
-                      label: Text("浅色模式"),
+                      icon: Icons.light_mode_rounded,
+                      label: "浅色模式",
                     ),
-                    ButtonSegment<int>(
+                    _buildThemeSegment(
                       value: 2,
-                      icon: Icon(Icons.dark_mode_rounded, size: 18),
-                      label: Text("深色模式"),
+                      icon: Icons.dark_mode_rounded,
+                      label: "深色模式",
                     ),
                   ],
                   selected: {AppSettingsController.instance.themeModeIndex},

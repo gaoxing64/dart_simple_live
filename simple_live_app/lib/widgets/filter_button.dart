@@ -48,12 +48,17 @@ class FilterButton extends StatelessWidget {
                 Icon(Icons.check_rounded, size: 15, color: scheme.onSecondaryContainer),
                 AppStyle.hGap4,
               ],
-              Text(
-                text,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  color: selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant,
+              Flexible(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ],

@@ -76,7 +76,11 @@ class ExpressiveSiteTabBar extends StatelessWidget implements PreferredSizeWidge
                         height: 20,
                       ),
                       AppStyle.hGap8,
-                      Text(site.name),
+                      Text(
+                        site.name,
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
                     ],
                   ),
                 ),

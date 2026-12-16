@@ -226,6 +226,8 @@ class FollowProfileHeader extends StatelessWidget {
                     ),
                     child: Text(
                       isLive ? '直播中' : '未开播',
+                      maxLines: 1,
+                      softWrap: false,
                       style: TextStyle(
                         fontSize: 12,
                         color: isLive ? scheme.primary : scheme.onSurfaceVariant,
@@ -247,7 +249,7 @@ class FollowProfileHeader extends StatelessWidget {
     final enterButton = FilledButton.icon(
       onPressed: () => AppNavigator.toLiveRoomDetail(site: site, roomId: follow.roomId),
       icon: const Icon(Remix.play_circle_line),
-      label: const Text('进入直播间'),
+      label: const Text('进入直播间', maxLines: 1, softWrap: false),
     );
 
     return Material(

@@ -163,14 +163,14 @@ class AppStyle {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           shape: const StadiumBorder(),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           textStyle: expressiveTextTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           shape: const StadiumBorder(),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           side: BorderSide(color: colorScheme.outlineVariant),
           textStyle: expressiveTextTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
         ),
@@ -178,7 +178,7 @@ class AppStyle {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           shape: const StadiumBorder(),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           textStyle: expressiveTextTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
         ),
       ),
@@ -189,13 +189,14 @@ class AppStyle {
           foregroundColor: colorScheme.primary,
           surfaceTintColor: Colors.transparent,
           elevation: 1,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           textStyle: expressiveTextTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
         ),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
           shape: const WidgetStatePropertyAll(StadiumBorder()),
+          padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10, vertical: 8)),
           side: WidgetStatePropertyAll(BorderSide(color: colorScheme.outlineVariant)),
           backgroundColor: WidgetStateProperty.fromMap(<WidgetStatesConstraint, Color>{
             WidgetState.selected: colorScheme.secondaryContainer,

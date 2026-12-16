@@ -45,6 +45,9 @@ class SettingsMenu<T> extends StatelessWidget {
             children: [
               Text(
                 (valueMap[value] ?? '').tr,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
               ),
               AppStyle.hGap4,
