@@ -248,6 +248,7 @@ class OtherSettingsPage extends GetView<OtherSettingsController> {
               height: 300,
               child: Obx(
                 () => ListView.separated(
+                  padding: EdgeInsets.zero,
                   itemCount: controller.logFiles.length,
                   separatorBuilder: (context, index) => AppStyle.divider,
                   itemBuilder: (context, index) {

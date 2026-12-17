@@ -77,13 +77,16 @@ class CategoryListView extends StatelessWidget {
                   ),
                 ),
                 content: Obx(
-                  () => GridView.count(
+                  () => GridView(
                     shrinkWrap: true,
                     padding: AppStyle.edgeInsetsV8,
                     physics: const NeverScrollableScrollPhysics(),
-                    crossAxisCount: columns,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      crossAxisSpacing: 10,
+                      mainAxisSpacing: 10,
+                      mainAxisExtent: 86,
+                    ),
                     children: item.showAll.value
                         ? item.children.map((e) => buildSubCategory(context, e)).toList()
                         : (item.take15.map((e) => buildSubCategory(context, e)).toList()
@@ -106,7 +109,7 @@ class CategoryListView extends StatelessWidget {
         AppNavigator.toCategoryDetail(site: controller.site, category: item);
       },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -116,10 +119,11 @@ class CategoryListView extends StatelessWidget {
               height: 40,
               borderRadius: M3EShape.medium,
             ),
-            AppStyle.vGap8,
+            const SizedBox(height: 6),
             Text(
               item.name,
               maxLines: 1,
+              softWrap: false,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: TextStyle(

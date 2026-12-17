@@ -161,6 +161,47 @@ void main() {
       await tester.tap(find.text('深色模式'));
       await tester.pumpAndSettle();
       expect(Get.find<AppSettingsController>().themeModeIndex, 2);
+
+      // 8 个预设主题色圆片，每个包含上/左下/右下 3 块 ColoredBox，均须具非零尺寸。
+      final swatchBoxes = find.descendant(
+        of: find.byType(ClipOval),
+        matching: find.byType(ColoredBox),
+      );
+      expect(swatchBoxes, findsNWidgets(24));
+      for (final element in swatchBoxes.evaluate()) {
+        final size = (element.renderObject as RenderBox).size;
+        expect(size.width, greaterThan(0));
+        expect(size.height, greaterThan(0));
+      }
+    });
+
+    testWidgets('MinePage 快捷网格不继承 MediaQuery 顶部/底部留白', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppStyle.darkTheme(),
+          home: const MediaQuery(
+            data: MediaQueryData(
+              size: Size(390, 844),
+              padding: EdgeInsets.only(top: 32, bottom: 96),
+            ),
+            child: Scaffold(body: MinePage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gridHeight = tester.getSize(find.byType(GridView)).height;
+      // 2 行 * 68 + 10 行间距 = 146；若未清零 padding 会额外叠加 top(32)+bottom(96)=128。
+      expect(gridHeight, lessThanOrEqualTo(150));
+
+      final syncCardBottom =
+          tester.getBottomLeft(find.ancestor(of: find.text('数据同步'), matching: find.byType(Material)).first).dy;
+      final sectionTop = tester.getTopLeft(find.text('偏好设置')).dy;
+      expect(sectionTop - syncCardBottom, lessThan(40));
     });
 
     testWidgets('FilterButton 与 SettingsCard 在选中/未选中态正常渲染', (tester) async {

@@ -207,10 +207,12 @@ class AppStyleSettingPage extends GetView<AppStyleSettingController> {
                                       fit: StackFit.expand,
                                       children: [
                                         Column(
+                                          crossAxisAlignment: CrossAxisAlignment.stretch,
                                           children: [
                                             Expanded(child: ColoredBox(color: swatchColor)),
                                             Expanded(
                                               child: Row(
+                                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                                 children: [
                                                   Expanded(
                                                     child: ColoredBox(color: swatchScheme.secondaryContainer),

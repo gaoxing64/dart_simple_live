@@ -300,6 +300,7 @@ class _QuickActionGrid extends StatelessWidget {
         final columns = constraints.maxWidth >= 560 ? 4 : 2;
         return GridView.builder(
           shrinkWrap: true,
+          padding: EdgeInsets.zero,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: items.length,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
