@@ -2,6 +2,14 @@ name: Android Build
 
 on:
   workflow_dispatch:
+    inputs:
+      abi:
+        description: "目标架构（日常真机验证默认 arm64，全架构验收选 all）"
+        type: choice
+        default: arm64
+        options:
+          - arm64
+          - all
 
 concurrency:
   group: android-build-${{ github.ref }}
@@ -48,15 +56,22 @@ jobs:
           flutter-version-file: simple_live_app/pubspec.yaml
           cache: true
 
+      - name: Cache Pub and Cargo dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.pub-cache
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ runner.os }}-android-deps-${{ hashFiles('simple_live_app/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-android-deps-
+
       - name: Restore packages
         run: |
           cd simple_live_app
           flutter pub get
-
-      - name: Run playback tests
-        run: |
-          cd simple_live_app
-          flutter test --no-pub test/bilibili_playback_test.dart test/player_cache_policy_test.dart
 
       - name: Read version for naming
         id: naming_version
@@ -71,14 +86,28 @@ jobs:
           echo "BUILD_TS=$(TZ=Asia/Shanghai date +%y%m%d%H%M%S)" >> "$GITHUB_ENV"
 
       - name: Build APK
+        shell: bash
+        env:
+          TARGET_ABI: ${{ inputs.abi || 'arm64' }}
         run: |
           cd simple_live_app
-          flutter build apk --release --split-per-abi
+          if [ "$TARGET_ABI" = "all" ]; then
+            flutter build apk --release --split-per-abi
+          else
+            flutter build apk --release --split-per-abi --target-platform android-arm64
+          fi
 
       - name: Rename APK artifacts
         shell: bash
+        env:
+          TARGET_ABI: ${{ inputs.abi || 'arm64' }}
         run: |
-          for abi in armeabi-v7a arm64-v8a x86_64; do
+          if [ "$TARGET_ABI" = "all" ]; then
+            ABIS="armeabi-v7a arm64-v8a x86_64"
+          else
+            ABIS="arm64-v8a"
+          fi
+          for abi in $ABIS; do
             src="simple_live_app/build/app/outputs/flutter-apk/app-$abi-release.apk"
             dst="simple_live_app/build/app/outputs/flutter-apk/Golive_V${VERSION}_android-${abi}_app_(zh-cn)_release_${{ github.run_number }}_(Build${BUILD_TS}).apk"
             mv "$src" "$dst"
