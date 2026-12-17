@@ -233,6 +233,12 @@ class AppSettingsController extends GetxController {
     bilibiliLoginTip.value = LocalStorageService.instance.getValue(LocalStorageService.kBilibiliLoginTip, true);
 
     playerBufferSize.value = LocalStorageService.instance.getValue(LocalStorageService.kPlayerBufferSize, 32);
+    final storage = LocalStorageService.instance;
+    timeShiftEnabled.value = storage.getValue(LocalStorageService.kTimeShiftEnabled, false);
+    final seconds = storage.getValue(LocalStorageService.kTimeShiftSeconds, 60);
+    final budget = storage.getValue(LocalStorageService.kTimeShiftMiB, 64);
+    timeShiftSeconds.value = timeShiftDurations.contains(seconds) ? seconds : 60;
+    timeShiftMiB.value = timeShiftBudgets.contains(budget) ? budget : 64;
 
     logEnable.value = LocalStorageService.instance.getValue(LocalStorageService.kLogEnable, false);
     if (logEnable.value) {
@@ -640,6 +646,29 @@ class AppSettingsController extends GetxController {
   }
 
   var playerBufferSize = 32.obs;
+
+  static const timeShiftDurations = [30, 60, 120, 180, 300];
+  static const timeShiftBudgets = [32, 64, 128, 256, 512];
+  final timeShiftEnabled = false.obs;
+  final timeShiftSeconds = 60.obs;
+  final timeShiftMiB = 64.obs;
+
+  void setTimeShiftEnabled(bool value) {
+    timeShiftEnabled.value = value;
+    LocalStorageService.instance.setValue(LocalStorageService.kTimeShiftEnabled, value);
+  }
+
+  void setTimeShiftSeconds(int value) {
+    if (!timeShiftDurations.contains(value)) return;
+    timeShiftSeconds.value = value;
+    LocalStorageService.instance.setValue(LocalStorageService.kTimeShiftSeconds, value);
+  }
+
+  void setTimeShiftMiB(int value) {
+    if (!timeShiftBudgets.contains(value)) return;
+    timeShiftMiB.value = value;
+    LocalStorageService.instance.setValue(LocalStorageService.kTimeShiftMiB, value);
+  }
 
   void setPlayerBufferSize(int e) {
     playerBufferSize.value = e;

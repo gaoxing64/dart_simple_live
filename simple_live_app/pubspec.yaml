@@ -1,5 +1,5 @@
 name: simple_live_app
-version: 2.0.1+20001
+version: 2.0.2+20002
 publish_to: none
 description: "Golive APP"
 environment: 

@@ -6,6 +6,10 @@ Format: Each version section starts with `## x.x.x`, followed by change lines st
 
 ---
 
+## 2.0.2
+
+- feat: 直播间可开启时移，拖动进度条回看本次播放的内容，随时回到直播
+
 ## 2.0.1
 
 - fix: 修复 Android 端 B 站直播证书校验失败及持续加载

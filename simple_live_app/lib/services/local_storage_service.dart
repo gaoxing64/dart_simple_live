@@ -278,6 +278,9 @@ class LocalStorageService extends GetxService {
 
   /// 视频硬件解码器
   static const String kVideoDoubleBuffering = "VideoDoubleBuffering";
+  static const String kTimeShiftEnabled = "TimeShiftEnabled";
+  static const String kTimeShiftSeconds = "TimeShiftSeconds";
+  static const String kTimeShiftMiB = "TimeShiftMiB";
 
   /// NVIDIA RTX Video Super Resolution
   static const String kEnableRtxVsr = "EnableRtxVsr";

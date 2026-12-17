@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
 
+import 'support/test_app_settings.dart';
+
 void main() {
   late Directory tempDir;
 
@@ -61,7 +63,7 @@ void main() {
     });
 
     test('setThemeMode 归一化后落盘', () async {
-      final controller = Get.put(AppSettingsController());
+      final controller = registerTestSettings(tempDir);
 
       controller.setThemeMode(99);
       await Future<void>.delayed(Duration.zero);
@@ -85,7 +87,7 @@ void main() {
     test('onInit 读到越界值时回退到跟随系统', () async {
       await LocalStorageService.instance.setValue(LocalStorageService.kThemeMode, 42);
 
-      final controller = Get.put(AppSettingsController());
+      final controller = registerTestSettings(tempDir);
 
       expect(controller.themeModeIndex, 0);
       expect(controller.shouldUseDarkTheme(platformDark: true), isTrue);
@@ -94,7 +96,7 @@ void main() {
     // main.dart 用 Obx 包住 GetMaterialApp 并把 themeModeIndex 传给 themeMode，
     // 这条链路是删除 Get.changeThemeMode 之后主题刷新的唯一依赖
     testWidgets('setThemeMode 会驱动 MaterialApp 切换主题', (tester) async {
-      final controller = Get.put(AppSettingsController());
+      final controller = registerTestSettings(tempDir);
 
       await tester.pumpWidget(
         Obx(

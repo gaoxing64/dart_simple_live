@@ -39,6 +39,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="2.0.2" date="2026-12-17">
+      <description>
+        <p>feat: 直播间可开启时移，拖动进度条回看本次播放的内容，随时回到直播</p>
+      </description>
+    </release>
     <release version="2.0.1" date="2026-12-17">
       <description>
         <p>fix: 修复 Android 端 B 站直播证书校验失败及持续加载</p>

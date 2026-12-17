@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:livecore/livecore.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:simple_live_app/app/constant.dart';
@@ -9,6 +10,7 @@ import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controls.dart';
+import 'package:simple_live_app/services/local_storage_service.dart';
 import 'package:simple_live_app/services/screen_awake_service.dart';
 import 'package:simple_live_app/services/stream_relay/stream_relay_service.dart';
 
@@ -57,8 +59,24 @@ class _Player implements Player {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _TestStorage extends LocalStorageService {
+  @override
+  T getValue<T>(dynamic key, T defaultValue) => defaultValue;
+
+  @override
+  Future<void> setValue<T>(dynamic key, T value) async {}
+}
+
+class _DelayedSource extends LiveSite {
+  final response = Completer<LivePlayUrl>();
+
+  @override
+  Future<LivePlayUrl> getPlayUrls({required LiveRoomDetail detail, required LivePlayQuality quality}) =>
+      response.future;
+}
+
 class _Room extends LiveRoomController {
-  _Room() : super(pSite: Sites.allSites[Constant.kBiliBili]!, pRoomId: '6');
+  _Room({Site? source}) : super(pSite: source ?? Sites.allSites[Constant.kBiliBili]!, pRoomId: '6');
 
   @override
   bool get useAndroidBilibiliPlayer => true;
@@ -86,6 +104,7 @@ void main() {
   });
 
   tearDown(() async {
+    room.timeShift.dispose();
     await room.player.closeFake();
     Get.reset();
   });
@@ -105,7 +124,9 @@ void main() {
     expect(room.player.opened.last.httpHeaders, room.playHeaders);
     expect(ScreenAwakeService.instance.enabled, isTrue);
 
+    room.timeShift.start(60);
     room.mediaError('Failed to open $second.');
+    expect(room.timeShift.active, isFalse);
     room.mediaEnd();
     expect(ScreenAwakeService.instance.enabled, isFalse);
     expect(room.player.opened, hasLength(2));
@@ -115,6 +136,39 @@ void main() {
     expect(room.player.state.buffering, isTrue);
     expect(find.text('播放失败，请刷新重试'), findsOneWidget);
     expect(find.byType(PlayerLoadingOverlay), findsNothing);
+  });
+
+  test('换线前发起的画质请求晚到，不得覆盖新线路或重置时移', () async {
+    Get.put<LocalStorageService>(_TestStorage());
+    final source = _DelayedSource();
+    final site = Site(id: 'delayed', name: '测试', logo: '', iconData: Icons.live_tv, liveSite: source);
+    final other = _Room(source: site)
+      ..detail.value = LiveRoomDetail(
+        roomId: '6',
+        title: '测试',
+        cover: '',
+        userName: '测试',
+        userAvatar: '',
+        online: 1,
+        status: true,
+        url: first,
+      )
+      ..playerUrls = [first, second]
+      ..currentQuality = 0;
+    addTearDown(() async {
+      other.timeShift.dispose();
+      await other.player.closeFake();
+    });
+    other.qualities.add(LivePlayQuality(quality: '原画', data: 'original'));
+    other.playUrls.assignAll(other.playerUrls);
+    final oldRequest = other.getPlayUrl();
+    other.changePlayLine(1);
+    other.timeShift.start(60);
+    source.response.complete(LivePlayUrl(urls: [first]));
+    await oldRequest;
+    expect(other.player.opened.single.uri, second);
+    expect(other.currentLineIndex, 1);
+    expect(other.timeShift.active, isTrue);
   });
 
   test('带空白或引号的打开失败消息也能命中当前直链并换线', () async {

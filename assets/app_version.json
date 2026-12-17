@@ -1,7 +1,7 @@
 {
-    "version": "2.0.1",
-    "version_num": 20001,
-    "version_desc": "- fix: 修复 Android 端 B 站直播证书校验失败及持续加载",
+    "version": "2.0.2",
+    "version_num": 20002,
+    "version_desc": "- feat: 直播间可开启时移，拖动进度条回看本次播放的内容，随时回到直播",
     "prerelease": false,
     "download_url": "https://github.com/gaoxing64/dart_simple_live/releases"
 }

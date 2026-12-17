@@ -29,6 +29,31 @@ void main() {
         cacheSecs: controller.resolvePlayerCacheSecs(doubleBuffering),
       );
 
+  test('时移共享前后向预算，保留站点预读余量，不落盘', () {
+    for (final android in [false, true]) {
+      for (final budget in [32, 64, 128, 256, 512]) {
+        for (final seconds in [1, 3, 10]) {
+          final props = buildLiveCacheProperties(
+            isAndroid: android,
+            doubleBuffering: seconds == 3,
+            cacheSecs: seconds,
+            timeShift: (seconds: 60, budgetMiB: budget),
+          );
+          final forward = int.parse(props['demuxer-max-bytes']!);
+          final back = int.parse(props['demuxer-max-back-bytes']!);
+          expect(forward + back, budget * 1024 * 1024);
+          expect(forward, (budget - 1) * 1024 * 1024);
+          expect(back, 1024 * 1024);
+          expect(props['cache-secs'], (60 + seconds).toString());
+          expect(props['cache'], 'yes');
+          expect(props['cache-on-disk'], 'no');
+          expect(props['demuxer-donate-buffer'], 'yes');
+          expect(props['demuxer-seekable-cache'], 'yes');
+        }
+      }
+    }
+  });
+
   test('Twitch 桌面端写入 cache-secs=10，双重缓冲开合都是 10', () {
     final controller = controllerFor(twitch: true);
     for (final doubleBuffering in [false, true]) {

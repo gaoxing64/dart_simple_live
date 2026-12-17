@@ -28,6 +28,8 @@ import 'package:simple_live_app/modules/live_room/danmaku_content.dart';
 import 'package:simple_live_app/modules/live_room/danmaku_merge_plan.dart';
 import 'package:simple_live_app/modules/live_room/player/danmaku_emoticon.dart';
 import 'package:simple_live_app/modules/live_room/player/playback_starvation_detector.dart';
+import 'package:simple_live_app/modules/live_room/player/live_time_shift.dart';
+import 'package:simple_live_app/modules/live_room/player/mpv_time_shift.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/recovery_coalescer.dart';
 import 'package:simple_live_app/modules/live_room/player/player_shortcut_dismiss.dart';
@@ -137,6 +139,40 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
 
   @override
   bool get allowsWindowOps => !isSecondaryTile;
+
+  @override
+  TimeShiftOptions? get timeShiftOptions {
+    if (isSecondaryTile || !playbackIsLive || !Get.isRegistered<AppSettingsController>()) return null;
+    final settings = AppSettingsController.instance;
+    if (!settings.timeShiftEnabled.value) return null;
+    return (seconds: settings.timeShiftSeconds.value, budgetMiB: settings.timeShiftMiB.value);
+  }
+
+  late final timeShift = LiveTimeShiftController(
+    read: () => _mediaReleased ? null : readTimeShiftCache(player.platform as NativePlayer),
+    seek: (seconds) => player.seek(Duration(microseconds: (seconds * Duration.microsecondsPerSecond).round())),
+    reopen: () => setPlayer(reopen: true),
+    play: playbackPlay,
+    tip: showCenterTip,
+    onDrag: setDraggingTimeShift,
+    clearDanmaku: () => danmakuController?.clear(),
+  );
+
+  @override
+  bool get hideLiveDanmaku => timeShift.behind;
+
+  @override
+  void onPlayingChanged(bool playing) => timeShift.playingChanged(playing);
+
+  void _startTimeShift(int generation) {
+    final options = appliedTimeShift;
+    if (options != null &&
+        !_mediaReleased &&
+        !_playbackFailureFinalized &&
+        generation == _playbackSelectionGeneration) {
+      timeShift.start(options.seconds);
+    }
+  }
 
   /// 横屏右侧聊天面板是否展开。
   ///
@@ -1026,6 +1062,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   /// 整窗 `SmartDialog`：它等的只是房间详情，却会把刷新时仍在播放的画面压暗、
   /// 并锁住窗口级动作。多开各格同理，见 `multi_play_tile.dart` 的 `_buildStates`。
   void loadData() async {
+    timeShift.reset();
+    final generation = ++_playbackSelectionGeneration;
     try {
       loadError.value = false;
       addSysMsg("正在读取直播间信息");
@@ -1035,18 +1073,13 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       // 若三个缓存点各用各的 id，预取写入的 key 永远命中不了（还会留两份重复条目）。
       _cacheRoomId = target;
       final cachedDetail = LiveRoomPrefetch.takeDetail(site.id, target);
-      if (cachedDetail != null) {
-        detail.value = cachedDetail;
-      } else {
-        detail.value = await site.liveSite.getRoomDetail(roomId: target);
-        LiveRoomPrefetch.putDetail(site.id, target, detail.value!);
-      }
+      final loaded = cachedDetail ?? await site.liveSite.getRoomDetail(roomId: target);
       // 世代守卫：换台后旧请求晚到会把上一路的标题/封面/在线数盖到新房间上。
       // 只认最后一次发起的那个（注意要放在下面抖音改写 roomId 之前判断，
       // 否则会被那个改写误伤）。
-      if (roomId != target) {
-        return;
-      }
+      if (_mediaReleased || generation != _playbackSelectionGeneration || roomId != target) return;
+      if (cachedDetail == null) LiveRoomPrefetch.putDetail(site.id, target, loaded);
+      detail.value = loaded;
 
       if (site.id == Constant.kDouyin) {
         // 1.6.0之前收藏的WebRid
@@ -1094,6 +1127,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
         addSysMsg("当前主播未开播，正在轮播录像");
       }
     } catch (e) {
+      if (_mediaReleased || generation != _playbackSelectionGeneration) return;
       Log.logPrint(e);
       //SmartDialog.showToast(e.toString());
       loadError.value = true;
@@ -1117,6 +1151,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   /// 初始化播放器
   void getPlayQualities() async {
     currentQuality = -1;
+    final generation = _playbackSelectionGeneration;
 
     try {
       // 连接类型判定是平台调用，串在取清晰度中间纯属白等，先发出去再等它。
@@ -1128,6 +1163,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
         playQualities = cachedQualities;
       } else {
         playQualities = await site.liveSite.getPlayQualities(detail: detail.value!);
+        if (_mediaReleased || generation != _playbackSelectionGeneration) return;
         // 空结果不缓存：这次抖动是瞬时的，缓存住会让重试在 90 秒内一直走空。
         if (playQualities.isNotEmpty) {
           LiveRoomPrefetch.putQualities(site.id, _cacheRoomId, playQualities);
@@ -1140,6 +1176,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       }
       qualities.assignAll(playQualities);
       var qualityLevel = await qualityLevelFuture;
+      if (_mediaReleased || generation != _playbackSelectionGeneration) return;
       if (qualityLevel == 2) {
         //最高
         currentQuality = 0;
@@ -1177,18 +1214,21 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     int qualityLevel,
     String expectedQuality,
   ) async {
+    final generation = _playbackSelectionGeneration;
     try {
       // 等起播稳定后再重取，避免和首个视频连接抢带宽。
       await Future<void>.delayed(const Duration(milliseconds: 800));
-      if (roomId != target || _mediaReleased) {
+      if (roomId != target || _mediaReleased || generation != _playbackSelectionGeneration) {
         return;
       }
       final freshDetail = await site.liveSite.getRoomDetail(roomId: target);
-      if (roomId != target || !freshDetail.status) {
+      if (_mediaReleased || generation != _playbackSelectionGeneration || roomId != target || !freshDetail.status) {
         return;
       }
       final fresh = await site.liveSite.getPlayQualities(detail: freshDetail);
-      if (fresh.isEmpty ||
+      if (_mediaReleased ||
+          generation != _playbackSelectionGeneration ||
+          fresh.isEmpty ||
           !fresh.any((item) => item.quality == "原画") ||
           currentQualityInfo.value != expectedQuality ||
           _cdnFailoverInProgress ||
@@ -1228,7 +1268,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   }
 
   Future<void> getPlayUrl() async {
-    _playbackSelectionGeneration++;
+    timeShift.reset();
+    final generation = ++_playbackSelectionGeneration;
     _autoCdnSwitchCount = 0;
     _lastAutoCdnSwitchAt = null;
     // 手动换房/换清晰度是用户主动行为：立即解除恢复抑制与终态标记。
@@ -1252,6 +1293,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
         detail: detail.value!,
         quality: quality,
       );
+      if (_mediaReleased || generation != _playbackSelectionGeneration) return;
       if (playUrl.urls.isEmpty) {
         SmartDialog.showToast("无法读取播放地址");
         return;
@@ -1285,6 +1327,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     _pendingWarmupUrls = playUrl.urls;
     _pendingWarmupHeaders = playUrl.headers;
     await initPlaylist();
+    if (_mediaReleased || generation != _playbackSelectionGeneration) return;
     _armWarmupsAfterFirstFrame();
   }
 
@@ -1504,7 +1547,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       if (sample == null || generation != _playbackSelectionGeneration || _playbackHealthStartedAt == null) {
         return;
       }
-      if (sample.paused) {
+      if (sample.paused || timeShift.interacting) {
         _starvationDetector.reset();
         return;
       }
@@ -1537,7 +1580,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       // 「有音频但无视频轨」是编码不受支持的典型表现（mpv 丢掉视频轨后继续播
       // 音频，不再报错），换 CDN 没用，必须换到 H.264 / HLS 兜底线路。
       // 放在饥饿判定之前：这种情况没有缓冲问题，只有换线能救。
-      if (await hasNoVideoTrack()) {
+      final missingVideo = await hasNoVideoTrack();
+      if (_mediaReleased || generation != _playbackSelectionGeneration || timeShift.interacting) return;
+      if (missingVideo) {
         if (_handleNoVideoTrack()) {
           return;
         }
@@ -1569,6 +1614,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     if (nextIndex >= playUrls.length) {
       // 已是最后一条线路：没有可换的了，明确提示而不是留一块黑屏。
       _stopPlaybackHealthMonitor();
+      _playbackFailureFinalized = true;
+      timeShift.reset();
       errorMsg.value = "当前直播间编码不受支持";
       ScreenAwakeService.instance.release(this);
       SmartDialog.showToast("当前直播间使用的视频编码不受支持，无法播放");
@@ -1731,6 +1778,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   }
 
   Future<void> _applyFreshPlayback(_FreshDouyinPlayback fresh) async {
+    final generation = _playbackSelectionGeneration;
     detail.value = fresh.detail;
     online.value = fresh.detail.online;
     qualities.assignAll(fresh.qualities);
@@ -1749,6 +1797,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     _pendingWarmupUrls = fresh.play.urls;
     _pendingWarmupHeaders = fresh.play.headers;
     await initPlaylist();
+    if (_mediaReleased || generation != _playbackSelectionGeneration) return;
     _armWarmupsAfterFirstFrame();
   }
 
@@ -1836,6 +1885,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   }
 
   Future<void> initPlaylist() async {
+    timeShift.reset();
     final generation = _playbackSelectionGeneration;
     currentLineInfo.value = "线路${currentLineIndex + 1}";
     errorMsg.value = "";
@@ -1853,6 +1903,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       await setPlayer();
     } else {
       await player.open(Playlist(playerUrls.map(_mediaForUrl).toList()));
+      _startTimeShift(generation);
     }
     if (_mediaReleased || generation != _playbackSelectionGeneration) return;
     // 换台抑制位在这里解开（流的起点 = 新房间元数据的起点），并把通知重新挂上。
@@ -1935,8 +1986,14 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     return failedTarget == targetUrl || failedTarget.contains(targetUrl);
   }
 
-  Future<void> setPlayer() async {
+  Future<void> setPlayer({bool reopen = false}) async {
     if (_mediaReleased || currentLineIndex < 0 || currentLineIndex >= playerUrls.length) return;
+    timeShift.reset();
+    final generation = _playbackSelectionGeneration;
+    if (appliedTimeShift != timeShiftOptions) {
+      await applyLiveCache();
+      if (_mediaReleased || generation != _playbackSelectionGeneration) return;
+    }
     currentLineInfo.value = "线路${currentLineIndex + 1}";
     errorMsg.value = "";
 
@@ -1948,8 +2005,14 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     } else {
       _activeBilibiliUrl = null;
       _activeBilibiliGeneration = null;
-      await player.jump(currentLineIndex);
+      if (reopen) {
+        // mpv 对已经选中的 playlist-pos 可能不做任何处理。缓存停滞时必须重新开流。
+        await player.open(Playlist(playerUrls.map(_mediaForUrl).toList(), index: currentLineIndex));
+      } else {
+        await player.jump(currentLineIndex);
+      }
     }
+    _startTimeShift(generation);
   }
 
   /// 恢复（重拉/换线）合并闸门：一次坏分片会同时产生解码噪音、tcp 错误与 EOS，
@@ -2009,6 +2072,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     // 同线重拉已用尽：换下一条线路；已是末线则是真的播不下去了。
     if (playUrls.length - 1 == currentLineIndex) {
       _playbackFailureFinalized = true;
+      timeShift.reset();
       if (playbackEnded) {
         // 遍历线路，如果全部链接都断开就是直播结束了。
         liveStatus.value = false;
@@ -2049,6 +2113,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   @override
   void mediaError(String error) {
     super.mediaError(error);
+    if (timeShift.nativeSeeking) return;
     if (_mediaReleased || _playbackFailureFinalized || currentLineIndex < 0) return;
     // 一条新直链可能在上次恢复的 1.5s 冷却期内立即失败。这是独立的打开失败，
     // 不能当作同一坏分片的解码噪音丢掉。迟到的旧线路或旧房间错误也不能推进当前线路。
@@ -2067,6 +2132,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
         changePlayLine(next);
       } else {
         _playbackFailureFinalized = true;
+        timeShift.reset();
         errorMsg.value = '播放失败，请刷新重试';
         ScreenAwakeService.instance.release(this);
       }
@@ -2741,6 +2807,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     if (this.site == site && this.roomId == roomId) {
       return;
     }
+    timeShift.reset();
     // 离开的房间停止计时：观看时长现在按房间各记一份，不显式停掉它会一直累加。
     HistoryService.instance.stop(roomId: historyId);
 
@@ -3028,6 +3095,7 @@ ${error?.stackTrace}''');
 
   @override
   void onClose() {
+    timeShift.dispose();
     WidgetsBinding.instance.removeObserver(this);
     // 这一路的常亮持有随房间一起释放；多开时其余路的常亮由服务里的计数保住。
     ScreenAwakeService.instance.release(this);

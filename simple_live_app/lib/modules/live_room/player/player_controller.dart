@@ -24,6 +24,7 @@ import 'package:simple_live_app/app/custom_throttle.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/live_room/player/danmaku_emoticon.dart';
+import 'package:simple_live_app/modules/live_room/player/live_time_shift.dart';
 import 'package:simple_live_app/modules/live_room/player/playback_error_policy.dart';
 import 'package:simple_live_app/modules/live_room/player/playback_starvation_detector.dart';
 import 'package:simple_live_app/modules/live_room/player/player_fit.dart';
@@ -99,7 +100,7 @@ const List<String> _kPlayerConfigProps = [
 /// 直播缓存策略：本场景要下发给 mpv 的**完整属性表**（键 → 值，插入顺序即写入顺序）。
 ///
 /// 抽成纯函数是为了可测：`test/player_cache_policy_test.dart` 直接钉住这张表的
-/// 最终键值，覆盖三种形态（桌面、Android+双重缓冲开、Android+关）。
+/// 最终键值，覆盖时移策略和原有的桌面、Android 双重缓冲策略。
 /// [initializePlayer] 只负责按序 `setProperty`，**别再在别处补写这些键**——
 /// 绕过本函数的写入不会被测试覆盖。
 ///
@@ -107,20 +108,35 @@ const List<String> _kPlayerConfigProps = [
 /// - `cache=<yes|no|auto>`：前向预读开关。设 no 省不了多少内存，却会让预读退回
 ///   `--demuxer-readahead-secs`（约 1s），且 mpv 不再上报 cache-buffering-state /
 ///   paused-for-cache，网络抖动时只能硬卡。
-/// - `cache-secs=<seconds>`：预读秒数，直接决定直播延迟。值由
+/// - `cache-secs=<seconds>`：预读上限。基础值由
 ///   `PlayerMixin.resolvePlayerCacheSecs` 按站点解析后以 [cacheSecs] 传入。
 /// - `demuxer-max-back-bytes`：回退缓存，直播不 seek → 0 省内存；双重缓冲再复位。
-/// - 内存上限由 media_kit 的 `PlayerConfiguration.bufferSize` 写入
+/// - 未开启时移时，内存上限由 media_kit 的 `PlayerConfiguration.bufferSize` 写入
 ///   `demuxer-max-bytes` 封顶，不在本表内。
 ///
 /// 平台差异是刻意的（Android 的 force-seekable 属同一组 temporary fix）：
-/// **Android 且关双重缓冲时整表为空**，一个键都不写——那是改前既有行为，
+/// **Android 且关闭时移和双重缓冲时整表为空**，一个键都不写——那是改前既有行为，
 /// cache-secs 留在 mpv 默认值上；在这里"顺手补写"会静默改变手机端的实际延迟。
 Map<String, String> buildLiveCacheProperties({
   required bool isAndroid,
   required bool doubleBuffering,
   required int cacheSecs,
+  TimeShiftOptions? timeShift,
 }) {
+  if (timeShift != null) {
+    // 回退后，刚看过的包会变成前向数据。保留 1 MiB 后向额度以启用共享，
+    // 其余预算按需在预读和历史之间移动。预读上限不充当起播等待阈值。
+    const mib = 1024 * 1024;
+    return {
+      'cache': 'yes',
+      'cache-on-disk': 'no',
+      'demuxer-seekable-cache': 'yes',
+      'demuxer-donate-buffer': 'yes',
+      'demuxer-max-bytes': ((timeShift.budgetMiB - 1) * mib).toString(),
+      'demuxer-max-back-bytes': mib.toString(),
+      'cache-secs': (timeShift.seconds + cacheSecs).toString(),
+    };
+  }
   final props = <String, String>{};
   if (!isAndroid) {
     props['cache'] = 'yes';
@@ -173,6 +189,40 @@ Map<String, String> buildAndroidBilibiliProperties({
 }
 
 mixin PlayerMixin {
+  TimeShiftOptions? get timeShiftOptions => null;
+  TimeShiftOptions? appliedTimeShift;
+  final _beforeTimeShift = <String, String>{};
+
+  Future<void> applyLiveCache() async {
+    final generation = _initializeGeneration;
+    final pp = player.platform as NativePlayer;
+    final doubleBuffering = AppSettingsController.instance.videoDoubleBuffering.value;
+    final options = timeShiftOptions;
+    final props = buildLiveCacheProperties(
+      isAndroid: Platform.isAndroid,
+      doubleBuffering: doubleBuffering,
+      cacheSecs: resolvePlayerCacheSecs(doubleBuffering),
+      timeShift: options,
+    );
+    // 换房会沿用同一个 mpv。关闭时移时还原原值，尤其是 Android 默认不写的键。
+    if (options != null) {
+      for (final key in props.keys) {
+        if (_beforeTimeShift.containsKey(key)) continue;
+        final previous = await pp.getProperty(key);
+        if (generation != _initializeGeneration || pp.disposed) return;
+        if (previous.isNotEmpty) _beforeTimeShift[key] = previous;
+      }
+    }
+    final values = options == null ? {..._beforeTimeShift, ...props} : props;
+    for (final entry in values.entries) {
+      if (generation != _initializeGeneration || pp.disposed) return;
+      await pp.setProperty(entry.key, entry.value);
+    }
+    if (generation != _initializeGeneration || pp.disposed) return;
+    if (options == null) _beforeTimeShift.clear();
+    appliedTimeShift = options;
+  }
+
   GlobalKey<VideoState> globalPlayerKey = GlobalKey<VideoState>();
   GlobalKey globalDanmuKey = GlobalKey();
 
@@ -330,15 +380,8 @@ mixin PlayerMixin {
     // test/player_cache_policy_test.dart 钉住），这里只按序下发。
     // hls流/令牌流/.. 根据mdk-sdk作者回复, rtsp 在 ffmpeg存在内存泄露, 这意味着我们只能等待修复
     // temporary fix of android platform
-    final doubleBuffering = AppSettingsController.instance.videoDoubleBuffering.value;
-    final cacheProps = buildLiveCacheProperties(
-      isAndroid: Platform.isAndroid,
-      doubleBuffering: doubleBuffering,
-      cacheSecs: resolvePlayerCacheSecs(doubleBuffering),
-    );
-    for (final entry in cacheProps.entries) {
-      await pp.setProperty(entry.key, entry.value);
-    }
+    await applyLiveCache();
+    if (pp.disposed || generation != _initializeGeneration) return;
     // bili/douyin流存在时间戳跳变问题
     // 真机建议-空间换内存-暂时不需要
     //  windows:
@@ -530,6 +573,13 @@ mixin PlayerMixin {
 const Duration kPlayerTipDuration = Duration(milliseconds: 900);
 
 mixin PlayerStateMixin on PlayerMixin {
+  bool draggingTimeShift = false;
+
+  void setDraggingTimeShift(bool dragging) {
+    draggingTimeShift = dragging;
+    resetHideControlsTimer();
+  }
+
   ///音量控制条计时器
   Timer? hidevolumeTimer;
 
@@ -655,6 +705,7 @@ mixin PlayerStateMixin on PlayerMixin {
   /// - 当点击控制器上时功能时需要重新计时
   void resetHideControlsTimer() {
     hideControlsTimer?.cancel();
+    if (draggingTimeShift) return;
 
     hideControlsTimer = Timer(
       const Duration(
@@ -683,7 +734,9 @@ mixin PlayerStateMixin on PlayerMixin {
 }
 mixin PlayerDanmakuMixin on PlayerStateMixin {
   /// 弹幕控制器
-  late DanmakuController? danmakuController;
+  DanmakuController? danmakuController;
+
+  bool get hideLiveDanmaku => false;
 
   /// 强制指定的弹幕字号（逻辑像素）。
   ///
@@ -785,7 +838,7 @@ mixin PlayerDanmakuMixin on PlayerStateMixin {
   }
 
   void addDanmaku(List<DanmakuContentItem> items) {
-    if (!showDanmakuState.value) {
+    if (hideLiveDanmaku || !showDanmakuState.value) {
       return;
     }
     for (var item in items) {
@@ -1347,7 +1400,7 @@ mixin PlayerGestureControlMixin on PlayerStateMixin, PlayerMixin, PlayerSystemMi
   }
 
   void onExit(PointerExitEvent event) {
-    if (showControlsState.value) {
+    if (showControlsState.value && !draggingTimeShift) {
       hideControls();
     }
   }
@@ -1577,6 +1630,7 @@ class PlayerController extends BaseController
     playingState.value = player.state.playing && !player.state.completed;
     _playingSubscription = player.stream.playing.listen((event) {
       playingState.value = event && !player.state.completed;
+      onPlayingChanged(event);
       if (event) {
         // 起播成功说明本次挂载的 af 链存活，结束「等待挂载结果」窗口。
         // 否则 pending 永久为 true，之后任何一条 af 失败日志（如流中途
@@ -1680,6 +1734,8 @@ class PlayerController extends BaseController
   /// 播放结束（EOS）钩子，由直播间控制器覆写以执行断线自愈。
   /// 此处不释放屏幕常亮，交由 [ScreenAwakeService] 在播放终态释放。
   void mediaEnd() {}
+
+  void onPlayingChanged(bool playing) {}
 
   void mediaError(String error) {
     // 播放失败只做弱网提示与自愈（宿主 mediaError 覆写）；屏幕常亮不在此处释放，
@@ -1859,6 +1915,7 @@ class PlayerController extends BaseController
   @override
   void onClose() async {
     Log.w("播放器关闭");
+    hideControlsTimer?.cancel();
     centerTipTimer?.cancel();
     if (smallWindowState.value) {
       await exitSmallWindow();

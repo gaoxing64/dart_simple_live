@@ -62,21 +62,36 @@ class PlaySettingsPage extends GetView<AppSettingsController> {
                     ),
                   ),
                 ),
-                // AppStyle.divider,
-                // Obx(
-                //   () => SettingsNumber(
-                //     title: "缓冲区大小",
-                //     subtitle: "若播放卡顿可尝试调高此选项",
-                //     value: controller.playerBufferSize.value,
-                //     min: 32,
-                //     max: 1024,
-                //     step: 4,
-                //     unit: "MB",
-                //     onChanged: (e) {
-                //       controller.setPlayerBufferSize(e);
-                //     },
-                //   ),
-                // ),
+                AppStyle.divider,
+                Obx(() => Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SettingsSwitch(
+                          title: "直播时移",
+                          subtitle: "拖动进度条回看本次直播。下次打开直播流时生效",
+                          value: controller.timeShiftEnabled.value,
+                          onChanged: controller.setTimeShiftEnabled,
+                        ),
+                        if (controller.timeShiftEnabled.value) ...[
+                          AppStyle.divider,
+                          SettingsMenu<int>(
+                            title: "最大回看时长",
+                            subtitle: "实际时长取决于码率和可用缓存",
+                            value: controller.timeShiftSeconds.value,
+                            valueMap: {for (final s in AppSettingsController.timeShiftDurations) s: "$s 秒"},
+                            onChanged: controller.setTimeShiftSeconds,
+                          ),
+                          AppStyle.divider,
+                          SettingsMenu<int>(
+                            title: "时移缓存预算",
+                            subtitle: "仅使用内存，前向预读自动调整",
+                            value: controller.timeShiftMiB.value,
+                            valueMap: {for (final m in AppSettingsController.timeShiftBudgets) m: "$m MiB"},
+                            onChanged: controller.setTimeShiftMiB,
+                          ),
+                        ],
+                      ],
+                    )),
                 AppStyle.divider,
                 Obx(
                   () => SettingsSwitch(

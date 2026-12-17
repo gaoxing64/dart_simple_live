@@ -9,6 +9,7 @@ import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
+import 'package:simple_live_app/modules/live_room/player/live_time_shift_bar.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_bar.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
@@ -19,6 +20,9 @@ import 'package:simple_live_app/models/shortcut_binding.dart';
 import 'package:simple_live_app/modules/settings/appstyle_settings/appstyle_setting_controller.dart';
 import 'package:simple_live_app/widgets/m3e_loading_indicator.dart';
 import 'package:window_manager/window_manager.dart';
+
+Widget _withTimeShift(PlayerActionBar bar, {required EdgeInsets padding}) =>
+    LiveTimeShiftBar(controller: bar.target.timeShift, host: bar.host, padding: padding, child: bar);
 
 /// 播放器内的加载浮层：M3E 变形图形 + 压暗遮罩。
 ///
@@ -266,19 +270,11 @@ Widget _buildDesktopControls(VideoState videoState, LiveRoomController controlle
               () => AnimatedPositioned(
                 left: 0,
                 right: 0,
-                bottom: controller.showControlsState.value ? 0 : -48,
+                bottom: controller.showControlsState.value ? 0 : -96,
                 duration: const Duration(milliseconds: 200),
                 // 底部渐变遮罩带，保证亮画面下白色控制图标清晰可见。
-                child: Container(
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Colors.transparent, Colors.black87],
-                    ),
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: PlayerActionBar(
+                child: _withTimeShift(
+                  PlayerActionBar(
                     host: PlayerHost.windowed,
                     target: controller,
                     page: controller,
@@ -288,6 +284,7 @@ Widget _buildDesktopControls(VideoState videoState, LiveRoomController controlle
                     textStyle: playerToolbarTextStyle(),
                     onInteract: controller.showControls,
                   ),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                 ),
               ),
             ),
@@ -466,22 +463,10 @@ Widget _buildDesktopFullControls(
                   return AnimatedPositioned(
                     left: 0,
                     right: 0,
-                    bottom: visible ? 0 : -(80 + padding.bottom),
+                    bottom: visible ? 0 : -(128 + padding.bottom),
                     duration: const Duration(milliseconds: 200),
-                    child: Container(
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Colors.transparent, Colors.black87],
-                        ),
-                      ),
-                      padding: EdgeInsets.only(
-                        left: padding.left + 12,
-                        right: padding.right + 12,
-                        bottom: padding.bottom,
-                      ),
-                      child: PlayerActionBar(
+                    child: _withTimeShift(
+                      PlayerActionBar(
                         host: host,
                         target: controller,
                         page: controller,
@@ -490,6 +475,11 @@ Widget _buildDesktopFullControls(
                         showMore: layout.showMore,
                         textStyle: playerToolbarTextStyle(),
                         onInteract: controller.showControls,
+                      ),
+                      padding: EdgeInsets.only(
+                        left: padding.left + 12,
+                        right: padding.right + 12,
+                        bottom: padding.bottom,
                       ),
                     ),
                   );
@@ -668,25 +658,10 @@ Widget buildFullControls(
             right: 0,
             bottom: (controller.showControlsState.value && !controller.lockControlsState.value)
                 ? 0
-                : -(80 + padding.bottom),
+                : -(128 + padding.bottom),
             duration: const Duration(milliseconds: 200),
-            child: Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.transparent,
-                    Colors.black87,
-                  ],
-                ),
-              ),
-              padding: EdgeInsets.only(
-                left: padding.left + 12,
-                right: padding.right + 12,
-                bottom: padding.bottom,
-              ),
-              child: PlayerActionBar(
+            child: _withTimeShift(
+              PlayerActionBar(
                 host: PlayerHost.fullscreen,
                 target: controller,
                 page: controller,
@@ -695,6 +670,11 @@ Widget buildFullControls(
                 showMore: layout.showMore,
                 textStyle: playerToolbarTextStyle(),
                 onInteract: controller.showControls,
+              ),
+              padding: EdgeInsets.only(
+                left: padding.left + 12,
+                right: padding.right + 12,
+                bottom: padding.bottom,
               ),
             ),
           );
@@ -863,21 +843,10 @@ Widget buildControls(
           return AnimatedPositioned(
             left: 0,
             right: 0,
-            bottom: showControls ? 0 : -48,
+            bottom: showControls ? 0 : -96,
             duration: const Duration(milliseconds: 200),
-            child: Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.transparent,
-                    Colors.black87,
-                  ],
-                ),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: PlayerActionBar(
+            child: _withTimeShift(
+              PlayerActionBar(
                 host: PlayerHost.windowed,
                 target: controller,
                 page: controller,
@@ -891,6 +860,7 @@ Widget buildControls(
                 onInteract: controller.showControls,
                 topBarRendered: false,
               ),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
             ),
           );
         }),

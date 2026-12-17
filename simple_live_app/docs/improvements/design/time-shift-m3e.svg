@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="924" viewBox="0 0 1080 924">
+<defs>
+<style>
+text{font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif}
+.title{font-size:31px;font-weight:bold;fill:#172336}
+.label{font-size:20px;font-weight:bold;fill:#15253a}
+.hint{font-size:16px;fill:#505f73}
+.read{font-size:16px;fill:#f4f7ff}
+.num{font-family:Consolas,monospace;font-size:20px;fill:white;font-weight:bold}
+</style>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#657bac"/><stop offset=".34" stop-color="#f4b59b"/><stop offset=".57" stop-color="#e7c7ae"/><stop offset="1" stop-color="#596a9b"/></linearGradient>
+<linearGradient id="scrim" x2="0" y2="1"><stop stop-color="#050b17" stop-opacity="0"/><stop offset=".56" stop-color="#060e21" stop-opacity=".75"/><stop offset="1" stop-color="#030713" stop-opacity=".94"/></linearGradient>
+<linearGradient id="lake" x2="0" y2="1"><stop stop-color="#af9ca7"/><stop offset="1" stop-color="#293b55"/></linearGradient>
+<clipPath id="corners"><rect width="992" height="196" rx="20"/></clipPath>
+<path id="fir" d="M0 0l-3 10 1.8-.4-4.2 10 3.8-1-6.4 11 4.7-1.4L-10 40l9-1v6h2v-6l9 1-6.7-11.8L8 29.6 2 18.6l3.4 1L1.3 10 3 10Z"/>
+<g id="trees" fill="#18283c"><use xlink:href="#fir" transform="translate(0 1) scale(1.7)"/><use xlink:href="#fir" transform="translate(19 9) scale(1.3)"/><use xlink:href="#fir" transform="translate(32 20) scale(1.15)"/><use xlink:href="#fir" transform="translate(44 11) scale(1.48)"/><use xlink:href="#fir" transform="translate(61 26) scale(1.15)"/><use xlink:href="#fir" transform="translate(74 34) scale(.9)"/><use xlink:href="#fir" transform="translate(82 32) scale(.87)"/></g>
+<g id="player" clip-path="url(#corners)">
+<rect width="992" height="196" fill="url(#sky)"/>
+<path fill="#ffe1d6" opacity=".29" d="M100 16l99 5 48-2 112 11-172-6zM397 38l121-5 104-1-63 4zM670 14l42 3 70-1 104-9-85 13-98-1z"/>
+<circle cx="647" cy="43" r="24" fill="#fff0ce"/>
+<path d="M0 45L85 20 146 47 180 36 205 41 248 29 265 34 293 20 351 53 406 38 461 67 529 42 556 47 585 40 611 56 663 50 716 18 741 33 791 19 890 58 992 0V125H0Z" fill="#8f8398"/>
+<path d="M0 9L56 17 138 47 204 65 263 54 316 68 382 61 424 83 493 79 537 70 584 71 668 63 732 48 760 50 803 24 835 30 916 0H992V118H0Z" fill="#556883"/>
+<path d="M0 6L75 37 115 39 222 84 289 76 369 91 534 100 628 85 714 80 788 55 827 44 888 28 959 26 992 23V127H0Z" fill="#354c6a"/>
+<path d="M0 99L992 94V196H0Z" fill="url(#lake)"/>
+<path d="M275 97l269 2 86-3 128 1-87 3 24 2-90 1 40 2-104 1 38-4zM499 110l118-3 50 2-70 1z" fill="#f6d3b5" opacity=".7"/>
+<path d="M0 25Q62 64 133 73L199 97 307 107 389 114 0 157ZM992 18L926 39 861 65 788 76 687 99 992 102Z" fill="#1e3148"/>
+<use xlink:href="#trees" transform="translate(7 -9) scale(1.36)"/><use xlink:href="#trees" transform="translate(109 46) scale(.85)"/><use xlink:href="#trees" transform="translate(182 78) scale(.47)"/><use xlink:href="#trees" transform="translate(990 -12) scale(-1.32 1.32)"/><use xlink:href="#trees" transform="translate(875 43) scale(-.8 .8)"/>
+<g fill="none" stroke="#4c4356" stroke-linecap="round" stroke-width="1.6"><path d="M476 25q6-2 9 3 4-6 10-6M501 16q4-1 7 2 3-4 7-4M521 29q4-1 6 2 3-4 7-4"/></g>
+<rect width="992" height="196" fill="url(#scrim)"/>
+<g transform="translate(29 159)" fill="none" stroke="#f7f9ff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+<path stroke-width="5" d="M6-8v16M16-8v16"/>
+<path d="M71-2a10 10 0 1 0-1 8M71-10v8h-8"/>
+<rect x="101" y="-9" width="24" height="18" rx="5"/><path d="M107-3h9M120 3h-9"/>
+<path d="M704-4h6l7-6v20l-7-6h-6ZM722-5q4 5 0 10M726-9q8 9 0 18M913-3v-7h7M926-10h7v7M913 3v7h7M926 10h7V3"/>
+</g>
+<text x="795" y="165" class="read">原画</text><text x="860" y="165" class="read">线路 1</text>
+</g>
+<g id="live"><rect x="879" y="87" width="84" height="36" rx="18" fill="#121928" fill-opacity=".86"/><circle cx="900" cy="105" r="5" fill="#ff787d"/><text x="914" y="111" font-size="16" font-weight="bold" fill="white">直播</text></g>
+<g id="past"><text class="read" x="30" y="111">可回看</text><text class="num" x="87" y="112">01:00</text></g>
+<g id="later"><rect x="617" y="100" width="211" height="10" rx="5" fill="#a5b6cb" opacity=".53"/><circle cx="821" cy="105" r="3" fill="#d9eaff"/></g>
+</defs>
+<rect width="1080" height="924" fill="#edf2f9"/>
+<text class="title" x="44" y="57">直播时移</text>
+<text class="hint" x="1036" y="54" text-anchor="end" style="font-family:Segoe UI,sans-serif;font-weight:600;letter-spacing:1.3px">GoLive   /   Material 3 Expressive</text>
+<g transform="translate(44 0)">
+<text class="label" y="107">直播中</text><text class="hint" x="106" y="106">左侧显示实际可回看的时长，手柄停在直播端。</text>
+<g transform="translate(0 124)"><use xlink:href="#player"/><use xlink:href="#past"/><use xlink:href="#live"/>
+<rect x="165" y="100" width="654" height="10" rx="5" fill="#a4d4ff"/><rect x="825" y="88" width="5" height="34" rx="2.5" fill="#d7edff"/></g>
+<text class="label" y="380">拖动预览</text><text class="hint" x="106" y="379">手柄上方预览距直播的时间，松手后跳转。</text>
+<g transform="translate(0 397)"><use xlink:href="#player"/><use xlink:href="#past"/><use xlink:href="#live"/>
+<rect x="165" y="98" width="433" height="14" rx="7" fill="#acd9ff"/><rect x="616" y="98" width="212" height="14" rx="7" fill="#a5b6cb" opacity=".57"/><circle cx="821" cy="105" r="3" fill="#d9eaff"/>
+<rect x="604" y="85" width="6" height="40" rx="3" fill="#e4f3ff"/>
+<path d="M600 70h14l-7 8Z" fill="#d4eaff"/><rect x="555" y="31" width="104" height="42" rx="21" fill="#d4eaff"/>
+<text class="num" x="607" y="59" text-anchor="middle" style="fill:#062d49">−00:20</text></g>
+<text class="label" y="653">回看中</text><text class="hint" x="106" y="652">左侧显示落后时间，右侧一键回到直播。</text>
+<g transform="translate(0 670)"><use xlink:href="#player"/>
+<text class="read" x="30" y="111">落后</text><text class="num" x="87" y="112">00:20</text>
+<rect x="165" y="100" width="434" height="10" rx="5" fill="#a4d4ff"/><use xlink:href="#later"/>
+<rect x="604.5" y="88" width="5" height="34" rx="2.5" fill="#d7edff"/>
+<rect x="849" y="85" width="114" height="40" rx="20" fill="#c6e5ff"/>
+<path d="M865 97l11 8-11 8zm11 0 11 8-11 8z" fill="#07314d"/><text x="892" y="111" fill="#07314d" font-size="15" font-weight="bold">回到直播</text></g>
+</g></svg>
