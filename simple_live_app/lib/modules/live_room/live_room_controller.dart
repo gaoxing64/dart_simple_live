@@ -28,8 +28,9 @@ import 'package:simple_live_app/models/db/history.dart';
 import 'package:simple_live_app/models/shortcut_binding.dart';
 import 'package:simple_live_app/modules/live_room/danmaku_content.dart';
 import 'package:simple_live_app/modules/live_room/danmaku_merge_plan.dart';
+import 'package:simple_live_app/modules/live_room/player/cdn_auto_optimizer.dart';
+import 'package:simple_live_app/modules/live_room/player/cdn_optimization_policy.dart';
 import 'package:simple_live_app/modules/live_room/player/danmaku_emoticon.dart';
-import 'package:simple_live_app/modules/live_room/player/playback_starvation_detector.dart';
 import 'package:simple_live_app/modules/live_room/player/live_time_shift.dart';
 import 'package:simple_live_app/modules/live_room/player/mpv_time_shift.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controller.dart';
@@ -41,6 +42,7 @@ import 'package:simple_live_app/modules/live_room/multi_play/multi_play_volume.d
 import 'package:simple_live_app/modules/settings/danmu_settings_page.dart';
 import 'package:simple_live_app/routes/app_navigation.dart';
 import 'package:simple_live_app/routes/live_room_route_args.dart';
+import 'package:simple_live_app/services/cdn/cdn_pool_service.dart';
 import 'package:simple_live_app/services/cdn_health_cache.dart';
 import 'package:simple_live_app/services/cdn_order_cache.dart';
 import 'package:simple_live_app/services/cdn_score_cache.dart';
@@ -425,6 +427,11 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
 
   /// 线路优选是否让 HLS 优先（当前只有抖音提供该用户偏好）。
   bool get _preferHlsForRank => site.id == Constant.kDouyin && AppSettingsController.instance.douyinHlsFirst.value;
+
+  CdnOptimizationFlags get _cdnFlags => CdnOptimizationFlags(
+        startupOptimize: AppSettingsController.instance.cdnStartupOptimize.value,
+        stallAutoOptimize: AppSettingsController.instance.cdnStallAutoOptimize.value,
+      );
 
   Map<String, String>? playHeaders;
 
@@ -1285,9 +1292,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
 
   Future<void> getPlayUrl() async {
     timeShift.reset();
+    _cancelActiveCdnFailover(CdnAutoSwitchOutcome.cancelledByUser);
     final generation = ++_playbackSelectionGeneration;
-    _autoCdnSwitchCount = 0;
-    _lastAutoCdnSwitchAt = null;
     // 手动换房/换清晰度是用户主动行为：立即解除恢复抑制与终态标记。
     _recoveryGate.reset();
     _playbackFailureFinalized = false;
@@ -1321,18 +1327,20 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
         playUrl,
       );
     }
-    // CDN 优选走**零成本**路径：静态序 + 上次实测沉淀的 CDN 顺序，
-    // 全是同步纯计算（微秒级），起播路径上不等待任何网络探测。
-    final lines = _rankPlayLinesSync(playUrl.urls);
-    if (lines.isEmpty) {
-      // 优选链路整体不可用（FFI 故障）：退回平台原始顺序，保证能播。
+    // 被动学习：即使两项优选开关均关闭，也仅从已有取流结果中本地去重记录新主机。
+    CdnPoolService.instance.observe(site.id, playUrl.urls);
+    // 起播优选关闭时严格保留平台默认顺序，只解析元数据供展示与手动选线使用。
+    final lines =
+        _cdnFlags.shouldRankOnStartup ? _rankPlayLinesSync(playUrl.urls) : parsePlayLinesPreserveOrder(playUrl.urls);
+    final resolvedLines = lines.isNotEmpty ? lines : parsePlayLinesPreserveOrder(playUrl.urls);
+    if (resolvedLines.isEmpty) {
       playLines = const [];
       _lineHostOrder = const [];
       playUrls.assignAll(playUrl.urls);
     } else {
-      playLines = lines;
-      _lineHostOrder = PlayLineRanker.hostOrderOf(lines);
-      playUrls.assignAll(lines.map((e) => e.url)); // 深拷贝
+      playLines = resolvedLines;
+      _lineHostOrder = PlayLineRanker.hostOrderOf(resolvedLines);
+      playUrls.assignAll(resolvedLines.map((e) => e.url)); // 深拷贝
     }
     playHeaders = playUrl.headers;
     _playUrlRenewContexts = _buildRenewContexts();
@@ -1451,24 +1459,25 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   }
 
   Timer? _cdnWarmTimer;
+  Timer? _cdnSupplementTimer;
   Timer? _prefetchTimer;
   String? _originRecoveryStartedFor;
 
-  /// 抖音播放饥饿监控：首帧稳定后按秒读取 mpv 缓存与码率指标，仅对抖音启用。
+  /// 抖音播放健康监控：首帧稳定后按秒读取 mpv 状态。
+  /// - 编码兼容兜底（无视频轨）始终保持生效；
+  /// - 卡顿自动优选仅在开关开启且实际连续缓冲满 10 秒时触发。
   static const Duration _kPlaybackHealthStartupDelay = Duration(seconds: 5);
-  static const Duration _kAutoCdnSwitchCooldown = Duration(seconds: 8);
   static const Duration _kCdnHealthLogInterval = Duration(seconds: 5);
-  static const int _kMaxAutoCdnSwitchesPerPlayback = 3;
   static const int _kFreshPlaybackFetchAttempts = 3;
 
   Timer? _playbackHealthTimer;
-  final PlaybackStarvationDetector _starvationDetector = PlaybackStarvationDetector();
+  final CdnStallTracker _stallTracker = CdnStallTracker();
   bool _playbackHealthSampleInFlight = false;
   bool _cdnFailoverInProgress = false;
+  int _failoverRoundId = 0;
+  CdnAutoSwitchOutcome? _activeFailoverCancelOutcome;
   DateTime? _playbackHealthStartedAt;
   DateTime? _lastCdnHealthLogAt;
-  DateTime? _lastAutoCdnSwitchAt;
-  int _autoCdnSwitchCount = 0;
   int _playbackSelectionGeneration = 0;
 
   /// 等首帧的播放事件订阅 + 兜底定时器（复用播放器时 playing 是边沿事件，
@@ -1505,14 +1514,24 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     _firstPlaySub = null;
     _firstPlayFallback?.cancel();
     _firstPlayFallback = null;
-    _scheduleCdnWarmup(_pendingWarmupUrls, _pendingWarmupHeaders);
+    final flags = _cdnFlags;
+    if (flags.shouldProbeAfterFirstFrame) {
+      _scheduleCdnWarmup(_pendingWarmupUrls, _pendingWarmupHeaders);
+    } else {
+      _cdnWarmTimer?.cancel();
+    }
+    if (flags.shouldSupplementAfterFirstFrame && site.id == Constant.kDouyin) {
+      _scheduleDouyinCandidateSupplement();
+    } else {
+      _cdnSupplementTimer?.cancel();
+    }
     _scheduleNeighborPrefetch();
     _startPlaybackHealthMonitor();
   }
 
   void _startPlaybackHealthMonitor() {
     _playbackHealthTimer?.cancel();
-    _starvationDetector.reset();
+    _stallTracker.reset();
     _playbackHealthStartedAt = DateTime.now();
     _lastCdnHealthLogAt = null;
     if (site.id != Constant.kDouyin) {
@@ -1524,25 +1543,36 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     );
   }
 
-  /// 手动切清晰度/线路后重新给监控足够的稳定窗口，避免把起播抖动算成饥饿。
+  /// 手动切清晰度/线路后重新给监控足够的稳定窗口，避免把起播抖动算成卡顿。
   void _restartPlaybackHealthWindow() {
-    _starvationDetector.reset();
+    _stallTracker.reset();
     _playbackHealthStartedAt = DateTime.now();
   }
 
+  void _cancelActiveCdnFailover(CdnAutoSwitchOutcome reason) {
+    if (!_cdnFailoverInProgress) {
+      return;
+    }
+    _activeFailoverCancelOutcome ??= reason;
+    _failoverRoundId++;
+    _cdnFailoverInProgress = false;
+  }
+
   void _stopPlaybackHealthMonitor() {
-    CdnScoreCache.flush();
+    if (_cdnFlags.shouldRecordScores) {
+      CdnScoreCache.flush();
+    }
+    _cdnWarmTimer?.cancel();
+    _cdnSupplementTimer?.cancel();
     _playbackHealthTimer?.cancel();
     _playbackHealthTimer = null;
     _playbackHealthSampleInFlight = false;
-    _cdnFailoverInProgress = false;
-    _starvationDetector.reset();
+    _stallTracker.reset();
     _playbackHealthStartedAt = null;
   }
 
   Future<void> _samplePlaybackHealth() async {
     if (_mediaReleased ||
-        _cdnFailoverInProgress ||
         _playbackHealthSampleInFlight ||
         !liveStatus.value ||
         detail.value == null ||
@@ -1564,38 +1594,38 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
         return;
       }
       if (sample.paused || timeShift.interacting) {
-        _starvationDetector.reset();
+        _stallTracker.reset();
         return;
       }
 
-      CdnScoreCache.record(site.id, lineHost(currentLineIndex), sample);
-      final confirmed = _starvationDetector.add(sample);
-      final inputMbps = sample.inputBitsPerSecond / 1000000;
-      final videoMbps = sample.videoBitsPerSecond / 1000000;
-      final ratio = _starvationDetector.lastInputRatio;
-      final windowHits = _starvationDetector.windowHitCount;
-      final notable = sample.pausedForCache ||
-          (sample.videoBitsPerSecond > 0 &&
-              sample.cacheSeconds <= PlaybackStarvationDetector.lowCacheSeconds &&
-              ratio < PlaybackStarvationDetector.inputHeadroom);
+      // 播放已恢复：立即取消进行中的自动优选，晚到的候选不再切线，也不计入限频。
+      if (_cdnFailoverInProgress) {
+        if (!sample.pausedForCache) {
+          _cancelActiveCdnFailover(CdnAutoSwitchOutcome.cancelledByRecovery);
+        }
+        return;
+      }
+
+      final flags = _cdnFlags;
+      if (flags.shouldRecordScores) {
+        CdnScoreCache.record(site.id, lineHost(currentLineIndex), sample);
+      }
+
       final now = DateTime.now();
-      if (notable && (_lastCdnHealthLogAt == null || now.difference(_lastCdnHealthLogAt!) >= _kCdnHealthLogInterval)) {
+      if (sample.pausedForCache &&
+          (_lastCdnHealthLogAt == null || now.difference(_lastCdnHealthLogAt!) >= _kCdnHealthLogInterval)) {
         _lastCdnHealthLogAt = now;
         Log.w(
           '[cdn-health] host=${lineHost(currentLineIndex)} '
-          'input=${inputMbps.toStringAsFixed(2)}Mbps '
-          'video=${videoMbps.toStringAsFixed(2)}Mbps '
-          'ratio=${ratio.toStringAsFixed(2)} '
           'cache=${sample.cacheSeconds.toStringAsFixed(2)}s '
           'buffering=${sample.cacheBufferingState.toStringAsFixed(0)}% '
           'pausedForCache=${sample.pausedForCache} '
-          'window=$windowHits/${_starvationDetector.windowSize}',
+          'stall=${_stallTracker.currentStallDuration(now).inSeconds}s',
         );
       }
 
       // 「有音频但无视频轨」是编码不受支持的典型表现（mpv 丢掉视频轨后继续播
       // 音频，不再报错），换 CDN 没用，必须换到 H.264 / HLS 兜底线路。
-      // 放在饥饿判定之前：这种情况没有缓冲问题，只有换线能救。
       final missingVideo = await hasNoVideoTrack();
       if (_mediaReleased || generation != _playbackSelectionGeneration || timeShift.interacting) return;
       if (missingVideo) {
@@ -1604,9 +1634,14 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
         }
       }
 
-      if (confirmed) {
-        _starvationDetector.reset();
-        await _handlePlaybackStarvation(sample);
+      if (!flags.shouldAutoSwitchOnStall) {
+        _stallTracker.reset();
+        return;
+      }
+      final stalled = _stallTracker.add(sample, interacting: timeShift.interacting, now: now);
+      if (stalled) {
+        _stallTracker.reset();
+        await _handlePlaybackStarvation();
       }
     } catch (e, st) {
       // 监控本身不能影响播放；属性不可读或平台实现异常时只记录一次本轮异常。
@@ -1649,92 +1684,120 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     return true;
   }
 
-  Future<void> _handlePlaybackStarvation(
-    PlaybackHealthSample sample,
-  ) async {
-    if (_cdnFailoverInProgress || _mediaReleased) {
-      return;
+  Future<bool> _handlePlaybackStarvation({bool fromFailure = false}) async {
+    if (_cdnFailoverInProgress || _mediaReleased || site.id != Constant.kDouyin || !_cdnFlags.shouldAutoSwitchOnStall) {
+      return false;
     }
-    if (_autoCdnSwitchCount >= _kMaxAutoCdnSwitchesPerPlayback) {
-      _stopPlaybackHealthMonitor();
-      Log.w(
-        '[cdn-health] 本次播放已自动换线 $_autoCdnSwitchCount 次，停止继续重试',
-      );
-      SmartDialog.showToast('自动换线已达到上限，若仍卡顿请手动切换线路');
-      return;
-    }
-    final now = DateTime.now();
-    if (_lastAutoCdnSwitchAt != null && now.difference(_lastAutoCdnSwitchAt!) < _kAutoCdnSwitchCooldown) {
-      _restartPlaybackHealthWindow();
-      return;
+    if (!CdnAutoAttemptLimiter.shared.canAttempt()) {
+      Log.w('[cdn-health] 自动优选仍在冷却期或已达 10 分钟上限，静默跳过');
+      return false;
     }
 
-    final oldLineIndex = currentLineIndex;
-    final oldHost = lineHost(oldLineIndex);
+    final oldHost = lineHost(currentLineIndex);
     if (oldHost.isEmpty) {
-      Log.w('[cdn-health] 无法识别当前 CDN 主机，跳过自动换线');
-      _restartPlaybackHealthWindow();
-      return;
+      Log.w('[cdn-health] 无法识别当前 CDN 主机，跳过自动优选');
+      return false;
     }
 
-    final generation = ++_playbackSelectionGeneration;
+    final roundId = ++_failoverRoundId;
+    final generation = _playbackSelectionGeneration;
     final qualityName = currentQualityInfo.value;
     _cdnFailoverInProgress = true;
-    _lastAutoCdnSwitchAt = now;
-    _starvationDetector.reset();
+    _activeFailoverCancelOutcome = null;
+    _stallTracker.reset();
     final blockedFamily = CdnHealthCache.markSlow(site.id, oldHost);
-    CdnScoreCache.penalize(site.id, oldHost);
+    if (_cdnFlags.shouldRecordScores) {
+      CdnScoreCache.penalize(site.id, oldHost);
+    }
     Log.w(
-      '[cdn-health] 连续饥饿，拉黑 $blockedFamily，准备重新取流 '
-      '(input=${(sample.inputBitsPerSecond / 1000000).toStringAsFixed(2)}Mbps '
-      'video=${(sample.videoBitsPerSecond / 1000000).toStringAsFixed(2)}Mbps '
-      'cache=${sample.cacheSeconds.toStringAsFixed(2)}s)',
+      '[cdn-health] 触发自动优选 (${fromFailure ? 'playback_failure' : 'continuous_stall'})，'
+      '避开 $blockedFamily，准备重新取流',
     );
 
+    var outcome = CdnAutoSwitchOutcome.requestFailed;
     try {
       final fresh = await _fetchFreshDouyinPlayback(
         blockedFamily: blockedFamily,
         preferredQuality: qualityName,
+        roundId: roundId,
+        generation: generation,
       );
-      if (fresh == null ||
+      if (roundId != _failoverRoundId ||
+          _activeFailoverCancelOutcome != null ||
           generation != _playbackSelectionGeneration ||
           _mediaReleased ||
-          site.id != Constant.kDouyin) {
-        Log.w('[cdn-health] 未找到可替换的健康 CDN，本次保持原线路');
-        SmartDialog.showToast('没有找到更优 CDN，继续使用当前线路');
-        return;
+          site.id != Constant.kDouyin ||
+          !_cdnFlags.shouldAutoSwitchOnStall) {
+        outcome = _activeFailoverCancelOutcome ??
+            (_mediaReleased ? CdnAutoSwitchOutcome.cancelledByExit : CdnAutoSwitchOutcome.cancelledByUser);
+        Log.d('[cdn-health] 自动优选已取消 (${outcome.name})，不切线不计次');
+        return false;
+      }
+      if (fresh == null) {
+        outcome = CdnAutoSwitchOutcome.noCandidate;
+        Log.w('[cdn-health] 未找到可替换的健康 CDN，静默保持原线路');
+        return false;
       }
 
+      _playbackSelectionGeneration++;
       await _applyFreshPlayback(fresh);
-      _autoCdnSwitchCount++;
+      outcome = CdnAutoSwitchOutcome.switched;
       final newHost = lineHost(currentLineIndex);
-      Log.i(
-        '[cdn-health] 自动换线 $_autoCdnSwitchCount/'
-        '$_kMaxAutoCdnSwitchesPerPlayback: $blockedFamily -> $newHost',
-      );
-      SmartDialog.showToast(
-        '检测到线路持续缓冲，已自动切换 CDN ($blockedFamily → $newHost)',
-      );
+      Log.i('[cdn-health] 自动换线成功: $blockedFamily -> $newHost');
+      if (outcome.shouldShowToast && !_mediaReleased) {
+        SmartDialog.showToast(kCdnAutoSwitchSuccessToast);
+      }
+      return true;
     } catch (e, st) {
-      Log.e('[cdn-health] 自动换线失败: $e', st);
+      if (_activeFailoverCancelOutcome != null) {
+        outcome = _activeFailoverCancelOutcome!;
+      } else if (_mediaReleased) {
+        outcome = CdnAutoSwitchOutcome.cancelledByExit;
+      } else if (roundId != _failoverRoundId || generation != _playbackSelectionGeneration) {
+        outcome = CdnAutoSwitchOutcome.cancelledByUser;
+      } else {
+        outcome = CdnAutoSwitchOutcome.requestFailed;
+        Log.e('[cdn-health] 自动优选请求失败（静默）: $e', st);
+      }
+      return false;
     } finally {
-      _cdnFailoverInProgress = false;
-      _restartPlaybackHealthWindow();
+      if (roundId == _failoverRoundId) {
+        _cdnFailoverInProgress = false;
+        _activeFailoverCancelOutcome = null;
+        _restartPlaybackHealthWindow();
+      }
+      // 冷却从本轮结束时开始计时；被取消的轮次不计入。
+      CdnAutoAttemptLimiter.shared.recordFinished(outcome);
     }
   }
 
   Future<_FreshDouyinPlayback?> _fetchFreshDouyinPlayback({
     required String blockedFamily,
     required String preferredQuality,
+    required int roundId,
+    required int generation,
   }) async {
     final targetRoomId = _cacheRoomId.isNotEmpty ? _cacheRoomId : roomId;
+    final poolFamilies = CdnPoolService.instance.poolFor(site.id)?.families ?? const <String>{};
     for (var attempt = 0; attempt < _kFreshPlaybackFetchAttempts; attempt++) {
+      if (roundId != _failoverRoundId ||
+          generation != _playbackSelectionGeneration ||
+          _mediaReleased ||
+          !_cdnFlags.shouldAutoSwitchOnStall) {
+        return null;
+      }
       try {
         final freshDetail = await site.liveSite.getRoomDetail(roomId: targetRoomId).timeout(const Duration(seconds: 8));
+        if (roundId != _failoverRoundId || generation != _playbackSelectionGeneration || _mediaReleased) {
+          return null;
+        }
         if (!freshDetail.status && !freshDetail.isRecord) {
           return null;
         }
         final freshQualities = await site.liveSite.getPlayQualities(detail: freshDetail);
+        if (roundId != _failoverRoundId || generation != _playbackSelectionGeneration || _mediaReleased) {
+          return null;
+        }
         if (freshQualities.isEmpty) {
           continue;
         }
@@ -1747,19 +1810,23 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
           detail: freshDetail,
           quality: freshQuality,
         );
-        final lines = _rankPlayLinesSync(play.urls);
+        if (roundId != _failoverRoundId || generation != _playbackSelectionGeneration || _mediaReleased) {
+          return null;
+        }
+        CdnPoolService.instance.observe(site.id, play.urls);
+        // 故障切换候选比较与起播排序完全分开，不读取/写入起播缓存序。
+        final lines = parsePlayLinesPreserveOrder(play.urls);
         if (lines.isEmpty) {
           continue;
         }
 
-        var candidateIndex = -1;
-        for (var i = 0; i < lines.length; i++) {
-          final family = CdnHealthCache.cdnFamilyOf(lines[i].host);
-          if (family != blockedFamily && !CdnHealthCache.isBlocked(site.id, lines[i].host)) {
-            candidateIndex = i;
-            break;
-          }
-        }
+        final candidateIndex = selectStallFallbackCandidate(
+          hosts: lines.map((line) => line.host).toList(growable: false),
+          blockedFamily: blockedFamily,
+          familyOf: CdnHealthCache.cdnFamilyOf,
+          isBlocked: (host) => CdnHealthCache.isBlocked(site.id, host),
+          poolFamilies: poolFamilies,
+        );
         if (candidateIndex < 0) {
           await Future<void>.delayed(const Duration(milliseconds: 200));
           continue;
@@ -1819,14 +1886,17 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
 
   /// 首帧之后在后台测一轮 CDN 时延，把结果沉淀给**下次**切台用。
   ///
-  /// 延迟启动是刻意的：起播瞬间探测会和播放器抢带宽，反而把首帧推后。
-  /// 连续切台时只保留最后一次预约，避免探测任务堆积。
+  /// 仅在「起播 CDN 优选」开启时运行；延迟启动避免与首帧抢带宽。
   void _scheduleCdnWarmup(List<String> urls, Map<String, String>? headers) {
     _cdnWarmTimer?.cancel();
-    if (urls.length < 2) {
+    if (!_cdnFlags.shouldProbeAfterFirstFrame || urls.length < 2) {
       return;
     }
+    final generation = _playbackSelectionGeneration;
     _cdnWarmTimer = Timer(kCdnWarmupDelay, () async {
+      if (_mediaReleased || generation != _playbackSelectionGeneration || !_cdnFlags.shouldProbeAfterFirstFrame) {
+        return;
+      }
       try {
         final lines = await PlayLineRanker.probe(
           platformId: site.id,
@@ -1835,12 +1905,73 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
           budgetMs: kCdnWarmupBudgetMs,
           preferHls: _preferHlsForRank,
         );
+        if (_mediaReleased || generation != _playbackSelectionGeneration || !_cdnFlags.shouldProbeAfterFirstFrame) {
+          return;
+        }
         final healthy = _preferHealthyCdnLines(lines);
         if (healthy.length > 1) {
           CdnOrderCache.put(site.id, PlayLineRanker.hostOrderOf(healthy));
         }
       } catch (e) {
         Log.logPrint(e);
+      }
+    });
+  }
+
+  /// 首帧之后异步尝试为当前单 CDN 的抖音画质补充候选（不切换、不重启、不提示）。
+  void _scheduleDouyinCandidateSupplement() {
+    _cdnSupplementTimer?.cancel();
+    if (site.id != Constant.kDouyin || !_cdnFlags.shouldSupplementAfterFirstFrame) {
+      return;
+    }
+    if (CdnPoolService.instance.familiesOfUrls(site.id, playUrls).length > 1) {
+      return;
+    }
+    final generation = _playbackSelectionGeneration;
+    final targetRoomId = _cacheRoomId.isNotEmpty ? _cacheRoomId : roomId;
+    final expectedQuality = currentQualityInfo.value;
+    _cdnSupplementTimer = Timer(kCdnWarmupDelay, () async {
+      if (_mediaReleased ||
+          generation != _playbackSelectionGeneration ||
+          roomId != targetRoomId && _cacheRoomId != targetRoomId ||
+          currentQualityInfo.value != expectedQuality ||
+          _cdnFailoverInProgress ||
+          !_cdnFlags.shouldSupplementAfterFirstFrame) {
+        return;
+      }
+      try {
+        final freshDetail = await site.liveSite.getRoomDetail(roomId: targetRoomId).timeout(const Duration(seconds: 8));
+        if (_mediaReleased ||
+            generation != _playbackSelectionGeneration ||
+            currentQualityInfo.value != expectedQuality ||
+            !freshDetail.status ||
+            !_cdnFlags.shouldSupplementAfterFirstFrame) {
+          return;
+        }
+        final freshQualities = await site.liveSite.getPlayQualities(detail: freshDetail);
+        if (_mediaReleased ||
+            generation != _playbackSelectionGeneration ||
+            currentQualityInfo.value != expectedQuality ||
+            !_cdnFlags.shouldSupplementAfterFirstFrame) {
+          return;
+        }
+        final matchIndex = freshQualities.indexWhere((q) => q.quality == expectedQuality);
+        if (matchIndex < 0) {
+          return;
+        }
+        final play = await site.liveSite.getPlayUrls(
+          detail: freshDetail,
+          quality: freshQualities[matchIndex],
+        );
+        if (_mediaReleased ||
+            generation != _playbackSelectionGeneration ||
+            currentQualityInfo.value != expectedQuality ||
+            !_cdnFlags.shouldSupplementAfterFirstFrame) {
+          return;
+        }
+        CdnPoolService.instance.observe(site.id, play.urls);
+      } catch (e) {
+        Log.d('[cdn-supplement] 首帧后补充候选失败（静默）: $e');
       }
     });
   }
@@ -1878,9 +2009,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   }
 
   void changePlayLine(int index) {
+    _cancelActiveCdnFailover(CdnAutoSwitchOutcome.cancelledByUser);
     _playbackSelectionGeneration++;
-    _autoCdnSwitchCount = 0;
-    _lastAutoCdnSwitchAt = null;
     currentLineIndex = index;
     //重置错误次数
     mediaErrorRetryCount = 0;
@@ -2087,6 +2217,15 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
 
     // 同线重拉已用尽：换下一条线路；已是末线则是真的播不下去了。
     if (playUrls.length - 1 == currentLineIndex) {
+      if (!playbackEnded &&
+          site.id == Constant.kDouyin &&
+          _cdnFlags.shouldAutoSwitchOnStall &&
+          !_cdnFailoverInProgress) {
+        final switched = await _handlePlaybackStarvation(fromFailure: true);
+        if (switched) {
+          return;
+        }
+      }
       _playbackFailureFinalized = true;
       timeShift.reset();
       if (playbackEnded) {
@@ -2861,6 +3000,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
 
     // 换台：先摘掉媒体会话并抑制重挂。`player.stop()` 会推一次 playing=false 的事件，
     // 不压住的话那一瞬间会用**旧房间**的标题与封面重新挂上去，而新房间的详情还在路上。
+    _cancelActiveCdnFailover(CdnAutoSwitchOutcome.cancelledByExit);
     _playbackSelectionGeneration++;
     _stopPlaybackHealthMonitor();
     _originRecoveryStartedFor = null;
@@ -3111,7 +3251,9 @@ ${error?.stackTrace}''');
     unawaited(releaseMediaControls());
     scrollController.removeListener(scrollListener);
     autoExitTimer?.cancel();
+    _cancelActiveCdnFailover(CdnAutoSwitchOutcome.cancelledByExit);
     _cdnWarmTimer?.cancel();
+    _cdnSupplementTimer?.cancel();
     _prefetchTimer?.cancel();
     _originRecoveryStartedFor = null;
     _stopPlaybackHealthMonitor();

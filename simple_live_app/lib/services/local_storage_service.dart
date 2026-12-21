@@ -181,6 +181,12 @@ class LocalStorageService extends GetxService {
   /// Douyin设置hls优先
   static const String kDouyinHlsFirst = "DouyinHlsFirst";
 
+  /// 起播 CDN 优选（排序、历史表现与首帧后后台测速/补充）
+  static const String kCdnStartupOptimize = "CdnStartupOptimize";
+
+  /// 卡顿时自动优选（仅连续缓冲满 10 秒或常规重试无效时触发）
+  static const String kCdnStallAutoOptimize = "CdnStallAutoOptimize";
+
   /// 自动全屏
   static const String kAutoFullScreen = "AutoFullScreen";
 
@@ -384,6 +390,7 @@ class LocalStorageService extends GetxService {
 
   late Box settingsBox;
   late Box<String> shieldBox;
+  late Box<String> cdnPoolBox;
 
   Future init() async {
     settingsBox = await Hive.openBox(
@@ -391,6 +398,10 @@ class LocalStorageService extends GetxService {
     );
     shieldBox = await Hive.openBox(
       "DanmuShield",
+    );
+    // 独立于 settingsBox：不进入 WebDAV 同步与配置导出。
+    cdnPoolBox = await Hive.openBox<String>(
+      "CdnHostPool",
     );
   }
 

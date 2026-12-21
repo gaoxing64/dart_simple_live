@@ -163,6 +163,28 @@ class PlaySettingsPage extends GetView<AppSettingsController> {
                 AppStyle.divider,
                 Obx(
                   () => SettingsSwitch(
+                    title: "起播 CDN 优选",
+                    subtitle: "按历史表现排序并在首帧后测速与补充候选，不会因卡顿自动换线",
+                    value: controller.cdnStartupOptimize.value,
+                    onChanged: (e) {
+                      controller.setCdnStartupOptimize(e);
+                    },
+                  ),
+                ),
+                AppStyle.divider,
+                Obx(
+                  () => SettingsSwitch(
+                    title: "卡顿时自动优选",
+                    subtitle: "仅在连续缓冲满 10 秒或常规重试无效时尝试切换抖音 CDN，正常播放时不测速",
+                    value: controller.cdnStallAutoOptimize.value,
+                    onChanged: (e) {
+                      controller.setCdnStallAutoOptimize(e);
+                    },
+                  ),
+                ),
+                AppStyle.divider,
+                Obx(
+                  () => SettingsSwitch(
                       title: "禁用滑动控制-音量/亮度",
                       value: controller.verticalDragLock.value,
                       onChanged: (e) {

@@ -158,6 +158,11 @@ class AppSettingsController extends GetxController {
 
     douyinHlsFirst.value = LocalStorageService.instance.getValue(LocalStorageService.kDouyinHlsFirst, false);
 
+    cdnStartupOptimize.value = LocalStorageService.instance.getValue(LocalStorageService.kCdnStartupOptimize, false);
+
+    cdnStallAutoOptimize.value =
+        LocalStorageService.instance.getValue(LocalStorageService.kCdnStallAutoOptimize, false);
+
     autoFullScreen.value = LocalStorageService.instance.getValue(LocalStorageService.kAutoFullScreen, false);
 
     verticalDragLock.value = LocalStorageService.instance.getValue(LocalStorageService.kVerticalDragLock, false);
@@ -1517,6 +1522,20 @@ class AppSettingsController extends GetxController {
   void setDouyinHlsFirst(bool e) {
     douyinHlsFirst.value = e;
     LocalStorageService.instance.setValue(LocalStorageService.kDouyinHlsFirst, e);
+  }
+
+  var cdnStartupOptimize = false.obs;
+
+  void setCdnStartupOptimize(bool e) {
+    cdnStartupOptimize.value = e;
+    LocalStorageService.instance.setValue(LocalStorageService.kCdnStartupOptimize, e);
+  }
+
+  var cdnStallAutoOptimize = false.obs;
+
+  void setCdnStallAutoOptimize(bool e) {
+    cdnStallAutoOptimize.value = e;
+    LocalStorageService.instance.setValue(LocalStorageService.kCdnStallAutoOptimize, e);
   }
 
   var followSortMethod = SortMethod.watchDuration.obs;
