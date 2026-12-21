@@ -142,6 +142,8 @@ jobs:
       - name: Upload Release
         uses: softprops/action-gh-release@v3
         with:
+          tag_name: "v${{ fromJson(steps.version.outputs.content).version }}"
+          target_commitish: ${{ github.sha }}
           name: "${{ fromJson(steps.version.outputs.content).version }}"
           # 生成成功（文件非空）时用生成内容；否则只用下面的 version_desc
           body_path: ${{ steps.notes.outputs.file }}
@@ -288,6 +290,8 @@ jobs:
       - name: Upload Release
         uses: softprops/action-gh-release@v3
         with:
+          tag_name: "v${{ fromJson(steps.version.outputs.content).version }}"
+          target_commitish: ${{ github.sha }}
           name: "${{ fromJson(steps.version.outputs.content).version }}"
           # 生成成功（文件非空）时用生成内容；否则只用下面的 version_desc
           body_path: ${{ steps.notes.outputs.file }}
@@ -424,6 +428,8 @@ jobs:
       - name: Upload Release
         uses: softprops/action-gh-release@v3
         with:
+          tag_name: "v${{ fromJson(steps.version.outputs.content).version }}"
+          target_commitish: ${{ github.sha }}
           name: "${{ fromJson(steps.version.outputs.content).version }}"
           # 生成成功（文件非空）时用生成内容；否则只用下面的 version_desc
           body_path: ${{ steps.notes.outputs.file }}
@@ -544,6 +550,8 @@ jobs:
       - name: Upload Release
         uses: softprops/action-gh-release@v3
         with:
+          tag_name: "v${{ fromJson(steps.version.outputs.content).version }}"
+          target_commitish: ${{ github.sha }}
           name: "${{ fromJson(steps.version.outputs.content).version }}"
           # 生成成功（文件非空）时用生成内容；否则只用下面的 version_desc
           body_path: ${{ steps.notes.outputs.file }}
