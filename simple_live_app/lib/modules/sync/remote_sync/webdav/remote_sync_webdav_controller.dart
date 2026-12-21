@@ -2,6 +2,7 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/sync/remote_sync/webdav/common/sync_mode.dart';
 import 'package:simple_live_app/modules/sync/remote_sync/webdav/executor/sync_executor.dart';
@@ -122,8 +123,10 @@ class RemoteSyncWebDAVController extends BaseController {
       user.value = webDAVUser;
       LocalStorageService.instance.setValue(LocalStorageService.kWebDAVPassword, webDAVPassword);
       Get.back();
+      M3EHaptics.success();
       SmartDialog.showToast("登录成功！");
     } else {
+      M3EHaptics.warning();
       SmartDialog.showToast("WebDAV账号密码验证失败，请重新输入！");
     }
   }

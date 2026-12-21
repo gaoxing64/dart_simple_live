@@ -127,7 +127,7 @@ dependencies:
       ref: ef8d0db373f5cf193f7679ef2f2bb12bc6e921ba
   # Linux MPRIS
   audio_service_mpris: 1.0.0-beta.2
-
+  haptic_feedback: ^1.0.0
 dependency_overrides:
   get:
     git:

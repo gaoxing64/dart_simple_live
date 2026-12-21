@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/services/firebase_service.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
@@ -170,9 +171,11 @@ class OtherSettingsController extends BaseController {
         await File(filePath).writeAsBytes(bytes);
       }
 
+      M3EHaptics.success();
       SmartDialog.showToast("保存成功");
     } catch (e) {
       Log.logPrint(e);
+      M3EHaptics.error();
       SmartDialog.showToast("保存失败:$e");
     }
   }

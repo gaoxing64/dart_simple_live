@@ -15,6 +15,7 @@ import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/event_bus.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils/deep_link.dart';
 import 'package:simple_live_app/app/utils/permission_handler.dart';
@@ -2375,11 +2376,14 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
                       var playUrl = await site.liveSite.getPlayUrls(detail: detail.value!, quality: item);
                       if (playUrl.urls.isNotEmpty) {
                         Utils.copyToClipboard(playUrl.urls.first);
+                        M3EHaptics.success();
                         SmartDialog.showToast("已复制直链");
                       } else {
+                        M3EHaptics.warning();
                         SmartDialog.showToast("无法获取播放链接");
                       }
                     } catch (e) {
+                      M3EHaptics.error();
                       SmartDialog.showToast("获取直链失败: $e");
                     }
                   },

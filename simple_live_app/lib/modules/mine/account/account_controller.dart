@@ -4,6 +4,7 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/constant.dart';
+import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/db/account.dart';
@@ -110,8 +111,10 @@ class AccountController extends GetxController {
     }
     var res = await PlatformService.instance.accountLogin(curAccount.copyWith(credential: jsonEncode(params)));
     if (res) {
+      M3EHaptics.success();
       SmartDialog.showToast('${site.name}登录成功!');
     } else {
+      M3EHaptics.error();
       SmartDialog.showToast('${site.name}参数认证错误，请重新设置');
     }
   }

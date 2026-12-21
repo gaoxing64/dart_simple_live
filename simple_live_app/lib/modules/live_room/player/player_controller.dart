@@ -22,6 +22,7 @@ import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/custom_throttle.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/live_room/player/danmaku_emoticon.dart';
 import 'package:simple_live_app/modules/live_room/player/live_time_shift.dart';
@@ -1285,6 +1286,7 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       //检查相册权限,仅iOS需要
       var permission = await Utils.checkPhotoPermission();
       if (!permission) {
+        M3EHaptics.warning();
         SmartDialog.showToast("没有相册权限");
         SmartDialog.dismiss(status: SmartStatus.loading);
         return;
@@ -1292,6 +1294,7 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
 
       var imageData = await player.screenshot();
       if (imageData == null) {
+        M3EHaptics.error();
         SmartDialog.showToast("截图失败,数据为空");
         SmartDialog.dismiss(status: SmartStatus.loading);
         return;
@@ -1301,6 +1304,7 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
         await imageSaver.saveImage(
           imageData,
         );
+        M3EHaptics.success();
         SmartDialog.showToast("已保存截图至相册");
       } else {
         //全屏下先退出全屏，避免原生文件对话框被全屏窗口遮挡
@@ -1320,10 +1324,12 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
         }
         var file = File(path);
         await file.writeAsBytes(imageData);
+        M3EHaptics.success();
         SmartDialog.showToast("已保存截图至${file.path}");
       }
     } catch (e) {
       Log.logPrint(e);
+      M3EHaptics.error();
       SmartDialog.showToast("截图失败");
     } finally {
       SmartDialog.dismiss(status: SmartStatus.loading);

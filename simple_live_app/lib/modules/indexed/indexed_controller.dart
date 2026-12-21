@@ -257,9 +257,6 @@ class IndexedController extends GetxController with GetSingleTickerProviderState
   }
 
   void setIndex(int i) {
-    if (pageController.hasClients) {
-      M3EHaptics.selection();
-    }
     resetBars();
     if (!_instantiated.contains(i)) {
       switch (items[i].index) {
@@ -294,6 +291,9 @@ class IndexedController extends GetxController with GetSingleTickerProviderState
       EventBus.instance.emit<int>(EventBus.kBottomNavigationBarClicked, items[i].index);
     }
 
+    if (index.value != i) {
+      M3EHaptics.selection();
+    }
     index.value = i;
     // 关注页被 KeepAlive 保活，需要显式同步「当前是否可见」：
     // 搜索展开时的返回拦截只在关注 Tab 激活时生效，不能吃掉其他 Tab 的返回。
