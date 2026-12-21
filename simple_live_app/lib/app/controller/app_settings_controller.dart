@@ -845,6 +845,22 @@ class AppSettingsController extends GetxController {
         exceptions: playerLayoutScenes.value,
       );
 
+  PlayerLayoutState get playerLayoutSnapshot => _playerLayoutState;
+
+  /// 持久化完成后才更新所有观看中的宿主。失败时保留原设置。
+  Future<void> commitPlayerLayout(PlayerLayoutState state) async {
+    final normalized = PlayerLayoutState(
+      base: state.base == null ? null : _normalizeWrittenLayout(kPlayerLayoutBaseHost, state.base!),
+      exceptions: {
+        for (final entry in state.exceptions.entries) entry.key: _normalizeWrittenLayout(entry.key, entry.value),
+      },
+    );
+    final encoded = encodePlayerLayoutState(normalized);
+    await LocalStorageService.instance.setValue(LocalStorageService.kPlayerLayout, encoded);
+    playerLayoutBase.value = normalized.base;
+    playerLayoutScenes.value = normalized.exceptions;
+  }
+
   bool get hasCustomPlayerLayout => !_playerLayoutState.isEmpty;
 
   /// 这个宿主是否脱离了通用布局、单独设置过。
@@ -884,9 +900,6 @@ class AppSettingsController extends GetxController {
 
   /// 渲染层问句：null＝既没配过通用布局、这个场景也没单独设置，resolver 继续走
   /// 默认的宽度策略。返回非空（哪怕某一簇为空列表）＝用户接管了排布，按槽位原样渲染。
-  ///
-  /// 签名与语义对播放器保持兼容：`player_controls.dart` / `multi_play_tile.dart`
-  /// 的六个调用点一行都不用改。
   PlayerLayoutOverride? playerLayoutOverrideFor(PlayerHost host) {
     final state = _playerLayoutState;
     if (state.base == null && !state.isScoped(host)) {
@@ -917,8 +930,7 @@ class AppSettingsController extends GetxController {
   ///   普通动作不进左上角。
   ///
   /// 写入目标由作用域决定：场景已单独设置 → 只改它；否则写进**通用布局**，
-  /// 一次改动四个场景同时生效（无顶栏宿主只覆盖底栏两簇，见
-  /// [foldLayoutIntoBase]）。
+  /// 共享布局保留其他宿主的专用动作，见 [foldLayoutIntoBase]。
   void setPlayerLayout(PlayerHost host, PlayerLayoutOverride layout) {
     final normalized = _normalizeWrittenLayout(host, layout);
     if (playerLayoutScenes.value.containsKey(host)) {

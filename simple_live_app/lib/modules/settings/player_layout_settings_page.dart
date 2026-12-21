@@ -1,1193 +1,588 @@
-/// 「播放器布局」的一站式页面：场景切换、作用域、预览与拖拽编辑都在同一页。
-///
-/// 页面骨架按播放器来画：一块 16:9 的模拟窗口占据主要空间，下方是操作提示；
-/// 右侧（窄屏时折叠到窗口下方）是「控制项素材」面板。顶部可以直接切换场景，
-/// 但四个场景默认共享**一份通用布局**：任何场景里改动都同步到全部场景；想让
-/// 某个场景不一样，点「为此场景单独设置」把它 fork 出来即可。
-///
-/// 数据仍在 `AppSettingsController` 里，每次拖放/点击立即落盘，没有「保存」
-/// 按钮；AppBar 上的撤销只回滚最近一次操作，「完成」只负责返回。
-///
-/// [PlayerLayoutMockWindow] 负责窗口的几何、槽位渲染与拖放目标；这一页只负责
-/// 当前场景的数据、落点校验与落盘。
-library;
-
 import 'dart:io';
 import 'dart:math' as math;
-
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
+import 'package:simple_live_app/modules/live_room/player/player_action_views.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_layout.dart';
-import 'package:simple_live_app/modules/settings/player_layout_mock_window.dart';
+import 'package:simple_live_app/modules/live_room/player/player_layout_editor_session.dart';
+import 'package:simple_live_app/modules/live_room/player/player_osd_frame.dart';
+import 'package:simple_live_app/services/playback/system_playback_hud.dart';
+import 'package:simple_live_app/widgets/bottom_padding.dart';
+import 'package:simple_live_app/widgets/horizontal_edge_fade.dart';
+import 'player_layout_drag.dart';
 
-class PlayerLayoutSettingsPage extends StatefulWidget {
-  const PlayerLayoutSettingsPage({
-    super.key,
-    this.host = PlayerHost.windowed,
-  });
-
+class PlayerLayoutSettingsPage extends StatelessWidget {
+  const PlayerLayoutSettingsPage({super.key, this.host = PlayerHost.windowed});
   final PlayerHost host;
-
   @override
-  State<PlayerLayoutSettingsPage> createState() => _PlayerLayoutSettingsPageState();
+  Widget build(BuildContext context) => PlayerLayoutWorkbench(host: host);
 }
 
-class _PlayerLayoutSettingsPageState extends State<PlayerLayoutSettingsPage> {
-  /// 窄于这个宽度时右侧素材面板折叠到窗口下方：两栏布局会把 16:9 窗口压得太小。
-  static const double _wideBreakpoint = 900;
+class PlayerLayoutWorkbench extends StatefulWidget {
+  const PlayerLayoutWorkbench(
+      {super.key, required this.host, this.liveBounds, this.liveItems, this.liveTarget, this.tileIndex});
+  final PlayerHost host;
+  final Rect? Function()? liveBounds;
+  final OsdItemBuilder? liveItems;
+  final LiveRoomController? liveTarget;
+  final int? tileIndex;
+  @override
+  State<PlayerLayoutWorkbench> createState() => _WorkbenchState();
+}
 
-  /// 再窄于这个逻辑宽度（高 PPI 手机常见 360~430）就把 chip 压成纯图标：
-  /// 「图标 + 名称 + ×」在 16:9 窗口的每簇里放不下，两端会被裁掉。判断用逻辑
-  /// 宽度而不是 PPI——Flutter 的布局尺寸本来就随 DPR 缩小，同一块屏幕 PPI 越高、
-  /// 可用逻辑宽度越小。
-  static const double _compactChipBreakpoint = 600;
-
-  /// 小状态（聚焦、变暗）与页面级转场（换场景、切只读）的 motion 档位。
-  static const Duration _stateMotion = Duration(milliseconds: 160);
-  static const Duration _enterMotion = Duration(milliseconds: 200);
-  static const Duration _viewMotion = Duration(milliseconds: 220);
-
-  late PlayerHost _host;
-  late Map<PlayerLayoutSlot, List<PlayerActionId>> _layout;
-
-  /// 点选素材时的目标簇；null＝按推荐位置添加。点画面分区切换，再点同一块取消。
-  PlayerLayoutSlot? _focusedSlot;
-
-  /// 最近一次操作前的布局，供 AppBar 的撤销使用。切换场景时清空。
-  final List<PlayerLayoutOverride> _history = [];
-
-  /// 场景条与各 tab 的 key，用来测量选中胶囊的真实位置和宽度。
-  final GlobalKey _sceneTrackKey = GlobalKey();
-  final Map<PlayerHost, GlobalKey> _sceneTabKeys = {
-    for (final host in kPlayerLayoutHostOrder) host: GlobalKey(),
-  };
-  Rect? _sceneIndicatorRect;
+class _WorkbenchState extends State<PlayerLayoutWorkbench> with WidgetsBindingObserver {
+  late final editor = PlayerLayoutEditorSession(AppSettingsController.instance.playerLayoutSnapshot, widget.host,
+      touch: !AppSettingsController.isDesktop,
+      canSmallWindow: AppSettingsController.isDesktop || Platform.isAndroid,
+      hiddenActions: SystemPlaybackHud.hostOwnedActions);
+  PlayerActionId? selected;
+  PlayerLayoutSlot? focused;
+  bool saving = false, collapsed = false, dragging = false;
+  bool draggingPlaced = false;
+  String? error;
+  final _toolsKey = GlobalKey();
+  Worker? _liveSync;
 
   @override
   void initState() {
     super.initState();
-    _host = widget.host;
-    _load();
+    WidgetsBinding.instance.addObserver(this);
+    final target = widget.liveTarget;
+    if (target != null) {
+      _liveSync = everAll(
+        [target.isVertical, target.detail, target.currentQualityInfo, target.currentLineInfo],
+        (_) {
+          if (mounted) setState(() {});
+        },
+      );
+    }
+  }
+
+  void select(PlayerActionId id, PlayerLayoutSlot slot) {
+    setState(() {
+      selected = id;
+      focused = slot;
+      collapsed = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final node = _toolsKey.currentContext;
+      if (node != null) {
+        Scrollable.ensureVisible(node,
+            duration: const Duration(milliseconds: 160),
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+      }
+    });
+  }
+
+  bool get live => widget.liveBounds != null && widget.host == editor.host;
+  ColorScheme get colors => Theme.of(context).colorScheme;
+
+  @override
+  void dispose() {
+    _liveSync?.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // tab 宽度由文字决定，无法用固定比例算胶囊位置；首帧和尺寸变化后量一次。
-    WidgetsBinding.instance.addPostFrameCallback((_) => _syncSceneIndicator());
-  }
-
-  Rect? _sceneTabRect(PlayerHost host) {
-    final track = _sceneTrackKey.currentContext?.findRenderObject();
-    final tab = _sceneTabKeys[host]?.currentContext?.findRenderObject();
-    if (track is! RenderBox || tab is! RenderBox) {
-      return null;
-    }
-    return tab.localToGlobal(Offset.zero, ancestor: track) & tab.size;
-  }
-
-  void _syncSceneIndicator() {
-    if (!mounted) {
-      return;
-    }
-    final rect = _sceneTabRect(_host);
-    if (rect == null || rect == _sceneIndicatorRect) {
-      return;
-    }
-    setState(() => _sceneIndicatorRect = rect);
-  }
-
-  List<PlayerLayoutSlot> get _slots => playerLayoutSlotsFor(_host);
-
-  void _load() {
-    final source = AppSettingsController.instance.playerLayoutFor(_host);
-    _layout = {
-      for (final slot in _slots) slot: List<PlayerActionId>.of(source[slot] ?? const []),
-    };
-  }
-
-  PlayerLayoutOverride _snapshot() => {
-        for (final slot in _slots) slot: List<PlayerActionId>.of(_layout[slot] ?? const []),
-      };
-
-  void _save() {
-    final settings = AppSettingsController.instance;
-    settings.setPlayerLayout(_host, _layout);
-    final saved = settings.playerLayoutFor(_host);
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _layout = {
-        for (final slot in _slots) slot: List<PlayerActionId>.of(saved[slot] ?? const []),
-      };
+  void didChangeMetrics() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
     });
   }
 
-  void _change(VoidCallback change) {
-    final before = _snapshot();
+  Future<bool> confirm(String title, String message, String action, String key) async =>
+      await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(title: Text(title), scrollable: true, content: Text(message), actions: [
+                TextButton(
+                    key: ValueKey('player-layout-$key-cancel'),
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: const Text('取消')),
+                FilledButton(
+                    key: ValueKey('player-layout-$key-confirm'),
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: Text(action)),
+              ])) ??
+      false;
+
+  Future<void> cancel() async {
+    if (saving) return;
+    if (editor.dirty && !await confirm('放弃本次修改？', '尚未保存的布局修改将丢失。', '放弃', 'discard')) return;
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> commit() async {
+    if (saving) return;
     setState(() {
-      change();
-      _history.add(before);
-      if (_history.length > 50) {
-        _history.removeAt(0);
+      saving = true;
+      error = null;
+    });
+    try {
+      if (editor.dirty) await AppSettingsController.instance.commitPlayerLayout(editor.draft);
+      if (mounted) Navigator.of(context).pop();
+    } catch (exception) {
+      Log.logPrint(exception);
+      if (mounted) {
+        setState(() {
+          saving = false;
+          error = '保存失败，草稿已保留。请重试。';
+        });
       }
-    });
-    _save();
+    }
   }
 
-  void _undo() {
-    if (_history.isEmpty) {
-      return;
+  void update(VoidCallback callback) => setState(() {
+        callback();
+        selected = null;
+        focused = null;
+        collapsed = false;
+      });
+
+  Future<void> toggleScope() async {
+    if (editor.scoped && !await confirm('恢复通用布局？', '当前场景将重新使用通用布局。', '恢复', 'scope')) return;
+    if (mounted) update(editor.toggleScope);
+  }
+
+  Future<void> remove(PlayerActionId id) async {
+    final last = editor.layout.values.expand((v) => v).length == 1;
+    final reasons = [
+      if (last) '移除最后一项后，画面不再显示控制按钮。',
+      if (id == PlayerActionId.back) '将无法通过画面上的箭头返回或关闭对应窗格。',
+      if (id == PlayerActionId.more) '自定义 OSC 和未放到画面上的功能将失去菜单入口。',
+    ];
+    if (reasons.isNotEmpty) {
+      if (!editor.scoped) reasons.add('此操作影响所有使用通用布局的场景。');
+      reasons.add('可在「播放设置 → 播放器布局」中恢复。');
+      if (!await confirm('移除「${playerActionTitle(id)}」？', reasons.join('\n'), '移除', 'remove')) return;
     }
-    final previous = _history.removeLast();
+    if (mounted) update(() => editor.remove(id));
+  }
+
+  void place(PlayerActionId id, PlayerLayoutSlot slot, {PlayerActionId? before, int? index}) {
+    if (!playerLayoutCanPlace(editor.host, slot, id)) return;
+    if (before == id) return;
+    if (before != null) {
+      index = editor.layout[slot]!.where((a) => a != id).toList().indexOf(before);
+    }
     setState(() {
-      _layout = {
-        for (final slot in _slots) slot: List<PlayerActionId>.of(previous[slot] ?? const []),
-      };
-    });
-    _save();
-  }
-
-  void _reset() {
-    AppSettingsController.instance.resetPlayerLayout(_host);
-    setState(() {
-      _history.clear();
-      _load();
+      editor.place(id, slot, index: index);
+      selected = id;
+      focused = slot;
     });
   }
 
-  void _resetAll() {
-    final settings = AppSettingsController.instance;
-    if (!settings.hasCustomPlayerLayout) {
-      return;
-    }
-    settings.resetAllPlayerLayouts();
-    setState(() {
-      _history.clear();
-      _load();
-    });
-  }
-
-  void _switchHost(PlayerHost host) {
-    if (host == _host) {
-      return;
-    }
-    // 目标 tab 已在布局里，点击当下就能量到，胶囊可以从这一帧开始滑。
-    final rect = _sceneTabRect(host);
-    setState(() {
-      _host = host;
-      _focusedSlot = null;
-      _history.clear();
-      _load();
-      if (rect != null) {
-        _sceneIndicatorRect = rect;
-      }
-    });
-    if (rect == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _syncSceneIndicator());
-    }
-  }
-
-  bool _canDrop(PlayerLayoutSlot slot, PlayerActionId id) {
-    return playerLayoutCanPlace(_host, slot, id);
-  }
-
-  String _placementHint(PlayerLayoutSlot slot, PlayerActionId id) {
-    if (id == PlayerActionId.title || id == PlayerActionId.back) {
-      return "返回/标题只能放在左上角";
-    }
-    if (id == PlayerActionId.more) {
-      return hasTopCluster(_host) ? "「更多」只能放在右上角" : "「更多」只能放在右下角";
-    }
-    if (slot == PlayerLayoutSlot.topLeft) {
-      return "普通控制项不能放在左上角";
-    }
-    return "这一项不能放在${playerLayoutSlotTitle(slot)}";
-  }
-
-  void _onDrop(
-    PlayerLayoutSlot slot,
-    int index,
-    PlayerLayoutDragPayload payload,
-  ) {
-    if (!_canDrop(slot, payload.id)) {
-      SmartDialog.showToast(_placementHint(slot, payload.id));
-      return;
-    }
-    _change(() {
-      int? sourceIndex;
-      for (final ids in _layout.values) {
-        final i = ids.indexOf(payload.id);
-        if (i >= 0) {
-          sourceIndex = i;
-          ids.removeAt(i);
-          break;
+  Widget draggable(PlayerActionId id, Widget child) => playerLayoutDraggable(
+      id: id,
+      child: child,
+      onStart: () {
+        if (mounted) {
+          setState(() {
+            dragging = true;
+            draggingPlaced = editor.slotOf(id) != null;
+          });
         }
-      }
-      var insert = index;
-      // 同区搬家：目标索引是按「还没移除来源」的列表算的，移除后要回退一位。
-      if (payload.from == slot && sourceIndex != null && sourceIndex < index) {
-        insert--;
-      }
-      final ids = _layout[slot] ??= <PlayerActionId>[];
-      ids.insert(insert.clamp(0, ids.length), payload.id);
-    });
-  }
+      },
+      onEnd: () {
+        if (mounted) setState(() => dragging = false);
+      });
 
-  Future<void> _remove(PlayerActionId id) async {
-    if (!_layout.values.any((ids) => ids.contains(id))) {
-      return;
-    }
-    final confirmed = await _confirmRemoval(id);
-    if (confirmed != true || !mounted) {
-      return;
-    }
-    _change(() {
-      for (final ids in _layout.values) {
-        ids.remove(id);
-      }
-    });
-  }
+  Widget drop(PlayerLayoutSlot slot, Widget child, {PlayerActionId? before}) => DragTarget<PlayerActionId>(
+      onWillAcceptWithDetails: (d) => playerLayoutCanPlace(editor.host, slot, d.data),
+      onAcceptWithDetails: (d) => place(d.data, slot, before: before),
+      builder: (_, items, __) => DecoratedBox(
+          decoration: BoxDecoration(
+              color: items.isEmpty ? null : colors.primary.withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(8)),
+          child: child));
 
-  /// 移除前的确认：清空最后一项，或拿掉返回/更多/关闭这一路这类关键件。
-  ///
-  /// 这两个条件可以同时成立（例如全屏只剩返回键），文案合并成一次确认，
-  /// 不做连弹两框。
-  Future<bool?> _confirmRemoval(PlayerActionId id) {
-    final reasons = <String>[];
-    final isLast = _placed.length == 1;
-    if (isLast) {
-      reasons.add("这是当前场景的最后一项，移除后悬浮层会完全隐藏，可随时在本页重新添加。");
-    }
-    switch (id) {
-      case PlayerActionId.back:
-        reasons.add("全屏左上角将不再显示返回键；退出全屏仍可用 Esc 或系统返回手势。");
-        break;
-      case PlayerActionId.more:
-        // 只数真正会进「更多」抽屉的普通动作；返回/标题/更多自身不是抽屉行。
-        final hidden = playerLayoutAvailableFor(
-          _host,
-          isTouch: !AppSettingsController.isDesktop,
-          canSmallWindow: AppSettingsController.isDesktop || Platform.isAndroid,
-        ).where((item) {
-          if (item == PlayerActionId.title || item == PlayerActionId.back || item == PlayerActionId.more) {
-            return false;
-          }
-          return !_placed.contains(item);
-        }).length;
-        reasons.add(
-          hidden > 0 ? "当前有 $hidden 项控制没有放在画面上，移除后它们将无法从「更多」打开。" : "移除后，没放在画面上的控制项将无法从「更多」打开。",
-        );
-        break;
-      case PlayerActionId.closeTile:
-        reasons.add("多开格子将不再有单独的关闭按钮；退出多开时仍会关闭全部副格。");
-        break;
-      default:
-        if (!isLast) {
-          return Future.value(true);
-        }
-    }
-    final title = switch (id) {
-      PlayerActionId.back => "移除「返回」？",
-      PlayerActionId.more => "移除「更多」？",
-      PlayerActionId.closeTile => "移除「关闭这一路」？",
-      _ => "清空当前场景？",
+  Widget region(PlayerLayoutSlot slot, Widget child) => drop(
+      slot,
+      GestureDetector(
+          key: ValueKey('player-layout-focus-${editor.host.name}-${slot.name}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() {
+                selected = null;
+                focused = focused == slot ? null : slot;
+                collapsed = false;
+              }),
+          child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                      color: focused == slot ? colors.primary : Colors.white30, width: focused == slot ? 2 : 1)),
+              child: child)));
+
+  Widget item(PlayerAction action, PlayerLayoutSlot slot, PlayerOsdMetrics m, PlayerActionLayout layout) {
+    final id = action.id;
+    final label = switch (id) {
+      PlayerActionId.title => live ? widget.liveTarget?.detail.value?.title ?? '直播间标题' : '直播间标题',
+      PlayerActionId.quality => live ? widget.liveTarget?.qualityLineLabel ?? '清晰度 · 线路' : '清晰度 · 线路',
+      PlayerActionId.line => live ? widget.liveTarget?.currentLineInfo.value ?? '线路' : '线路',
+      _ => null,
     };
-    return Get.dialog<bool>(
-      AlertDialog(
-        title: Text(title),
-        content: Text(reasons.join("\n\n")),
-        actions: [
-          TextButton(
-            key: const ValueKey("player-layout-remove-cancel"),
-            onPressed: () => Get.back(result: false),
-            child: const Text("取消"),
-          ),
-          FilledButton(
-            key: const ValueKey("player-layout-remove-confirm"),
-            onPressed: () => Get.back(result: true),
-            child: const Text("移除"),
-          ),
-        ],
-      ),
-    );
+    return drop(
+        slot,
+        draggable(
+            id,
+            Tooltip(
+                message: playerActionTitle(id),
+                child: InkWell(
+                    key: ValueKey('player-layout-item-${slot.name}-${id.name}'),
+                    onTap: () => select(id, slot),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(8),
+                          color: selected == id ? colors.primary.withValues(alpha: 0.4) : null),
+                      child: live && widget.liveItems != null
+                          ? ExcludeFocus(child: IgnorePointer(child: widget.liveItems!(action, slot, m, layout)))
+                          : Center(
+                              child: label == null
+                                  ? Icon(playerActionIcon(id), color: Colors.white, size: m.icon)
+                                  : Text(label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 14, color: Colors.white))),
+                    )))),
+        before: id);
   }
 
-  /// 点击素材快捷添加：有聚焦区就进聚焦区，否则按推荐位置落位。
-  ///
-  /// 聚焦区不吃「放不进去」的项：例如聚焦左上角时点普通动作，只提示、不改布局，
-  /// 否则用户会以为点击落到了别处。
-  void _quickAdd(PlayerActionId id) {
-    if (_placed.contains(id)) {
-      return;
-    }
-    final focused = _focusedSlot;
-    if (focused != null && _slots.contains(focused)) {
-      if (!_canDrop(focused, id)) {
-        SmartDialog.showToast(_placementHint(focused, id));
-        return;
-      }
-      _addToSlot(focused, id);
-      return;
-    }
-    var slot = playerLayoutRecommendedSlot(_host, id);
-    if (!_slots.contains(slot)) {
-      slot = PlayerLayoutSlot.barRight;
-    }
-    _addToSlot(slot, id);
+  Widget canvas({required bool playing}) {
+    final target = playing ? widget.liveTarget : null;
+    return Material(
+        key: ValueKey('player-layout-surface-${editor.host.name}'),
+        color: playing ? Colors.transparent : const Color(0xff121722),
+        borderRadius: playing ? null : BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: Stack(fit: StackFit.expand, children: [
+          if (!playing)
+            DecoratedBox(
+                decoration: BoxDecoration(
+                    gradient: RadialGradient(center: Alignment.topLeft, radius: 1.45, colors: [
+                  Color.alphaBlend(colors.primary.withValues(alpha: .16), const Color(0xff202535)),
+                  const Color(0xff0c1018)
+                ])),
+                child: LayoutBuilder(
+                    builder: (_, c) => c.maxHeight < 144
+                        ? const SizedBox.shrink()
+                        : const Center(child: Icon(Icons.play_circle_outline, size: 48, color: Colors.white24)))),
+          PlayerOsdFrame(
+              host: editor.host,
+              layout: editor.scoped || editor.draft.base != null ? editor.layout : null,
+              vertical: playing ? target?.isVertical.value ?? false : false,
+              hasQuality: playing ? target?.hasMultipleQualities ?? true : true,
+              hasLine: playing ? target?.hasMultipleLines ?? true : true,
+              tileLabel: editor.host == PlayerHost.tile ? '第${(widget.tileIndex ?? 0) + 1}路' : null,
+              itemBuilder: item,
+              regionBuilder: region),
+        ]));
   }
 
-  void _addToSlot(PlayerLayoutSlot slot, PlayerActionId id) {
-    _change(() {
-      final ids = _layout[slot] ??= <PlayerActionId>[];
-      if (!ids.contains(id)) {
-        ids.add(id);
-      }
-    });
-  }
-
-  List<PlayerActionId> get _placed => {
-        for (final ids in _layout.values) ...ids,
-      }.toList();
-
-  @override
-  Widget build(BuildContext context) {
-    final settings = AppSettingsController.instance;
-    final wide = MediaQuery.sizeOf(context).width >= _wideBreakpoint;
-    final compactChips = MediaQuery.sizeOf(context).width < _compactChipBreakpoint;
-    final hasCustom = settings.hasCustomPlayerLayout;
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: Row(
-          children: [
-            const Text("播放器布局"),
-            if (wide) ...[
-              const SizedBox(width: 20),
-              Flexible(child: _buildSceneSwitcher(context)),
-            ],
-          ],
-        ),
-        actions: [
-          IconButton(
-            key: const ValueKey("player-layout-reset-all"),
-            tooltip: "全部恢复默认",
-            onPressed: hasCustom ? _resetAll : null,
-            icon: const Icon(Icons.settings_backup_restore),
-          ),
-          IconButton(
-            key: const ValueKey("player-layout-undo"),
-            tooltip: "撤销",
-            onPressed: _history.isEmpty ? null : _undo,
-            icon: const Icon(Icons.undo),
-          ),
-          const SizedBox(width: 4),
-          FilledButton(
-            key: const ValueKey("player-layout-done"),
-            onPressed: () => Get.back(),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(76, 38),
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(19),
-              ),
-            ),
-            child: const Text("完成"),
-          ),
-          const SizedBox(width: 16),
-        ],
-      ),
-      body: Column(
-        children: [
-          if (!wide)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: _buildSceneSwitcher(context),
-              ),
-            ),
-          _buildLayoutScopeBar(context, wide),
-          Expanded(
-            child: AnimatedSwitcher(
-              duration: _viewMotion,
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeIn,
-              transitionBuilder: _fadeSlide,
-              layoutBuilder: _expandSwitcherLayout,
-              child: KeyedSubtree(
-                key: ValueKey(
-                  "player-layout-editor-${_host.name}-${settings.playerLayoutIsScoped(_host)}",
-                ),
-                child: _buildEditor(context, wide, compactChips),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 切换条带/文字时的统一过渡：淡入 + 轻微上移，避免内容直接跳变。
-  Widget _fadeSlide(Widget child, Animation<double> animation) {
-    return FadeTransition(
-      opacity: animation,
-      child: SlideTransition(
-        position: Tween(
-          begin: const Offset(0, 0.02),
-          end: Offset.zero,
-        ).animate(animation),
-        child: child,
-      ),
-    );
-  }
-
-  /// AnimatedSwitcher 的默认 Stack 不强制铺满；编辑页的子视图靠 Expanded 撑开，
-  /// 不铺满会在转场时缩成一团。
-  Widget _expandSwitcherLayout(
-    Widget? currentChild,
-    List<Widget> previousChildren,
-  ) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        ...previousChildren,
-        if (currentChild != null) currentChild,
-      ],
-    );
-  }
-
-  /// 作用域条：四个场景默认共享一份通用布局，需要时才把某个场景单独 fork 出来。
-  Widget _buildLayoutScopeBar(BuildContext context, bool wide) {
-    final settings = AppSettingsController.instance;
-    final scoped = settings.playerLayoutIsScoped(_host);
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        wide ? 16 : 12,
-        wide ? 10 : 8,
-        wide ? 16 : 12,
-        0,
-      ),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Material(
-            color: scheme.surfaceContainerHigh,
-            clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
-              borderRadius: AppStyle.radius12,
-              side: BorderSide(
-                color: scheme.outlineVariant.withValues(alpha: 0.5),
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-              child: Row(
-                children: [
-                  Icon(
-                    scoped ? Icons.call_split_outlined : Icons.dashboard_customize_outlined,
-                    size: 18,
-                    color: scheme.primary,
-                  ),
-                  const SizedBox(width: 10),
+  Widget toolbar({bool foldable = false}) => SizedBox(
+      height: 52,
+      child: LayoutBuilder(
+          builder: (_, constraints) => Row(children: [
+                IconButton(tooltip: '取消', onPressed: cancel, icon: const Icon(Icons.close)),
+                if (constraints.maxWidth < (foldable ? 290 : 245))
+                  const Spacer()
+                else
                   Expanded(
-                    child: Text(
-                      scoped ? "「${playerLayoutHostTitle(_host)}」单独设置中，改动只影响这个场景" : "通用布局：在这里的改动同步到全部四个场景",
-                      style: context.textTheme.bodySmall,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  TextButton(
-                    key: const ValueKey("player-layout-scope"),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      minimumSize: const Size(0, 36),
-                    ),
-                    onPressed: _toggleScope,
-                    child: Text(
-                      scoped ? "恢复通用" : "为此场景单独设置",
-                      maxLines: 1,
-                      softWrap: false,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+                      child: Text(widget.liveBounds == null ? '播放器布局' : '自定义 OSC',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium)),
+                if (foldable)
+                  IconButton(
+                      tooltip: '收起面板',
+                      icon: const Icon(Icons.unfold_less),
+                      onPressed: () => setState(() => collapsed = true)),
+                IconButton(
+                    key: const ValueKey('player-layout-undo'),
+                    tooltip: '撤销',
+                    onPressed: editor.canUndo ? () => update(editor.undo) : null,
+                    icon: const Icon(Icons.undo)),
+                FilledButton(
+                    key: const ValueKey('player-layout-done'),
+                    onPressed: commit,
+                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12)),
+                    child: saving
+                        ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Text('完成', maxLines: 1)),
+                const SizedBox(width: 8),
+              ])));
 
-  Future<void> _toggleScope() async {
-    final settings = AppSettingsController.instance;
-    if (settings.playerLayoutIsScoped(_host)) {
-      final confirmed = await Get.dialog<bool>(
-        AlertDialog(
-          title: const Text("恢复通用布局？"),
-          content: Text(
-            "「${playerLayoutHostTitle(_host)}」单独排的控制项会被丢弃，"
-            "这个场景将重新使用通用布局。",
-          ),
-          actions: [
-            TextButton(
-              key: const ValueKey("player-layout-scope-cancel"),
-              onPressed: () => Get.back(result: false),
-              child: const Text("取消"),
-            ),
-            FilledButton(
-              key: const ValueKey("player-layout-scope-confirm"),
-              onPressed: () => Get.back(result: true),
-              child: const Text("恢复通用"),
-            ),
-          ],
+  Widget scenes() => HorizontalEdgeFade(
+        fadeExtent: 12,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(children: [
+            for (final host in PlayerHost.values)
+              Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: ChoiceChip(
+                      key: ValueKey('player-layout-scene-${host.name}'),
+                      showCheckmark: false,
+                      padding: EdgeInsets.zero,
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 10),
+                      selected: host == editor.host,
+                      label: Text(playerLayoutHostTitle(host)),
+                      avatar: editor.draft.isScoped(host) ? const Icon(Icons.tune, size: 14) : null,
+                      onSelected: (_) => update(() => editor.host = host))),
+          ]),
         ),
       );
-      if (confirmed != true) {
-        return;
-      }
-      settings.setPlayerLayoutScope(_host, scoped: false);
-    } else {
-      settings.setPlayerLayoutScope(_host, scoped: true);
-    }
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _focusedSlot = null;
-      _history.clear();
-      _load();
-    });
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _syncSceneIndicator(),
-    );
+
+  Widget tools(PlayerActionId id) {
+    final slot = editor.slotOf(id)!;
+    final ids = editor.layout[slot]!;
+    final i = ids.indexOf(id);
+    final canMove = id != PlayerActionId.more;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(
+            child: Text(playerActionTitle(id),
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium)),
+        IconButton(
+            tooltip: '左移',
+            onPressed: canMove && i > 0 ? () => place(id, slot, index: i - 1) : null,
+            icon: const Icon(Icons.arrow_back)),
+        IconButton(
+            tooltip: '右移',
+            onPressed: canMove && i < ids.length - 1 && ids[i + 1] != PlayerActionId.more
+                ? () => place(id, slot, index: i + 1)
+                : null,
+            icon: const Icon(Icons.arrow_forward)),
+        IconButton(
+            key: ValueKey('player-layout-remove-${slot.name}-${id.name}'),
+            tooltip: '移除',
+            onPressed: () => remove(id),
+            icon: Icon(Icons.delete_outline, color: colors.error)),
+      ]),
+      Wrap(spacing: 4, children: [
+        for (final dest in PlayerLayoutSlot.values)
+          if (playerLayoutCanPlace(editor.host, dest, id))
+            ChoiceChip(
+                label: Text(playerLayoutSlotTitle(dest)),
+                selected: dest == slot,
+                showCheckmark: false,
+                onSelected: (_) {
+                  if (slot != dest) place(id, dest);
+                }),
+      ]),
+    ]);
   }
 
-  // ------------------------------------------------------------ 场景切换
-
-  Widget _buildSceneSwitcher(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final indicator = _sceneIndicatorRect;
-    return Container(
-      height: 34,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(17),
-      ),
-      child: Stack(
-        key: _sceneTrackKey,
-        children: [
-          if (indicator != null)
-            AnimatedPositioned(
-              key: const ValueKey("player-layout-scene-indicator"),
-              duration: _viewMotion,
-              curve: Curves.easeOutCubic,
-              left: indicator.left,
-              top: indicator.top,
-              width: indicator.width,
-              height: indicator.height,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: scheme.primary,
-                  // 与 34 高、17 圆角的外轨同心：内缩 3 后内高 28、内圆角 14。
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-            ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final host in kPlayerLayoutHostOrder) _buildSceneTab(context, host, scheme),
-            ],
-          ),
-        ],
-      ),
+  Widget paletteItem(PlayerActionId id, {bool placed = false}) {
+    final slot = focused ?? playerLayoutRecommendedSlot(editor.host, id);
+    final allowed = playerLayoutCanPlace(editor.host, slot, id);
+    final button = ActionChip(
+      key: ValueKey('player-layout-${placed ? "placed" : "palette"}-${id.name}'),
+      avatar: Icon(playerActionIcon(id), size: 18),
+      label: Text(playerActionTitle(id), maxLines: 1, overflow: TextOverflow.ellipsis),
+      onPressed: placed
+          ? () => select(id, editor.slotOf(id)!)
+          : allowed
+              ? () => place(id, slot)
+              : null,
     );
+    return draggable(id, button);
   }
 
-  Widget _buildSceneTab(
-    BuildContext context,
-    PlayerHost host,
-    ColorScheme scheme,
-  ) {
-    final selected = host == _host;
-    final scoped = AppSettingsController.instance.playerLayoutIsScoped(host);
-    final foreground = selected ? scheme.onPrimary : scheme.onSurfaceVariant;
-    return Tooltip(
-      message: playerLayoutHostTitle(host),
-      child: GestureDetector(
-        key: ValueKey("player-layout-scene-${host.name}"),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _switchHost(host),
-        child: Container(
-          key: _sceneTabKeys[host],
-          height: 28,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          alignment: Alignment.center,
-          // 胶囊要等首帧测量后才出现；这一帧先由选中 tab 自己垫底色，避免闪一下。
-          decoration: BoxDecoration(
-            color: selected && _sceneIndicatorRect == null ? scheme.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: AnimatedDefaultTextStyle(
-            duration: _stateMotion,
-            curve: Curves.easeOut,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              color: foreground,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _sceneLabel(host),
-                  maxLines: 1,
-                  softWrap: false,
-                ),
-                if (scoped) ...[
-                  const SizedBox(width: 3),
-                  Icon(Icons.call_split, size: 12, color: foreground),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  String _sceneLabel(PlayerHost host) => switch (host) {
-        PlayerHost.windowed => "窗口化",
-        PlayerHost.fullscreen => "全屏",
-        PlayerHost.smallWindow => "小窗",
-        PlayerHost.tile => "多开",
-      };
-
-  // ------------------------------------------------------------ 编辑器
-
-  Widget _buildEditor(BuildContext context, bool wide, bool compactChips) {
-    final available = playerLayoutAvailableFor(
-      _host,
-      isTouch: !AppSettingsController.isDesktop,
-      canSmallWindow: AppSettingsController.isDesktop || Platform.isAndroid,
-    );
-    final placed = _placed;
-    final palette = [
-      for (final id in available)
-        if (!placed.contains(id)) id,
-    ];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final sideBySide = wide && _preferSideBySide(constraints.maxWidth, constraints.maxHeight);
-        if (sideBySide) {
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: _buildStage(context, compactChips)),
-                const SizedBox(width: 16),
-                SizedBox(
-                  width: 300,
-                  child: _buildPalettePanel(
-                    context,
-                    palette,
-                    scrollable: true,
-                    compactChips: compactChips,
+  Widget panel({bool header = false, bool foldable = false}) {
+    final placed = editor.layout.values.expand((v) => v).where(editor.available.contains).toList();
+    final palette = editor.available.where((id) => !placed.contains(id));
+    return Material(
+        key: const ValueKey('player-layout-palette-return'),
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: [
+          if (header) toolbar(foldable: foldable),
+          if (dragging && draggingPlaced)
+            DragTarget<PlayerActionId>(
+                onWillAcceptWithDetails: (d) => placed.contains(d.data),
+                onAcceptWithDetails: (d) => remove(d.data),
+                builder: (_, items, __) => Container(
+                    key: const ValueKey('player-layout-trash'),
+                    alignment: Alignment.center,
+                    height: 32,
+                    color: items.isEmpty ? colors.surfaceContainerHigh : colors.errorContainer,
+                    child: const Text('拖到这里移除'))),
+          Expanded(
+              child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    0,
+                    6,
+                    0,
+                    BottomPadding.of(context, minimum: 16),
                   ),
-                ),
-              ],
-            ),
-          );
-        }
-        final stackedPanelHeight = wide ? 260.0 : 230.0;
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-          child: Column(
-            children: [
-              Expanded(child: _buildStage(context, compactChips)),
-              const SizedBox(height: 10),
-              SizedBox(
-                height: stackedPanelHeight,
-                child: _buildPalettePanel(
-                  context,
-                  palette,
-                  scrollable: true,
-                  compactChips: compactChips,
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  /// 侧栏和画布并排只在「横向还有富余」时划算：窗口偏高时，16:9 预览会被
-  /// 侧栏挤窄，下面剩一大片空。这里比较两种布局能给出的预览宽度，偏高就
-  /// 切成上下结构，让预览用满宽度、素材面板落到下方。
-  bool _preferSideBySide(double width, double height) {
-    const sidePadding = 32.0;
-    const gapAndPanel = 316.0;
-    const stageChrome = 64.0;
-    const stackedPanelBlock = 300.0; // 面板 260 + 间距与上下留白
-    const stackedPadding = 24.0;
-    double fitByHeight(double availableWidth, double availableHeight) {
-      final byHeight = availableHeight * 16 / 9;
-      return math.min(availableWidth, byHeight);
-    }
-
-    final sideWidth = fitByHeight(
-      width - sidePadding - gapAndPanel,
-      math.max(0, height - stageChrome),
-    );
-    final stackedWidth = fitByHeight(
-      width - stackedPadding,
-      math.max(0, height - stackedPanelBlock),
-    );
-    return sideWidth >= stackedWidth / 1.15;
-  }
-
-  /// 宽屏工作台：画布撑满剩余高度，预览贴顶，下方留白由点阵纹理承接；
-  /// 右侧面板同样拉满高度，极端窗口下页面底部不会再露出大片裸背景。
-  Widget _buildStage(BuildContext context, bool compactChips) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      key: const ValueKey("player-layout-stage"),
-      decoration: BoxDecoration(
-        borderRadius: AppStyle.radius16,
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.35),
-        ),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            scheme.surfaceContainerLow.withValues(alpha: 0.9),
-            scheme.surfaceContainerLowest,
-          ],
-        ),
-      ),
-      child: ClipRRect(
-        borderRadius: AppStyle.radius16,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: CustomPaint(
-                painter: _LayoutStagePainter(
-                  dotColor: scheme.onSurface.withValues(alpha: 0.035),
-                  glowColor: scheme.primary.withValues(alpha: 0.08),
-                ),
-              ),
-            ),
-            Column(
-              children: [
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                    child: _buildAnimatedMock(
-                      interactive: true,
-                      compactChips: compactChips,
-                      alignment: Alignment.topCenter,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    if (error != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Text(error!, style: TextStyle(color: colors.error)),
+                      ),
+                    scenes(),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+                          Text(editor.scoped ? '仅此场景' : '通用布局', style: Theme.of(context).textTheme.labelLarge),
+                          TextButton(
+                              key: const ValueKey('player-layout-scope'),
+                              onPressed: toggleScope,
+                              child: Text(editor.scoped ? '恢复通用布局' : '为此场景单独设置')),
+                        ]),
+                        Text(editor.scoped ? '仅影响${playerLayoutHostTitle(editor.host)}。' : '修改将同步到所有使用通用布局的场景。',
+                            style: Theme.of(context).textTheme.bodySmall),
+                        if (SystemPlaybackHud.ownsTransportControls)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text('系统播放 HUD 已接管播放/暂停，应用 OSD 会自动避开其控制区域。',
+                                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.primary)),
+                          ),
+                        const Divider(),
+                        if (selected != null && placed.contains(selected))
+                          KeyedSubtree(key: _toolsKey, child: tools(selected!))
+                        else
+                          Text(
+                              focused == null
+                                  ? '点选画面中的按钮进行调整，也可以拖动换位。'
+                                  : '添加到${playerLayoutSlotTitle(focused!)}，再点分区取消选择。',
+                              style: Theme.of(context).textTheme.bodySmall),
+                        const SizedBox(height: 12),
+                        Text('控制项素材', style: Theme.of(context).textTheme.titleMedium),
+                        if (palette.isEmpty) const Text('所有控件均已添加'),
+                        Wrap(spacing: 6, children: [for (final id in palette) paletteItem(id)]),
+                        const Divider(),
+                        Text('已添加 · 包含空间不足时收起的控件', style: Theme.of(context).textTheme.labelLarge),
+                        Wrap(spacing: 6, children: [for (final id in placed) paletteItem(id, placed: true)]),
+                        const Divider(),
+                        Wrap(children: [
+                          TextButton(
+                              key: const ValueKey('player-layout-reset'),
+                              onPressed: () => update(() => editor.reset()),
+                              child: Text(editor.scoped ? '恢复本场景默认' : '恢复通用布局默认')),
+                          TextButton(
+                              key: const ValueKey('player-layout-reset-all'),
+                              onPressed: editor.draft.isEmpty ? null : () => update(() => editor.reset(all: true)),
+                              child: const Text('全部恢复默认')),
+                        ]),
+                      ]),
                     ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
-                  child: _buildCanvasHint(context),
-                ),
-              ],
-            ),
-          ],
+                  ]))),
+        ]));
+  }
+
+  Widget simulated() {
+    final EdgeInsets safe = MediaQuery.paddingOf(context);
+    return Material(
+      color: colors.surface,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          safe.left,
+          safe.top,
+          safe.right,
+          0,
         ),
+        child: Column(children: [
+          toolbar(),
+          Expanded(
+              child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                  child: LayoutBuilder(builder: (_, c) {
+                    final side = c.maxWidth >= 640 && c.maxWidth > c.maxHeight * 1.12;
+                    final stage = Center(
+                        key: const ValueKey('player-layout-stage'),
+                        child: AspectRatio(
+                            key: ValueKey('player-layout-mock-${editor.host.name}'),
+                            aspectRatio: 16 / 9,
+                            child: canvas(playing: false)));
+                    if (side) {
+                      return Row(children: [
+                        Expanded(child: stage),
+                        const SizedBox(width: 12),
+                        SizedBox(width: math.min(350, c.maxWidth * 0.43), child: panel()),
+                      ]);
+                    }
+                    final h = math.min(c.maxWidth * 9 / 16, c.maxHeight * .57);
+                    return Column(children: [
+                      SizedBox(height: h, child: stage),
+                      const SizedBox(height: 8),
+                      Expanded(child: panel()),
+                    ]);
+                  }))),
+        ]),
       ),
     );
   }
 
-  Widget _buildCanvasHint(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final hintKey = ValueKey(_focusedSlot?.name ?? "idle");
-    final text = _focusedSlot == null
-        ? "点击分区选择落点 · 点击素材添加 · 拖拽可换位"
-        : "点击素材添加到「${playerLayoutSlotTitle(_focusedSlot!)}」· 再次点击分区取消";
-    return AnimatedSwitcher(
-      duration: _stateMotion,
-      switchInCurve: Curves.easeOut,
-      switchOutCurve: Curves.easeIn,
-      transitionBuilder: _fadeSlide,
-      child: Container(
-        key: hintKey,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: scheme.outlineVariant.withValues(alpha: 0.3),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.lightbulb_outline, size: 14, color: scheme.primary),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                text,
-                style: context.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 换场景时整块预览做一次淡入+轻微缩放；跟随/编辑的切换由外层 AnimatedSwitcher 管。
-  Widget _buildAnimatedMock({
-    required bool interactive,
-    required bool compactChips,
-    Alignment alignment = Alignment.center,
-  }) {
-    return AnimatedSwitcher(
-      duration: _viewMotion,
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeIn,
-      transitionBuilder: (child, animation) {
-        return FadeTransition(
-          opacity: animation,
-          child: ScaleTransition(
-            scale: Tween(begin: 0.985, end: 1.0).animate(animation),
-            child: child,
-          ),
-        );
-      },
-      layoutBuilder: _expandSwitcherLayout,
-      child: PlayerLayoutMockWindow(
-        key: ValueKey("player-layout-mock-${_host.name}"),
-        host: _host,
-        layout: _layout,
-        interactive: interactive,
-        compact: compactChips,
-        alignment: alignment,
-        focusedSlot: interactive ? _focusedSlot : null,
-        onFocusSlot: interactive ? (slot) => setState(() => _focusedSlot = slot) : null,
-        onDrop: interactive ? _onDrop : null,
-        onRemove: interactive ? _remove : null,
-      ),
-    );
-  }
-
-  Widget _buildTrash(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return DragTarget<PlayerLayoutDragPayload>(
-      key: const ValueKey("player-layout-trash"),
-      onWillAcceptWithDetails: (_) => true,
-      onAcceptWithDetails: (details) => _remove(details.data.id),
-      builder: (context, candidates, rejected) {
-        final hovering = candidates.isNotEmpty;
-        return AnimatedContainer(
-          duration: _stateMotion,
-          curve: Curves.easeOut,
-          height: 44,
-          width: double.infinity,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: AppStyle.radius8,
-            color: hovering ? scheme.errorContainer.withValues(alpha: 0.5) : Colors.transparent,
-            // 边框宽度恒定 2px：只换颜色，悬停时面板不会抖一下。
-            border: Border.all(
-              color: hovering ? scheme.error : Colors.grey.withValues(alpha: 0.4),
-              width: 2,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AnimatedSwitcher(
-                duration: _stateMotion,
-                child: Icon(
-                  Icons.delete_outline,
-                  key: ValueKey(hovering),
-                  color: hovering ? scheme.error : Colors.grey,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 8),
-              AnimatedSwitcher(
-                duration: _stateMotion,
-                child: Text(
-                  hovering ? "松手移除" : "拖到这里移除",
-                  key: ValueKey(hovering),
-                  style: TextStyle(
-                    color: hovering ? scheme.error : Colors.grey,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildPalettePanel(
-    BuildContext context,
-    List<PlayerActionId> palette, {
-    required bool scrollable,
-    required bool compactChips,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    final focused = _focusedSlot;
-    final header = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                color: scheme.primaryContainer.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: Icon(Icons.widgets_outlined, size: 16, color: scheme.primary),
-            ),
-            const SizedBox(width: 8),
-            Text("控制项素材", style: context.textTheme.titleSmall),
-            const Spacer(),
-            if (palette.isNotEmpty)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.8),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  "${palette.length} 项",
-                  style: context.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontSize: 11,
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        AnimatedSwitcher(
-          duration: _stateMotion,
-          switchInCurve: Curves.easeOut,
-          switchOutCurve: Curves.easeIn,
-          transitionBuilder: _fadeSlide,
-          child: Text(
-            focused == null
-                ? "点击快速添加，或拖进窗口精确摆放；把画面里的项拖回本面板即可移除，未上画面的项会收进「更多」。"
-                : "已聚焦「${playerLayoutSlotTitle(focused)}」：点击素材将添加到这里；再次点击该区域可取消。",
-            key: ValueKey(focused?.name ?? "palette-idle"),
-            style: context.textTheme.bodySmall?.copyWith(color: Colors.grey),
-          ),
-        ),
-      ],
-    );
-    final chips = AnimatedSwitcher(
-      duration: _stateMotion,
-      switchInCurve: Curves.easeOut,
-      switchOutCurve: Curves.easeIn,
-      transitionBuilder: _fadeSlide,
-      child: palette.isEmpty
-          ? Text(
-              "已全部添加",
-              key: const ValueKey("palette-empty"),
-              style: context.textTheme.bodySmall?.copyWith(color: Colors.grey),
-            )
-          : KeyedSubtree(
-              key: const ValueKey("palette-items"),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final id in palette) _buildPaletteItem(id, compactChips),
-                ],
-              ),
-            ),
-    );
-    final footer = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 10),
-        Divider(
-          height: 1,
-          color: scheme.outlineVariant.withValues(alpha: 0.4),
-        ),
-        const SizedBox(height: 10),
-        // 垃圾桶与控制项素材合并：右侧这块本来就是「拿取/放回」的地方，
-        // 不再在窗口下面单独占一条。
-        _buildTrash(context),
-        const SizedBox(height: 2),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            key: const ValueKey("player-layout-reset"),
-            onPressed: _reset,
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-            ),
-            icon: const Icon(Icons.restart_alt, size: 16),
-            label: Text(
-              AppSettingsController.instance.playerLayoutIsScoped(_host) ? "恢复本场景默认" : "恢复通用布局默认",
-              maxLines: 1,
-              softWrap: false,
-            ),
-          ),
-        ),
-      ],
-    );
-    return DragTarget<PlayerLayoutDragPayload>(
-      key: const ValueKey("player-layout-palette-return"),
-      // 只回收画面里拖出来的项；从托盘本身拖出去再放回来不算移除。
-      onWillAcceptWithDetails: (details) => details.data.from != null,
-      onAcceptWithDetails: (details) => _remove(details.data.id),
-      builder: (context, candidates, rejected) {
-        final returning = candidates.isNotEmpty;
-        return AnimatedContainer(
-          duration: _stateMotion,
-          curve: Curves.easeOut,
-          width: double.infinity,
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: returning ? scheme.errorContainer.withValues(alpha: 0.16) : scheme.surfaceContainerHigh,
-            borderRadius: AppStyle.radius12,
-            // 边框宽度恒定 1px：只换颜色，悬停时面板不会抖一下。
-            border: Border.all(
-              color: returning ? scheme.error.withValues(alpha: 0.7) : scheme.outlineVariant.withValues(alpha: 0.5),
-            ),
-          ),
-          child: Stack(
-            children: [
-              // 和画布同一种点阵，侧栏被拉高时空白不会像一块死色。
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: CustomPaint(
-                    painter: _LayoutStagePainter(
-                      dotColor: scheme.onSurface.withValues(alpha: 0.02),
-                      glowColor: scheme.primary.withValues(alpha: 0.04),
-                    ),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-                // 窄屏时素材区滚动，垃圾桶始终钉在面板底部，拖拽目标不会被滚走。
-                child: Column(
-                  mainAxisSize: scrollable ? MainAxisSize.max : MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    header,
-                    const SizedBox(height: 12),
-                    if (scrollable) Expanded(child: SingleChildScrollView(child: chips)) else chips,
-                    footer,
-                  ],
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildPaletteItem(PlayerActionId id, bool compactChips) {
-    final chip = PlayerLayoutChip(id: id, compact: compactChips);
-    final focused = _focusedSlot;
-    final placeable = focused == null || _canDrop(focused, id);
-    final message = focused == null
-        ? switch (id) {
-            PlayerActionId.title || PlayerActionId.back => "点击添加到左上角",
-            PlayerActionId.more when hasTopCluster(_host) => "点击添加到右上角",
-            PlayerActionId.more => "点击添加到右下角",
-            _ => "点击添加，或拖进窗口",
-          }
-        : placeable
-            ? "点击添加到「${playerLayoutSlotTitle(focused)}」"
-            : _placementHint(focused, id);
-    return KeyedSubtree(
-      key: ValueKey("player-layout-palette-${id.name}"),
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: _enterMotion,
-        curve: Curves.easeOutCubic,
-        builder: (context, value, child) {
-          return Opacity(
-            opacity: value,
-            child: Transform.scale(
-              scale: 0.92 + 0.08 * value,
-              child: child,
-            ),
-          );
-        },
-        child: AnimatedOpacity(
-          duration: _stateMotion,
-          // 聚焦区放不进去的项压暗：点它只会给出提示，不会悄悄落到别处。
-          opacity: placeable ? 1 : 0.38,
-          child: Tooltip(
-            message: message,
-            child: InkWell(
-              borderRadius: AppStyle.radius8,
-              onTap: () => _quickAdd(id),
-              child: playerLayoutDraggable(
-                id: id,
-                compact: compactChips,
-                child: chip,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 画布底纹：一层很淡的主色光晕 + 点阵，让宽屏下的剩余高度有「工作台」质感。
-class _LayoutStagePainter extends CustomPainter {
-  const _LayoutStagePainter({required this.dotColor, required this.glowColor});
-
-  final Color dotColor;
-  final Color glowColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final bounds = Offset.zero & size;
-    final glow = Paint()
-      ..shader = RadialGradient(
-        center: const Alignment(0, -0.45),
-        radius: 1.15,
-        colors: [glowColor, glowColor.withValues(alpha: 0)],
-      ).createShader(bounds);
-    canvas.drawRect(bounds, glow);
-
-    final dot = Paint()..color = dotColor;
-    const step = 22.0;
-    for (double y = step / 2; y < size.height; y += step) {
-      for (double x = step / 2; x < size.width; x += step) {
-        canvas.drawCircle(Offset(x, y), 1, dot);
-      }
-    }
+  /// 在原视频上覆盖可交互控件，不建立第二个播放器。优先利用聊天栏或视频下方空间。
+  Widget liveEditor(Rect rect, Size size) {
+    final safe = MediaQuery.paddingOf(context);
+    final leftSpace = rect.left - safe.left;
+    final topSpace = rect.top - safe.top;
+    final rightSpace = size.width - rect.right - safe.right;
+    final bottomSpace = size.height - rect.bottom - safe.bottom;
+    final horizontal = math.max(leftSpace, rightSpace);
+    final vertical = math.max(topSpace, bottomSpace);
+    final side = horizontal >= 300 || (vertical < 230 && size.width >= 620);
+    final width =
+        side ? math.min(360.0, horizontal >= 300 ? horizontal : size.width * .47) : size.width - safe.horizontal;
+    final height = side
+        ? size.height - safe.vertical
+        : (vertical >= 230
+            ? vertical
+            : math.min(
+                size.height - safe.vertical, math.max(120.0, math.min(400.0, (size.height - safe.vertical) * .64))));
+    final overlaps = side ? horizontal < width : vertical < height;
+    final reveal = dragging && overlaps && !draggingPlaced;
+    return Stack(children: [
+      Positioned.fill(child: IgnorePointer(child: ColoredBox(color: Colors.black.withValues(alpha: .16)))),
+      Positioned.fromRect(rect: rect, child: canvas(playing: true)),
+      if (collapsed)
+        Positioned(
+            right: safe.right + 8,
+            top: math.max(safe.top, rect.center.dy - 22),
+            child: FilledButton.icon(
+                onPressed: () => setState(() => collapsed = false),
+                icon: const Icon(Icons.tune),
+                label: const Text('编辑')))
+      else
+        Positioned(
+            left: side && leftSpace >= width ? safe.left : null,
+            right: side && leftSpace >= width ? null : safe.right,
+            top: !side && topSpace >= height ? safe.top : null,
+            bottom: !side && topSpace >= height ? null : safe.bottom,
+            width: width,
+            height: height,
+            child: IgnorePointer(
+                ignoring: reveal,
+                child: Opacity(opacity: reveal ? 0 : 1, child: panel(header: true, foldable: overlaps)))),
+    ]);
   }
 
   @override
-  bool shouldRepaint(_LayoutStagePainter oldDelegate) =>
-      oldDelegate.dotColor != dotColor || oldDelegate.glowColor != glowColor;
+  Widget build(BuildContext context) => PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) cancel();
+      },
+      child: CallbackShortcuts(
+          bindings: {const SingleActivator(LogicalKeyboardKey.escape): cancel},
+          child: Focus(
+              autofocus: true,
+              child: AbsorbPointer(
+                  absorbing: saving,
+                  child: LayoutBuilder(builder: (_, c) {
+                    final rect = live ? widget.liveBounds?.call() : null;
+                    return rect == null || rect.isEmpty ? simulated() : liveEditor(rect, c.biggest);
+                  })))));
 }

@@ -12,6 +12,21 @@ import Flutter
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+
+    let playbackUi = FlutterMethodChannel(
+      name: "com.golive.app/playback_ui",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    playbackUi.setMethodCallHandler { call, result in
+      guard call.method == "getPlaybackHost" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let externalDisplay = UIScreen.screens.count > 1
+      result([
+        "hostTransportHud": externalDisplay,
+        "kind": externalDisplay ? "external_display" : "none",
+      ] as [String: Any])
+    }
   }
 
 }

@@ -14,6 +14,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/app/utils/permission_handler.dart';
 import 'package:simple_live_app/requests/common_request.dart';
 import 'package:url_launcher/url_launcher_string.dart';
@@ -28,20 +29,7 @@ class Utils {
 
   /// 处理时间
   static String parseTime(DateTime? dt) {
-    if (dt == null) {
-      return "";
-    }
-
-    var dtNow = DateTime.now();
-    if (dt.year == dtNow.year && dt.month == dtNow.month && dt.day == dtNow.day) {
-      return "${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}";
-    }
-
-    if (dt.year == dtNow.year) {
-      return dateFormat.format(dt);
-    }
-
-    return dateFormatWithYear.format(dt);
+    return dt.formattedContextualDateTime();
   }
 
   /// 提示弹窗
@@ -606,10 +594,7 @@ class Utils {
   }
 
   static String onlineToString(int num) {
-    if (num >= 10000) {
-      return "${(num / 10000.0).toStringAsFixed(1)}万";
-    }
-    return num.toString();
+    return num.humanizedCompact(locale: 'zh_CN');
   }
 
   /// 检查相册权限

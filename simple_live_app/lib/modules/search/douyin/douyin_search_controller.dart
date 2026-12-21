@@ -66,7 +66,10 @@ class DouyinSearchController extends BaseController {
   }
 
   void openBrowser() {
-    launchUrlString(searchUrl);
+    launchUrlString(
+      searchUrl,
+      mode: LaunchMode.externalApplication,
+    );
     Get.offAndToNamed(RoutePath.kTools);
   }
 }

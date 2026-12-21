@@ -77,7 +77,6 @@ void main() {
         PlayerActionId.danmakuSettings,
         PlayerActionId.line,
         PlayerActionId.scale,
-        PlayerActionId.closeTile,
         PlayerActionId.share,
         PlayerActionId.copyUrl,
         PlayerActionId.openApp,

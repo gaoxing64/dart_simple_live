@@ -24,7 +24,7 @@ void main() {
       expect(w.difference(f), isEmpty, reason: '窗口化不该有全屏没有的动作');
     });
 
-    test('结构项不是动作：任何宿主都不进动作清单，默认左上角只有全屏有返回/标题', () {
+    test('结构项独立于动作清单，四个宿主默认都有返回', () {
       for (final host in PlayerHost.values) {
         final layout = resolvePlayerActions(
           host: host,
@@ -50,7 +50,7 @@ void main() {
         }
         expect(
           layout.topLeft.map((a) => a.id).toList(),
-          host == PlayerHost.fullscreen ? [PlayerActionId.back, PlayerActionId.title] : isEmpty,
+          host == PlayerHost.fullscreen ? [PlayerActionId.back, PlayerActionId.title] : [PlayerActionId.back],
           reason: '$host 的左上角',
         );
         // 默认永远画「更多」；用户把 more 从自定义布局里删掉才为 false。
@@ -108,17 +108,11 @@ void main() {
       );
     });
 
-    test('没有顶栏的宿主（小窗／格子）顶簇恒空，件留在底栏／胶囊', () {
-      for (final host in [PlayerHost.smallWindow, PlayerHost.tile]) {
-        final l = resolvePlayerActions(host: host, availableWidth: 360);
-        expect(l.topBar, isEmpty, reason: '$host 不该有右上簇');
+    test('紧凑宿主也有独立顶栏', () {
+      for (final host in [PlayerHost.tile, PlayerHost.smallWindow]) {
+        final layout = resolvePlayerActions(host: host, availableWidth: 240);
+        expect(layout.topBar.single.id, host == PlayerHost.tile ? PlayerActionId.pick : PlayerActionId.smallWindow);
       }
-      // 小窗里那颗「退出小窗」必须在底栏，不能因带 placeInTopBar 就两头都不在。
-      final pip = resolvePlayerActions(
-        host: PlayerHost.smallWindow,
-        availableWidth: 360,
-      );
-      expect(pip.bar.map((e) => e.id), contains(PlayerActionId.smallWindow));
     });
 
     test('截图／画面尺寸／小窗在窗口化与全屏都必须在场', () {
@@ -151,7 +145,7 @@ void main() {
       expect(narrow.bar.length, lessThan(wide.bar.length));
     });
 
-    test('音量任何宽度、全屏的换台任何宽度都保持平铺，不沉进 ⋮', () {
+    test('优先保证音量，空间允许时保留换台', () {
       // 音量与全屏换台保持平铺，不随窄宽收纳进 ⋮。
       for (final host in PlayerHost.values) {
         for (final width in [0.0, 120.0, 240.0, 320.0, 400.0, 1200.0]) {
@@ -161,7 +155,7 @@ void main() {
             contains(PlayerActionId.volume),
             reason: '$host 宽 $width 时音量被收进了 ⋮',
           );
-          if (host == PlayerHost.fullscreen) {
+          if (host == PlayerHost.fullscreen && width >= 120) {
             expect(
               _flat(l),
               contains(PlayerActionId.pick),
@@ -179,18 +173,12 @@ void main() {
   });
 
   group('格子', () {
-    // 播放/暂停与刷新同档：窗口化／全屏常驻平铺，小窗／格子收进 ⋮——
-    // 格子胶囊的宽度预算（224px）容不下第六颗平铺按钮。
-    test('格子里播放/暂停进 ⋮，不占胶囊宽度', () {
-      final l = resolvePlayerActions(
-        host: PlayerHost.tile,
-        availableWidth: double.infinity,
-        canCloseTile: true,
-      );
-      expect(l.bar.map((e) => e.id), isNot(contains(PlayerActionId.playPause)));
-      expect(l.overflow.map((e) => e.id), contains(PlayerActionId.playPause));
+    test('多开每路默认可播放与关闭', () {
+      final layout = resolvePlayerActions(host: PlayerHost.tile, availableWidth: 240);
+      expect(layout.bar.first.id, PlayerActionId.playPause);
+      expect(layout.topLeft.single.id, PlayerActionId.back);
+      expect(PlayerActionId.values.map((a) => a.name), isNot(contains('closeTile')));
     });
-
     test('格子永不给窗口级动作', () {
       final ids = _all(
         resolvePlayerActions(host: PlayerHost.tile, availableWidth: 240),
@@ -202,37 +190,16 @@ void main() {
       expect(PlayerActionId.values.map((e) => e.name), isNot(contains('lock')));
     });
 
-    test('关闭这一路只在可关时出现', () {
-      expect(
-        _all(
-          resolvePlayerActions(
-            host: PlayerHost.tile,
-            availableWidth: 400,
-            canCloseTile: true,
-          ),
-        ).contains(PlayerActionId.closeTile),
-        isTrue,
-      );
-      expect(
-        _all(resolvePlayerActions(host: PlayerHost.tile, availableWidth: 400)).contains(PlayerActionId.closeTile),
-        isFalse,
-      );
-    });
-
     test('格子平铺 core 五件（含 ▾ 换台），低频动作全在 ⋮ 里', () {
       final l = resolvePlayerActions(
         host: PlayerHost.tile,
         availableWidth: 240,
-        canCloseTile: true,
       );
       expect(l.bar.map((e) => e.id).toSet(), {
-        PlayerActionId.danmakuToggle,
+        PlayerActionId.danmakuSettings,
         PlayerActionId.volume,
-        PlayerActionId.pick,
-        // 画面尺寸占掉全屏那颗的位置：胶囊只放得下五件 chrome，
-        // 全屏仍有双击与 ⋮ 两个入口。
+        PlayerActionId.playPause,
         PlayerActionId.scale,
-        PlayerActionId.closeTile,
       });
       expect(l.overflow.map((e) => e.id), contains(PlayerActionId.refresh));
       expect(l.overflow.map((e) => e.id), contains(PlayerActionId.quality));
@@ -247,9 +214,8 @@ void main() {
         availableWidth: 360,
       );
       expect(l.bar.map((e) => e.id).toSet(), {
-        PlayerActionId.smallWindow,
         PlayerActionId.fullscreenToggle,
-        PlayerActionId.danmakuToggle,
+        PlayerActionId.danmakuSettings,
         PlayerActionId.volume,
         PlayerActionId.scale,
       });
@@ -259,15 +225,31 @@ void main() {
   });
 
   group('常驻兜底与收纳', () {
-    test('core 动作任何宽度下都留在条带里', () {
+    test('宽屏默认只保留一个清晰度与线路入口，左侧保留播放与弹幕设置', () {
+      final layout = resolvePlayerActions(
+        host: PlayerHost.fullscreen,
+        availableWidth: 1200,
+      );
+      expect(
+        layout.bar.where((action) => action.rightSide).map((action) => action.id),
+        containsAll([PlayerActionId.quality]),
+      );
+      expect(layout.bar.map((action) => action.id), isNot(contains(PlayerActionId.line)));
+      expect(
+        layout.bar.where((action) => !action.rightSide).map((action) => action.id),
+        containsAll([PlayerActionId.playPause, PlayerActionId.danmakuSettings]),
+      );
+    });
+
+    test('标准宽度下保留主要控件', () {
       const core = {
         PlayerActionId.playPause,
-        PlayerActionId.danmakuToggle,
+        PlayerActionId.danmakuSettings,
         PlayerActionId.volume,
         PlayerActionId.fullscreenToggle,
         PlayerActionId.refresh,
       };
-      for (final width in [0.0, 120.0, 400.0, 1200.0, 4000.0]) {
+      for (final width in [200.0, 400.0, 1200.0, 4000.0]) {
         final ids = resolvePlayerActions(
           host: PlayerHost.windowed,
           availableWidth: width,
@@ -294,10 +276,8 @@ void main() {
         availableWidth: 1200,
         isVertical: true,
       );
-      for (final id in [PlayerActionId.quality, PlayerActionId.line]) {
-        expect(l.bar.map((e) => e.id), isNot(contains(id)));
-        expect(l.overflow.map((e) => e.id), contains(id));
-      }
+      expect(l.bar.map((e) => e.id), isNot(contains(PlayerActionId.quality)));
+      expect(l.overflow.map((e) => e.id), contains(PlayerActionId.quality));
     });
 
     test('没有清晰度/线路数据时该动作不提供', () {
@@ -311,6 +291,7 @@ void main() {
       // bar、只把 line 挪走」这类镜像 bug，所以取全集 _all 来断言。
       final ids = _all(l);
       expect(ids, isNot(contains(PlayerActionId.quality)));
+      expect(ids, isNot(contains(PlayerActionId.danmakuToggle)));
       expect(ids, isNot(contains(PlayerActionId.line)));
     });
 
@@ -372,11 +353,9 @@ void main() {
       expect(rows.map((e) => e.id).toList(), [
         PlayerActionId.playPause,
         PlayerActionId.refresh,
-        PlayerActionId.danmakuToggle,
         PlayerActionId.danmakuSettings,
         PlayerActionId.screenshot,
         PlayerActionId.quality,
-        PlayerActionId.line,
         PlayerActionId.scale,
         PlayerActionId.smallWindow,
         PlayerActionId.fullscreenToggle,
@@ -405,11 +384,9 @@ void main() {
       expect(rows.map((e) => e.title).toList(), [
         "播放/暂停",
         "刷新",
-        "弹幕",
         "弹幕设置",
         "截图",
-        "切换清晰度",
-        "切换线路",
+        "清晰度与线路",
         "画面尺寸",
         "小窗播放",
         "全屏",
@@ -489,7 +466,6 @@ void main() {
       final touch = resolvePlayerActions(
         host: PlayerHost.tile,
         availableWidth: 240,
-        canCloseTile: true,
         isTouch: true,
       );
       expect(touch.overflow.map((e) => e.id), contains(PlayerActionId.muteTile));
@@ -510,12 +486,10 @@ void main() {
         final desktop = resolvePlayerActions(
           host: host,
           availableWidth: 400,
-          canCloseTile: true,
         );
         final explicit = resolvePlayerActions(
           host: host,
           availableWidth: 400,
-          canCloseTile: true,
           isTouch: false,
         );
         expect(

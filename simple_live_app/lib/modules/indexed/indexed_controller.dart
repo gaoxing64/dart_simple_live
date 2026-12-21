@@ -16,6 +16,7 @@ import 'package:simple_live_app/modules/follow_user/follow_user_controller.dart'
 import 'package:simple_live_app/modules/follow_user/follow_user_page.dart';
 import 'package:simple_live_app/modules/mine/mine_page.dart';
 import 'package:simple_live_app/routes/route_path.dart';
+import 'package:simple_live_app/services/changelog_service.dart';
 import 'package:simple_live_app/widgets/collapsible_top_bar_scaffold.dart';
 import 'package:simple_live_app/widgets/keep_alive_wrapper.dart';
 
@@ -328,7 +329,12 @@ class IndexedController extends GetxController with GetSingleTickerProviderState
 
   @override
   void onInit() {
-    Future.delayed(Duration.zero, showFirstRun);
+    Future.delayed(Duration.zero, () async {
+      await showFirstRun();
+      if (Get.isRegistered<ChangelogService>()) {
+        await Get.find<ChangelogService>().showIfNeeded();
+      }
+    });
     items.value = AppSettingsController.instance.homeSort.map((key) => Constant.allHomePages[key]!).toList();
     // 占位数量跟随 items：PageView 的子项数必须与导航项一一对应，
     // 否则 jumpToPage 会越界
@@ -357,7 +363,7 @@ class IndexedController extends GetxController with GetSingleTickerProviderState
     super.onClose();
   }
 
-  void showFirstRun() async {
+  Future<void> showFirstRun() async {
     var settingsController = Get.find<AppSettingsController>();
     if (settingsController.firstRun) {
       settingsController.setNoFirstRun();

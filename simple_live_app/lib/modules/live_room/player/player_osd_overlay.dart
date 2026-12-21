@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatf
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_osd_widgets.dart';
@@ -240,9 +241,7 @@ class _PlayerOsdOverlayState extends State<PlayerOsdOverlay> {
   }
 
   String _fmtCount(int n) {
-    if (n >= 100000000) return '${(n / 100000000).toStringAsFixed(1)}亿';
-    if (n >= 10000) return '${(n / 10000).toStringAsFixed(1)}万';
-    return '$n';
+    return n.humanizedCompact(locale: 'zh_CN');
   }
 
   static const Map<String, String> _codecNames = {

@@ -40,10 +40,14 @@ class DanmuSettingsPage extends StatelessWidget {
 class DanmuSettingsView extends GetView<AppSettingsController> {
   final Function()? onTapDanmuShield;
   final DanmakuController? danmakuController;
+  final RxBool? liveDanmuEnabled;
+  final ValueChanged<bool>? onLiveDanmuChanged;
 
   const DanmuSettingsView({
     this.onTapDanmuShield,
     this.danmakuController,
+    this.liveDanmuEnabled,
+    this.onLiveDanmuChanged,
     super.key,
   });
 
@@ -81,15 +85,25 @@ class DanmuSettingsView extends GetView<AppSettingsController> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Obx(
-                () => SettingsSwitch(
-                  title: "默认开关",
-                  value: controller.danmuEnable.value,
-                  onChanged: (e) {
-                    controller.setDanmuEnable(e);
-                  },
+              if (liveDanmuEnabled != null)
+                Obx(
+                  () => SettingsSwitch(
+                    title: "弹幕开关",
+                    subtitle: "仅切换当前播放窗格，不改全局默认设置",
+                    value: liveDanmuEnabled!.value,
+                    onChanged: (value) => onLiveDanmuChanged?.call(value),
+                  ),
+                )
+              else
+                Obx(
+                  () => SettingsSwitch(
+                    title: "默认开关",
+                    value: controller.danmuEnable.value,
+                    onChanged: (e) {
+                      controller.setDanmuEnable(e);
+                    },
+                  ),
                 ),
-              ),
               AppStyle.divider,
               Obx(
                 () => SettingsSwitch(

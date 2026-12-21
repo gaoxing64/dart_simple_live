@@ -12,6 +12,7 @@ import 'package:simple_live_app/modules/follow_user/follow_user_page.dart';
 import 'package:simple_live_app/modules/indexed/indexed_controller.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/live_room_page.dart';
+import 'package:simple_live_app/modules/live_room/multi_play/multi_play_session.dart';
 import 'package:simple_live_app/modules/mine/account/account_controller.dart';
 import 'package:simple_live_app/modules/mine/account/account_page.dart';
 import 'package:simple_live_app/modules/mine/account/bilibili/web_login_controller.dart';
@@ -111,15 +112,15 @@ class AppPages {
     //直播间
     GetPage(
       name: RoutePath.kLiveRoomDetail,
-      page: () => const LiveRoomPage(),
+      page: () => const LiveRoomRoute(),
       binding: BindingsBuilder.put(() {
         // 参数统一走 LiveRoomRouteArgs（见 AppNavigator.toLiveRoomDetail）
         final args = Get.arguments as LiveRoomRouteArgs;
-        return LiveRoomController(
+        return LiveRoomSessionController(LiveRoomController(
           pSite: args.site,
           pRoomId: args.roomId,
           together: args.together,
-        );
+        ));
       }),
     ),
     //弹幕设置

@@ -1,5 +1,7 @@
 package com.golive.app
 
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -25,5 +27,27 @@ class MainActivity : AudioServiceActivity() {
                 }
             }
         }
+        MethodChannel(messenger, "com.golive.app/playback_ui", StandardMethodCodec.INSTANCE)
+            .setMethodCallHandler { call, result ->
+                if (call.method != "getPlaybackHost") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val uiModeType = resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK
+                val automotive = packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)
+                val carMode = uiModeType == Configuration.UI_MODE_TYPE_CAR
+                val dockedMode = uiModeType == Configuration.UI_MODE_TYPE_DESK
+                result.success(
+                    mapOf(
+                        "hostTransportHud" to (automotive || carMode || dockedMode),
+                        "kind" to when {
+                            automotive -> "automotive"
+                            carMode -> "car"
+                            dockedMode -> "desk"
+                            else -> "none"
+                        }
+                    )
+                )
+            }
     }
 }

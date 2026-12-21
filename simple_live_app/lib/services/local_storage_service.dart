@@ -8,6 +8,12 @@ class LocalStorageService extends GetxService {
   /// 首次运行
   static const String kFirstRun = "FirstRun";
 
+  /// 最近一次已经查看过更新内容的版本。
+  static const String kLastSeenVersion = "LastSeenVersion";
+
+  /// 观看记录滑删提示是否已经播放。
+  static const String kHistorySwipeHintShown = "HistorySwipeHintShown";
+
   /// 缩放模式
   static const String kPlayerScaleMode = "ScaleMode";
 

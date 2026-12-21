@@ -14,7 +14,6 @@
 library;
 
 import 'dart:io';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
@@ -28,112 +27,22 @@ import 'package:simple_live_app/widgets/m3e_loading_indicator.dart';
 
 /// [rightPanel]＝这份清单开成右侧面板还是底部抽屉（判据在调用方，见文件头约定）。
 /// 默认 true：移动横屏全屏与桌面全屏／小窗／格子都吃默认，只有桌面窗口化显式传 false。
-void showLinesInfo(LiveRoomController controller, {bool rightPanel = true}) {
-  if (controller.isVertical.value || !rightPanel) {
-    controller.showPlayUrlsSheet();
-    return;
-  }
-  Utils.showRightDialog(
-    title: "线路",
-    child: ListView.builder(
-      padding: EdgeInsets.zero,
-      itemCount: controller.playUrls.length,
-      itemBuilder: (_, i) {
-        return ListTile(
-          selected: controller.currentLineIndex == i,
-          title: Text.rich(
-            TextSpan(
-              text: "线路${i + 1}",
-              children: [
-                WidgetSpan(
-                    child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: AppStyle.radius4,
-                    border: Border.all(
-                      color: Colors.grey,
-                    ),
-                  ),
-                  padding: AppStyle.edgeInsetsH4,
-                  margin: AppStyle.edgeInsetsL8,
-                  child: Text(
-                    controller.lineKindLabel(i),
-                    style: const TextStyle(
-                      fontSize: 12,
-                    ),
-                  ),
-                )),
-              ],
-            ),
-            style: const TextStyle(fontSize: 14),
-          ),
-          subtitle: controller.lineHost(i).isEmpty
-              ? null
-              : Text(
-                  controller.lineHost(i),
-                  style: const TextStyle(fontSize: 11),
-                  overflow: TextOverflow.ellipsis,
-                ),
-          minLeadingWidth: 16,
-          onTap: () {
-            Utils.hideRightDialog();
-            //controller.currentLineIndex = i;
-            //controller.setPlayer();
-            controller.changePlayLine(i);
-          },
-        );
-      },
-    ),
-  );
-}
+void showLinesInfo(LiveRoomController controller, {bool rightPanel = true}) =>
+    showQualityLineInfo(controller, rightPanel: rightPanel);
 
-void showQualitesInfo(
-  LiveRoomController controller, {
-  bool rightPanel = true,
-}) {
+void showQualitesInfo(LiveRoomController controller, {bool rightPanel = true}) =>
+    showQualityLineInfo(controller, rightPanel: rightPanel);
+
+/// 清晰度与线路共用一个面板，内部按两个分区分别选择。
+void showQualityLineInfo(LiveRoomController controller, {bool rightPanel = true}) {
   if (controller.isVertical.value || !rightPanel) {
-    controller.showQualitySheet();
+    controller.showQualityLineSheet();
     return;
   }
   Utils.showRightDialog(
     title: kQualityPanelTitle,
-    child: ListView.builder(
-      padding: EdgeInsets.zero,
-      itemCount: controller.qualities.length,
-      itemBuilder: (_, i) {
-        var item = controller.qualities[i];
-        return ListTile(
-          selected: controller.currentQuality == i,
-          title: Text(
-            item.quality,
-            style: const TextStyle(fontSize: 14),
-          ),
-          minLeadingWidth: 16,
-          trailing: IconButton(
-            tooltip: "复制直链",
-            icon: const Icon(Icons.copy),
-            onPressed: () async {
-              try {
-                var playUrl =
-                    await controller.site.liveSite.getPlayUrls(detail: controller.detail.value!, quality: item);
-                if (playUrl.urls.isNotEmpty) {
-                  Utils.copyToClipboard(playUrl.urls.first);
-                  SmartDialog.showToast("已复制直链");
-                } else {
-                  SmartDialog.showToast("无法获取播放链接");
-                }
-              } catch (e) {
-                SmartDialog.showToast("获取直链失败: $e");
-              }
-            },
-          ),
-          onTap: () {
-            Utils.hideRightDialog();
-            controller.currentQuality = i;
-            controller.getPlayUrl();
-          },
-        );
-      },
-    ),
+    width: 360,
+    child: controller.buildQualityLineList(onDismiss: Utils.hideRightDialog),
   );
 }
 
@@ -219,11 +128,8 @@ void showScaleModeInfo(
 /// 标题写在两处就会出现「改了一处、另一处再也认不出」。
 const String kFollowUserPanelTitle = "关注列表";
 
-/// 清晰度右侧面板的标题（快捷键 `Q` 靠它判断「再按一次是收起」）。
-///
-/// 底部抽屉那份标题是「切换清晰度」（见 `LiveRoomController.showQualitySheet`），
-/// 两者容器不同、标题也不必强行一致；抽屉内部另认键，不走这个常量。
-const String kQualityPanelTitle = "清晰度";
+/// 清晰度与线路面板标题（快捷键 `Q` 靠它判断「再按一次是收起」）。
+const String kQualityPanelTitle = "清晰度与线路";
 
 /// 换台/关注列表面板（全屏与多开格使用，窗口化无此入口）。
 /// 行点击走 `resetRoom` 替换当前这一路，与 `showFollowUserSheet` 的多开加入语义区分。

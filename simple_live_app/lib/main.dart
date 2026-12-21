@@ -31,6 +31,7 @@ import 'package:simple_live_app/modules/settings/appstyle_settings/appstyle_sett
 import 'package:simple_live_app/routes/app_analytics_observer.dart';
 import 'package:simple_live_app/routes/app_pages.dart';
 import 'package:simple_live_app/routes/route_path.dart';
+import 'package:simple_live_app/services/changelog_service.dart';
 import 'package:simple_live_app/services/db_service.dart';
 import 'package:simple_live_app/services/firebase_service.dart' as app;
 import 'package:simple_live_app/services/follow_block_service.dart';
@@ -40,6 +41,7 @@ import 'package:simple_live_app/services/local_storage_service.dart';
 import 'package:simple_live_app/services/migration_service.dart';
 import 'package:simple_live_app/services/platform_service.dart';
 import 'package:simple_live_app/services/playback/live_playback_audio_handler.dart';
+import 'package:simple_live_app/services/playback/system_playback_hud.dart';
 import 'package:simple_live_app/services/screen_awake_service.dart';
 import 'package:simple_live_app/services/stream_relay/stream_relay_service.dart';
 import 'package:simple_live_app/services/sync_service.dart';
@@ -86,6 +88,7 @@ void main(List<String> arguments) async {
   // 系统媒体控制：AudioService.init 必须在 runApp 之前，且要等 Get.put 那批服务就位。
   // 五端各自走 audio_service 的平台实现（Android MediaSession / Apple Now Playing /
   // Windows SMTC / Linux MPRIS）；失败只降级成「没有系统媒体控制」，不挡启动。
+  await SystemPlaybackHud.refresh();
   await initLivePlaybackAudioHandler();
   await initWindow();
 
@@ -242,6 +245,7 @@ Future initServices() async {
   await Get.put(DBService()).init();
   //初始化设置控制器
   await Get.put(AppSettingsController()).onInit();
+  await Get.put(ChangelogService()).init();
 
   await Get.put(AppStyleSettingController()).init();
 
@@ -427,7 +431,10 @@ class _MyAppState extends State<MyApp> {
             Log.writeLog(text, (isError ?? false) ? Level.error : Level.info);
           },
           //debugShowCheckedModeBanner: false,
-          navigatorObservers: [FlutterSmartDialog.observer, if (Platform.isAndroid) AppAnalyticsObserver.observer],
+          navigatorObservers: [
+            FlutterSmartDialog.observer,
+            if (Platform.isAndroid || Platform.isIOS) AppAnalyticsObserver.observer,
+          ],
           builder: FlutterSmartDialog.init(
             loadingBuilder: ((msg) => const AppLoaddingWidget()),
             //字体大小不跟随系统变化

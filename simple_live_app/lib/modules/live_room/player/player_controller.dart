@@ -665,6 +665,7 @@ mixin PlayerStateMixin on PlayerMixin {
   RxString bottomTipText = "".obs;
 
   /// 自动隐藏控制器计时器
+  final editingLayout = false.obs;
   Timer? hideControlsTimer;
 
   /// 自动隐藏提示计时器
@@ -707,6 +708,7 @@ mixin PlayerStateMixin on PlayerMixin {
   void resetHideControlsTimer() {
     hideControlsTimer?.cancel();
     if (draggingTimeShift) return;
+    if (editingLayout.value) return;
 
     hideControlsTimer = Timer(
       const Duration(
@@ -1676,11 +1678,7 @@ class PlayerController extends BaseController
       isVertical.value = (player.state.height ?? 9) > (player.state.width ?? 16);
     });
     // Esc 是窗口级操作：多开时四路都订阅会让一次 Esc 在每一格上都退一次全屏
-    if (allowsWindowOps) {
-      _escSubscription = EventBus.instance.listen(EventBus.kEscapePressed, (event) {
-        exitFull();
-      });
-    }
+    if (allowsWindowOps) bindPageEvents();
     _volumeNormalizeSubscription = EventBus.instance.listen(
       EventBus.kVolumeNormalizeChanged,
       (event) {
@@ -1693,9 +1691,15 @@ class PlayerController extends BaseController
         applyPlayerMaxVolume();
       },
     );
-    // OSD 是页面级的东西，只有主格需要收尾；多开时四格都订阅会让一次切换
-// 触发 4 次探测（缺 Lua 时还会弹 4 条回退提示）。
+  }
+
+  void bindPageEvents() {
+    _escSubscription?.cancel();
+    _escSubscription = EventBus.instance.listen(EventBus.kEscapePressed, (_) {
+      if (!editingLayout.value) exitFull();
+    });
     if (allowsWindowOps) {
+      _osdBackendSubscription?.cancel();
       _osdBackendSubscription = EventBus.instance.listen(
         EventBus.kOSDBackendChanged,
         (event) async {
@@ -1721,6 +1725,28 @@ class PlayerController extends BaseController
         },
       );
     }
+  }
+
+  /// 窗口属于路由，接任的播放器沿用原窗口的全屏还原点。
+  void inheritWindowState(PlayerController previous) {
+    fullScreenState.value = previous.fullScreenState.value;
+    windowMaxState.value = previous.windowMaxState.value;
+    smallWindowState.value = previous.smallWindowState.value;
+    if (smallWindowState.value) {
+      // 小窗的系统约束和置顶属于窗口，不随被关闭的播放器释放。
+      // 先转交标志，旧实例收尾时就不会再退出新实例仍在使用的窗口。
+      previous.smallWindowState.value = false;
+      if (WindowService.instance.pipAspectLocked) {
+        _bindPipAspectListener();
+      }
+    }
+    lockControlsState.value = previous.lockControlsState.value;
+    _lastWindowPosition = previous._lastWindowPosition;
+    _lastWindowSize = previous._lastWindowSize;
+    _lastWindowMaximized = previous._lastWindowMaximized;
+    _normalGeometryCaptured = previous._normalGeometryCaptured;
+    _osFullScreenApplied = previous._osFullScreenApplied;
+    bindPageEvents();
   }
 
   void disposeStream() {
@@ -1921,15 +1947,17 @@ class PlayerController extends BaseController
   @override
   void onClose() async {
     Log.w("播放器关闭");
-    hideControlsTimer?.cancel();
     centerTipTimer?.cancel();
+    hideControlsTimer?.cancel();
+    hideSeekTipTimer?.cancel();
+    hidevolumeTimer?.cancel();
     if (smallWindowState.value) {
       await exitSmallWindow();
     }
     _unbindPipAspectListener();
     disposeStream();
     disposeDanmakuController();
-    await resetSystem();
+    if (allowsWindowOps) await resetSystem();
     // todo: https://github.com/media-kit/media-kit/issues/1443
     // only in debug mode
     await player.dispose();

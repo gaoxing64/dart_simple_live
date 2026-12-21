@@ -39,7 +39,7 @@ void main() {
 
       expect(groups[0].key, 'day_2026-12-07');
       expect(groups[0].title, '今天');
-      expect(groups[0].subtitle, '12月7日 周一');
+      expect(groups[0].subtitle, '12月7日 星期一');
       expect(groups[0].chipLabel, '今天');
       expect(groups[0].isToday, isTrue);
       expect(groups[0].granularity, HistoryGroupGranularity.day);
@@ -47,19 +47,19 @@ void main() {
 
       expect(groups[1].key, 'day_2026-12-06');
       expect(groups[1].title, '昨天');
-      expect(groups[1].subtitle, '12月6日 周日');
+      expect(groups[1].subtitle, '12月6日 星期日');
       expect(groups[1].isToday, isFalse);
       expect(groups[1].granularity, HistoryGroupGranularity.day);
       expect(groups[1].items.map((e) => e.id), ['y1']);
 
       expect(groups[2].key, 'day_2026-12-05');
       expect(groups[2].title, '前天');
-      expect(groups[2].subtitle, '12月5日 周六');
+      expect(groups[2].subtitle, '12月5日 星期六');
       expect(groups[2].granularity, HistoryGroupGranularity.day);
 
       expect(groups[3].key, 'day_2026-12-02');
       expect(groups[3].title, '12月2日');
-      expect(groups[3].subtitle, '周三');
+      expect(groups[3].subtitle, '星期三');
       expect(groups[3].granularity, HistoryGroupGranularity.day);
 
       expect(groups[4].key, 'month_2026-11');
@@ -84,7 +84,7 @@ void main() {
       final groups = groupHistoriesByDate(records, now: newYearNow);
       expect(groups.length, 1);
       expect(groups.first.title, '2026年12月29日');
-      expect(groups.first.subtitle, '周二');
+      expect(groups.first.subtitle, '星期二');
       expect(groups.first.granularity, HistoryGroupGranularity.day);
     });
 

@@ -120,36 +120,22 @@ void invokePlayerAction({
       // 桌面单播放那颗音量颗绑的是总音量，不走这里。
       // 居中提示也由同一条方法给出：多开格子的浮层已由 `MultiPlayTile` 挂上。
       VolumeTarget.tile(target).toggleMute();
-    case PlayerActionId.closeTile:
-      break;
     case PlayerActionId.title:
       // 标题是纯展示项，不进动作清单；真被误派发也什么都不做。
       break;
     case PlayerActionId.back:
-      // 返回键由 renderer 直接驱动 exitFull，不进 `⋮`。
-      break;
+      PlayerActionDispatcher.back(host, page, target);
     case PlayerActionId.more:
       // 「更多」按钮由 renderer 单独画，本身不派发动作。
       break;
   }
 }
 
-/// `⋮` 抽屉真正会列出来的行。
-///
-/// **[items] 与抽屉内容之间的唯一判定**：`volume` 是带浮层的锚定件、`closeTile` 需要格子的
-/// index，两类在 `invokePlayerAction` 里刻意是 no-op（见那里的注释），放进抽屉就是
-/// 「看得见、点了没反应」的死行，所以要滤掉。
-///
-/// `pick`（换台）**不在过滤名单里**：它现在是一条普通的「点开右侧面板」动作，
-/// 与清晰度／线路同类，抽屉里那一行点了有真实去处。
-///
-/// WHY 对外暴露：条带上的 `⋮` 按钮和 `showActionMenu` 必须用同一个问句决定「有没有东西可看」。
-/// 各自判一次就会分叉——窄窗口把某件挤进 overflow 时，`overflow.isNotEmpty` 为真、
-/// 滤完为空，于是画出一颗点了什么都不发生的 `⋮`。可见性用这个函数算，两处永不打架。
+/// 音量需要播放器内的滑块锚点。
 List<PlayerAction> actionableMenuItems(List<PlayerAction> items) {
   return items
       .where(
-        (item) => item.id != PlayerActionId.volume && item.id != PlayerActionId.closeTile,
+        (item) => item.id != PlayerActionId.volume,
       )
       .toList();
 }
@@ -168,14 +154,28 @@ void showActionMenu({
   required List<PlayerAction> items,
   required bool rightPanel,
   required void Function(PlayerActionId) onSelect,
+  VoidCallback? onCustomize,
 }) {
   final rows = actionableMenuItems(items);
-  if (rows.isEmpty) {
+  if (rows.isEmpty && onCustomize == null) {
     return;
   }
   final list = ListView(
     padding: EdgeInsets.zero,
     children: [
+      if (onCustomize != null)
+        ListTile(
+          leading: const Icon(Icons.dashboard_customize_outlined),
+          title: const Text('自定义 OSC'),
+          onTap: () {
+            if (rightPanel) {
+              Utils.hideRightDialog();
+            } else {
+              Get.back();
+            }
+            onCustomize();
+          },
+        ),
       for (final item in rows)
         ListTile(
           leading: Icon(playerActionIcon(item.id)),
@@ -216,7 +216,6 @@ IconData playerActionIcon(PlayerActionId id) {
     PlayerActionId.scale => Icons.aspect_ratio_outlined,
     PlayerActionId.smallWindow => Icons.picture_in_picture,
     PlayerActionId.fullscreenToggle => Icons.fullscreen,
-    PlayerActionId.closeTile => Icons.close,
     PlayerActionId.debugInfo => Icons.info_outline_rounded,
     PlayerActionId.autoExit => Icons.timer_outlined,
     PlayerActionId.share => Icons.share,
@@ -355,4 +354,26 @@ void pickFollowUser(LiveRoomController target, FollowUser user) {
     return;
   }
   target.multiPlay.replaceTileRoom(target, site, user.roomId);
+}
+
+abstract final class PlayerActionDispatcher {
+  static String backLabel(PlayerHost host) => switch (host) {
+        PlayerHost.windowed => '返回',
+        PlayerHost.fullscreen => '退出全屏',
+        PlayerHost.smallWindow => '退出小窗',
+        PlayerHost.tile => '关闭这一路',
+      };
+
+  static void back(PlayerHost host, LiveRoomController page, LiveRoomController target) {
+    switch (host) {
+      case PlayerHost.windowed:
+        Utils.appBack();
+      case PlayerHost.fullscreen:
+        page.exitFull();
+      case PlayerHost.smallWindow:
+        page.exitSmallWindow();
+      case PlayerHost.tile:
+        page.multiPlay.removeTile(target);
+    }
+  }
 }

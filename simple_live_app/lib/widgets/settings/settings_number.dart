@@ -2,7 +2,9 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
+import 'package:simple_live_app/widgets/spring_bottom_sheet.dart';
 
 class SettingsNumber extends StatelessWidget {
   final String title;
@@ -112,11 +114,8 @@ class SettingsNumber extends StatelessWidget {
   void openSilder(BuildContext context) {
     FocusManager.instance.primaryFocus?.unfocus();
     final newValue = value.obs;
-    showModalBottomSheet(
+    showSpringBottomSheet<void>(
       context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      constraints: const BoxConstraints(maxWidth: 520),
       builder: (sheetContext) {
         final theme = Theme.of(sheetContext);
         final scheme = theme.colorScheme;
@@ -141,7 +140,7 @@ class SettingsNumber extends StatelessWidget {
                         borderRadius: M3EShape.radiusFull,
                       ),
                       child: Text(
-                        "${newValue.value}$unit",
+                        "${newValue.value.humanizedCount(locale: 'zh_CN')}$unit",
                         style: theme.textTheme.titleSmall?.copyWith(
                           color: scheme.onSecondaryContainer,
                           fontFeatures: kTabularFigures,

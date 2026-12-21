@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
-import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -9,8 +8,7 @@ import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
-import 'package:simple_live_app/modules/live_room/player/live_time_shift_bar.dart';
-import 'package:simple_live_app/modules/live_room/player/player_action_bar.dart';
+import 'live_player_osd.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_mouse_gestures.dart';
@@ -20,9 +18,6 @@ import 'package:simple_live_app/models/shortcut_binding.dart';
 import 'package:simple_live_app/modules/settings/appstyle_settings/appstyle_setting_controller.dart';
 import 'package:simple_live_app/widgets/m3e_loading_indicator.dart';
 import 'package:window_manager/window_manager.dart';
-
-Widget _withTimeShift(PlayerActionBar bar, {required EdgeInsets padding}) =>
-    LiveTimeShiftBar(controller: bar.target.timeShift, host: bar.host, padding: padding, child: bar);
 
 /// 播放器内的加载浮层：M3E 变形图形 + 压暗遮罩。
 ///
@@ -72,22 +67,25 @@ Widget playerControls(
   LiveRoomController controller,
 ) {
   return Obx(() {
-    // 两端都用 resolver 驱动的条带；移动端保留自己的手势层与 builder 形态
-    // （竖屏没有顶栏、方向键/竖向拖动调音量），但动作清单与桌面同源。
-    if (Platform.isAndroid || Platform.isIOS) {
-      if (controller.fullScreenState.value) {
-        return buildFullControls(videoState, controller);
-      }
-      return buildControls(
-        videoState.context.orientation == Orientation.portrait,
-        videoState,
-        controller,
-      );
-    }
     return controller.fullScreenState.value
-        ? _buildDesktopFullControls(videoState, controller)
-        : _buildDesktopControls(videoState, controller);
+        ? buildFullControls(videoState, controller)
+        : _windowedControls(videoState, controller, desktop: AppSettingsController.isDesktop);
   });
+}
+
+/// Android 系统 PiP 的原生控件位于 Activity 之上，应用只提供纯视频层。
+///
+/// 桌面端的 `PlayerHost.smallWindow` 是应用自己的窗口化全屏，仍走自绘 OSD；
+/// 只有由系统接管的移动端 PiP 才返回空控件，避免拦截原生播放/关闭/全屏操作。
+Widget playerVideoControls(
+  VideoState videoState,
+  LiveRoomController controller, {
+  required bool systemManagedControls,
+}) {
+  if (systemManagedControls) {
+    return const SizedBox.shrink(key: ValueKey('player-system-managed-pip-controls'));
+  }
+  return playerControls(videoState, controller);
 }
 
 Widget buildDragToMoveArea({required Widget child}) {
@@ -153,566 +151,79 @@ Widget _wrapDesktopMouseGestures({
   );
 }
 
-/// 桌面窗口化的底栏：与全屏用同一份清单、同一个 renderer，只是没有顶栏。
-///
-/// WHY 外层用 `Obx` 而不是直接把 reactive 读取塞进 `LayoutBuilder.builder`：
-/// `Obx` 的自动订阅发生在它 builder 的**同步执行期**；`LayoutBuilder` 的 builder
-/// 是布局阶段才跑的，那时订阅窗口早就关了，塞进去的读取一个都订不上。于是清晰度列表
-/// 加载完（`qualities.assignAll`）、竖屏判定翻转都不会重算 layout，条带停在初始那份。
-/// 所以这里同步读 reactive 值，返回 `LayoutBuilder` 只做量宽这件非 reactive 的事。
-Widget _buildDesktopControls(VideoState videoState, LiveRoomController controller) {
-  return Obx(() {
-    final isVertical = controller.isVertical.value;
-    final hasQuality = controller.hasMultipleQualities;
-    final hasLine = controller.hasMultipleLines;
-    // 布局覆盖的读取留在本层 Obx：内层 LayoutBuilder 在布局阶段执行，在那里读 Rx
-    // 订不上（见下方 build 的同一说明）。设置里改过这个宿主就按用户的槽位排，
-    // 没改过仍走默认宽度策略。
-    final customLayout = AppSettingsController.instance.playerLayoutOverrideFor(
-      PlayerHost.windowed,
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // availableWidth 扣掉条带自己的左右内边距（各 12），否则 resolver 会按整窗宽
-        // 判「装得下」，实际渲染时被 Padding 再挤一次 → 平铺件溢出。
-        final layout = resolvePlayerActions(
-          host: PlayerHost.windowed,
-          availableWidth: constraints.maxWidth - 24,
-          isVertical: isVertical,
-          hasQuality: hasQuality,
-          hasLine: hasLine,
-          customLayout: customLayout,
-        );
-        return Stack(
-          children: [
-            Container(),
-            buildDanmuView(videoState, controller),
-            buildPlaybackOverlay(controller),
-            Positioned.fill(
-              // 桌面鼠标手势：右键＝应用内全屏（铺满窗口），竖向拖动与滚轮＝调音量。
-              // 窗口化没有 `DragToMoveArea`，裸跟踪模式不会抢内层 tap 的手势；
-              // 挂载策略统一在 `_wrapDesktopMouseGestures` 里，见那里的说明。
-              child: _wrapDesktopMouseGestures(
-                controller: controller,
-                host: PlayerHost.windowed,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onTap: controller.onTap,
-                  onDoubleTapDown: controller.onDoubleTap,
-                  child: MouseRegion(
-                    onEnter: controller.onEnter,
-                    child: Container(
-                      width: double.infinity,
-                      height: double.infinity,
-                      color: Colors.transparent,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            // 顶栏：窗口化与全屏保持一致的右上角动作簇及左上布局槽位。
-            Obx(
-              () => AnimatedPositioned(
-                left: 0,
-                right: 0,
-                top: controller.showControlsState.value ? 0 : -48,
-                duration: const Duration(milliseconds: 200),
-                child: Container(
-                  height: 48,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.bottomCenter,
-                      end: Alignment.topCenter,
-                      colors: [Colors.transparent, Colors.black87],
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      // 左上角：返回/标题都来自布局槽位（全屏默认 [返回, 标题]，
-                      // 窗口化默认空）。删掉谁，这里就少谁。
-                      Expanded(
-                        child: buildPlayerTopLeft(controller, layout.topLeft),
-                      ),
-                      AppStyle.hGap12,
-                      ...playerTopClusterItems(
-                        layout: layout,
-                        host: PlayerHost.windowed,
-                        target: controller,
-                        page: controller,
-                        textStyle: playerToolbarTextStyle(),
-                        onInteract: controller.showControls,
-                      ),
-                      if (layout.showMore)
-                        PlayerOverflowButton(
-                          host: PlayerHost.windowed,
-                          target: controller,
-                          page: controller,
-                          overflow: layout.overflow,
-                          // 页级 AppBar 那颗「更多」已并入这里：菜单列全集，
-                          // 条带上的件也留在菜单里当直达入口。
-                          menuItems: layout.all,
-                          placement: PlayerActionPlacement.top,
-                          buttonStyle: playerActionIconStyle(),
-                          onInteract: controller.showControls,
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            // 底栏：桌面窗口化此前用一坨硬编码 Row（含安卓可见性门），换成 resolver 驱动。
-            // 这里再套一层 Obx：滑入/滑出由 showControlsState 驱动，交互
-            // （onInteract→controller.showControls）把自动隐藏计时续上，与原来一致。
-            // 订阅必须写在本 Obx 的 builder 里（读 controller.showControlsState.value），
-            // 外层那个 Obx 只订了 layout 的输入。
-            Obx(
-              () => AnimatedPositioned(
-                left: 0,
-                right: 0,
-                bottom: controller.showControlsState.value ? 0 : -96,
-                duration: const Duration(milliseconds: 200),
-                // 底部渐变遮罩带，保证亮画面下白色控制图标清晰可见。
-                child: _withTimeShift(
-                  PlayerActionBar(
-                    host: PlayerHost.windowed,
-                    target: controller,
-                    page: controller,
-                    bar: layout.bar,
-                    overflow: layout.overflow,
-                    showMore: layout.showMore,
-                    textStyle: playerToolbarTextStyle(),
-                    onInteract: controller.showControls,
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                ),
-              ),
-            ),
-            Obx(
-              () => Offstage(
-                offstage: !controller.showGestureTip.value,
-                child: Center(child: buildPlayerCenterTip(controller)),
-              ),
-            ),
-            Positioned.fill(
-              child: buildOsdOverlay(videoState.context, controller),
-            ),
-          ],
-        );
-      },
-    );
-  });
+Widget _windowedControls(VideoState videoState, LiveRoomController controller, {required bool desktop}) {
+  final gestures = GestureDetector(
+    behavior: HitTestBehavior.translucent,
+    onTap: controller.onTap,
+    onDoubleTapDown: controller.onDoubleTap,
+    onVerticalDragStart: desktop ? null : controller.onVerticalDragStart,
+    onVerticalDragUpdate: desktop ? null : controller.onVerticalDragUpdate,
+    onVerticalDragEnd: desktop ? null : controller.onVerticalDragEnd,
+    child: MouseRegion(onEnter: controller.onEnter, child: const SizedBox.expand()),
+  );
+  return Stack(children: [
+    buildDanmuView(videoState, controller),
+    buildPlaybackOverlay(controller),
+    Positioned.fill(
+        child: desktop
+            ? _wrapDesktopMouseGestures(controller: controller, host: PlayerHost.windowed, child: gestures)
+            : gestures),
+    Positioned.fill(
+        child: LivePlayerOsd(
+            host: PlayerHost.windowed, page: controller, target: controller, onInteract: controller.showControls)),
+    Obx(() =>
+        Offstage(offstage: !controller.showGestureTip.value, child: Center(child: buildPlayerCenterTip(controller)))),
+    Positioned.fill(child: buildOsdOverlay(videoState.context, controller)),
+  ]);
 }
 
-/// 桌面全屏／小窗的底栏 + 顶栏 + 锁定 + 拖拽。
-///
-/// 小窗态：`host = smallWindow`，只画底栏（顶栏的返回/标题/顶栏动作在窗口级小窗里
-/// 没有落点，且会盖住画面），底栏动作集收成四件（退出小窗／全屏播放／弹幕／音量）+ ⋮。
-/// 全屏态：顶栏手排（要插返回键与标题，标题是容器结构不是动作），底栏走 renderer。
-/// 两个底栏宿主都用同一个 resolver 产物与同一个 `PlayerActionBar`，差别只在顶栏有无。
-///
-/// `host` 读 `smallWindowState`：它必须在外层 `Obx` 的 builder 里同步读（见
-/// `_buildDesktopControls` 的 WHY），否则从全屏进小窗（`fullScreenState` 恒 true，
-/// 外层 `playerControls` 不会重建）时 host 冻在 fullscreen、顶栏退不掉。
-Widget _buildDesktopFullControls(
-  VideoState videoState,
-  LiveRoomController controller,
-) {
-  var padding = MediaQuery.of(videoState.context).padding;
+Widget buildFullControls(VideoState videoState, LiveRoomController controller) {
+  final desktop = AppSettingsController.isDesktop;
   return Obx(() {
-    // 小窗 implies fullScreenState==true，所以 host 先判小窗再判全屏，否则小窗会错用
-    // 全屏宿主（顶栏冒出来、动作集也没收成四件）。
     final host = controller.smallWindowState.value ? PlayerHost.smallWindow : PlayerHost.fullscreen;
-    final isVertical = controller.isVertical.value;
-    final hasQuality = controller.hasMultipleQualities;
-    final hasLine = controller.hasMultipleLines;
-    // 与窗口化同理：Rx 读取必须在本层 Obx 的同步执行期，不能被塞进 LayoutBuilder。
-    final customLayout = AppSettingsController.instance.playerLayoutOverrideFor(host);
-    // 顶栏只在非小窗的全屏画：小窗没有返回/标题那一行。
-    final showTopBar = host == PlayerHost.fullscreen;
-    // 全屏空闲时指针跟随条带一起隐藏：条带收起后画面里只剩视频，箭头留着就像
-    // 贴了块贴片。两条豁免：
-    // * 窗口化／小窗（host != fullscreen）——那两种形态随时要拖窗、点按钮，
-    //   看不见指针反而没法操作；
-    // * 锁定态——条带虽然同样收起，但单击后左右锁定钮会滑出来，指针藏起来就
-    //   找不到它解锁。
-    // 订阅留在本层 Obx（LayoutBuilder 之外）：内层 builder 在布局阶段执行，
-    // 在那里挂 GetX 订阅会让重建发生在布局期，时机与普通 build 不同，容易踩到
-    // 渲染层的边界问题（小窗灰遮罩排查时这里正是唯一的播放器路径差异）。
-    final hideCursor =
-        host == PlayerHost.fullscreen && !controller.lockControlsState.value && !controller.showControlsState.value;
-    return buildDragToMoveArea(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final layout = resolvePlayerActions(
-            host: host,
-            availableWidth: constraints.maxWidth - 24,
-            isVertical: isVertical,
-            hasQuality: hasQuality,
-            hasLine: hasLine,
-            customLayout: customLayout,
-          );
-          return Stack(
-            children: [
-              Container(),
-              buildDanmuView(videoState, controller),
-              buildPlaybackOverlay(controller),
-              Positioned.fill(
-                // 小窗宿主不挂右键/拖拽：内层竖向识别器会赢过外层 `DragToMoveArea`
-                // 的 pan（阈值只有它的一半），整窗就竖着拖不动了。小窗保留滚轮调音量；
-                // 全屏（含应用内全屏）接右键/中键/拖拽/滚轮全套。
-                child: _wrapDesktopMouseGestures(
-                  controller: controller,
-                  host: host,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onTap: controller.onTap,
-                    onDoubleTapDown: controller.onDoubleTap,
-                    onLongPress: () {
-                      if (controller.lockControlsState.value) {
-                        return;
-                      }
-                      // 长按打开右侧关注列表面板进行换台。
-                      showFollowUser(controller);
-                    },
-                    // 移动端那套竖向手势（`onVerticalDrag*`）不挂在这里：它在桌面是
-                    // 空转的，但作为内层识别器照样进手势竞技场，会吃掉
-                    // `DragToMoveArea` 的 pan。桌面自己的鼠标手势（右键全屏、拖拽调
-                    // 音量）由外层的 `PlayerMouseGestureLayer` 提供，小窗宿主不挂。
-                    // `defer` 让指针落在条带按钮／OSD 面板上时仍由它们自己的光标接管
-                    // （click／basic），只有落在视频与条带渐变带的空白处才按显隐决定。
-                    // 光标值由外层 Obx 统一算好（见 `hideCursor`），这里不再套内层 Obx：
-                    // 内层订阅会在 LayoutBuilder 的布局期重建，避开这种时机。
-                    child: MouseRegion(
-                      cursor: hideCursor ? SystemMouseCursors.none : MouseCursor.defer,
-                      onHover: (PointerHoverEvent event) {
-                        controller.onHover(event, videoState.context);
-                      },
-                      child: Container(
-                        width: double.infinity,
-                        height: double.infinity,
-                        color: Colors.transparent,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              // 顶栏包含返回、标题与右上动作簇，按显隐及锁定状态滑入滑出。
-              if (showTopBar)
-                Obx(
-                  () {
-                    final visible = controller.showControlsState.value && !controller.lockControlsState.value;
-                    return AnimatedPositioned(
-                      left: 0,
-                      right: 0,
-                      top: visible ? 0 : -(48 + padding.top),
-                      duration: const Duration(milliseconds: 200),
-                      child: Container(
-                        height: 48 + padding.top,
-                        padding: EdgeInsets.only(
-                          left: padding.left + 12,
-                          right: padding.right + 12,
-                          top: padding.top,
-                        ),
-                        decoration: const BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.bottomCenter,
-                            end: Alignment.topCenter,
-                            colors: [Colors.transparent, Colors.black87],
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            // 返回键与标题都在布局的 topLeft 槽位里：用户可以只留返回、
-                            // 只留标题，或把两者都移除。
-                            Expanded(
-                              child: buildPlayerTopLeft(controller, layout.topLeft),
-                            ),
-                            AppStyle.hGap12,
-                            // 右上那一簇（截图／换台／小窗…）与窗口化顶栏共用同一个组装函数，
-                            // `⋮` 也在这簇里（hasTopCluster 为真的宿主）——两处若各排一次，
-                            // 「件在顶簇、⋮ 在底栏」这种两头找不到的组合迟早会出现。
-                            ...playerTopClusterItems(
-                              layout: layout,
-                              host: PlayerHost.fullscreen,
-                              target: controller,
-                              page: controller,
-                              textStyle: playerToolbarTextStyle(),
-                              onInteract: controller.showControls,
-                            ),
-                            if (layout.showMore)
-                              PlayerOverflowButton(
-                                host: PlayerHost.fullscreen,
-                                target: controller,
-                                page: controller,
-                                overflow: layout.overflow,
-                                placement: PlayerActionPlacement.top,
-                                buttonStyle: playerActionIconStyle(),
-                                onInteract: controller.showControls,
-                              ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              // 底部：小窗宿主（host==smallWindow）也走这条，只是 layout 收成四件。
-              Obx(
-                () {
-                  final visible = controller.showControlsState.value && !controller.lockControlsState.value;
-                  return AnimatedPositioned(
-                    left: 0,
-                    right: 0,
-                    bottom: visible ? 0 : -(128 + padding.bottom),
-                    duration: const Duration(milliseconds: 200),
-                    child: _withTimeShift(
-                      PlayerActionBar(
-                        host: host,
-                        target: controller,
-                        page: controller,
-                        bar: layout.bar,
-                        overflow: layout.overflow,
-                        showMore: layout.showMore,
-                        textStyle: playerToolbarTextStyle(),
-                        onInteract: controller.showControls,
-                      ),
-                      padding: EdgeInsets.only(
-                        left: padding.left + 12,
-                        right: padding.right + 12,
-                        bottom: padding.bottom,
-                      ),
-                    ),
-                  );
-                },
-              ),
-              // 右侧锁定
-              Obx(
-                () => AnimatedPositioned(
-                  top: 0,
-                  bottom: 0,
-                  right: controller.showControlsState.value ? padding.right + 12 : -(64 + padding.right),
-                  duration: const Duration(milliseconds: 200),
-                  child: buildLockButton(controller),
-                ),
-              ),
-              // 左侧锁定
-              Obx(
-                () => AnimatedPositioned(
-                  top: 0,
-                  bottom: 0,
-                  left: controller.showControlsState.value ? padding.left + 12 : -(64 + padding.right),
-                  duration: const Duration(milliseconds: 200),
-                  child: buildLockButton(controller),
-                ),
-              ),
-              Obx(
-                () => Offstage(
-                  offstage: !controller.showGestureTip.value,
-                  child: Center(child: buildPlayerCenterTip(controller)),
-                ),
-              ),
-              Positioned.fill(
-                child: buildOsdOverlay(videoState.context, controller),
-              ),
-            ],
-          );
-        },
+    final visible = controller.showControlsState.value;
+    final hideCursor = desktop && host == PlayerHost.fullscreen && !visible && !controller.lockControlsState.value;
+    final gestures = GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: controller.onTap,
+      onDoubleTapDown: controller.onDoubleTap,
+      onLongPress: () {
+        if (!controller.lockControlsState.value) showFollowUser(controller);
+      },
+      onVerticalDragStart: desktop ? null : controller.onVerticalDragStart,
+      onVerticalDragUpdate: desktop ? null : controller.onVerticalDragUpdate,
+      onVerticalDragEnd: desktop ? null : controller.onVerticalDragEnd,
+      child: MouseRegion(
+        cursor: hideCursor ? SystemMouseCursors.none : MouseCursor.defer,
+        onHover: (event) => controller.onHover(event, videoState.context),
+        child: const SizedBox.expand(),
       ),
     );
+    return buildDragToMoveArea(
+        child: Stack(children: [
+      buildDanmuView(videoState, controller),
+      buildPlaybackOverlay(controller),
+      Positioned.fill(
+          child: desktop ? _wrapDesktopMouseGestures(controller: controller, host: host, child: gestures) : gestures),
+      Positioned.fill(
+          child: SafeArea(
+              child: LivePlayerOsd(
+                  host: host, page: controller, target: controller, onInteract: controller.showControls))),
+      if (visible && !controller.editingLayout.value)
+        Positioned.fill(
+            child: SafeArea(
+                child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            buildLockButton(controller),
+            buildLockButton(controller),
+          ]),
+        ))),
+      Obx(() =>
+          Offstage(offstage: !controller.showGestureTip.value, child: Center(child: buildPlayerCenterTip(controller)))),
+      Positioned.fill(child: buildOsdOverlay(videoState.context, controller)),
+    ]));
   });
-}
-
-Widget buildFullControls(
-  VideoState videoState,
-  LiveRoomController controller,
-) {
-  var padding = MediaQuery.of(videoState.context).padding;
-  return buildDragToMoveArea(
-    child: Stack(
-      children: [
-        Container(),
-        buildDanmuView(videoState, controller),
-
-        buildPlaybackOverlay(controller),
-        Positioned.fill(
-          child: GestureDetector(
-            onTap: controller.onTap,
-            onDoubleTapDown: controller.onDoubleTap,
-            onLongPress: () {
-              if (controller.lockControlsState.value) {
-                return;
-              }
-              showFollowUser(controller);
-            },
-            onVerticalDragStart: controller.onVerticalDragStart,
-            onVerticalDragUpdate: controller.onVerticalDragUpdate,
-            onVerticalDragEnd: controller.onVerticalDragEnd,
-            child: MouseRegion(
-              onHover: (PointerHoverEvent event) {
-                controller.onHover(event, videoState.context);
-              },
-              child: Container(
-                width: double.infinity,
-                height: double.infinity,
-                color: Colors.transparent,
-                // child: Visibility(
-                //   //拖拽区域
-                //   visible: controller.smallWindowState.value,
-                //   child: DragToMoveArea(
-                //       child: Container(
-                //     width: double.infinity,
-                //     height: double.infinity,
-                //     color: Colors.transparent,
-                //   )),
-                // ),
-              ),
-            ),
-          ),
-        ),
-
-        // 顶部：返回 + 标题 + resolver 的右上簇（截图／换台／小窗）+ ⋮。
-        // 与桌面全屏顶栏共用同一套组装函数；自定义布局在这一层同样生效，
-        // 「更多设置」那颗手工按钮由 ⋮ 取代（清单里点得动的动作都在里面）。
-        Obx(() {
-          final layout = resolvePlayerActions(
-            host: PlayerHost.fullscreen,
-            availableWidth: MediaQuery.of(videoState.context).size.width - 24,
-            isVertical: controller.isVertical.value,
-            hasQuality: controller.hasMultipleQualities,
-            hasLine: controller.hasMultipleLines,
-            isTouch: true,
-            canSmallWindow: Platform.isAndroid,
-            customLayout: AppSettingsController.instance.playerLayoutOverrideFor(
-              PlayerHost.fullscreen,
-            ),
-          );
-          return AnimatedPositioned(
-            left: 0,
-            right: 0,
-            top: (controller.showControlsState.value && !controller.lockControlsState.value) ? 0 : -(48 + padding.top),
-            duration: const Duration(milliseconds: 200),
-            child: Container(
-              height: 48 + padding.top,
-              padding: EdgeInsets.only(
-                left: padding.left + 12,
-                right: padding.right + 12,
-                top: padding.top,
-              ),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.bottomCenter,
-                  end: Alignment.topCenter,
-                  colors: [
-                    Colors.transparent,
-                    Colors.black87,
-                  ],
-                ),
-              ),
-              child: Row(
-                children: [
-                  // 与桌面全屏同源：返回/标题都从布局的 topLeft 槽位来。
-                  Expanded(
-                    child: buildPlayerTopLeft(controller, layout.topLeft),
-                  ),
-                  AppStyle.hGap12,
-                  ...playerTopClusterItems(
-                    layout: layout,
-                    host: PlayerHost.fullscreen,
-                    target: controller,
-                    page: controller,
-                    textStyle: playerToolbarTextStyle(),
-                    onInteract: controller.showControls,
-                  ),
-                  if (layout.showMore)
-                    PlayerOverflowButton(
-                      host: PlayerHost.fullscreen,
-                      target: controller,
-                      page: controller,
-                      overflow: layout.overflow,
-                      placement: PlayerActionPlacement.top,
-                      buttonStyle: playerActionIconStyle(),
-                      onInteract: controller.showControls,
-                    ),
-                ],
-              ),
-            ),
-          );
-        }),
-        // 底部：同一份 resolver + renderer，与桌面全屏底栏同源。
-        // 旧手写 Row 里的清晰度/线路/弹幕设置/全屏/刷新都已收进清单。
-        Obx(() {
-          final layout = resolvePlayerActions(
-            host: PlayerHost.fullscreen,
-            availableWidth: MediaQuery.of(videoState.context).size.width - 24,
-            isVertical: controller.isVertical.value,
-            hasQuality: controller.hasMultipleQualities,
-            hasLine: controller.hasMultipleLines,
-            isTouch: true,
-            canSmallWindow: Platform.isAndroid,
-            customLayout: AppSettingsController.instance.playerLayoutOverrideFor(
-              PlayerHost.fullscreen,
-            ),
-          );
-          return AnimatedPositioned(
-            left: 0,
-            right: 0,
-            bottom: (controller.showControlsState.value && !controller.lockControlsState.value)
-                ? 0
-                : -(128 + padding.bottom),
-            duration: const Duration(milliseconds: 200),
-            child: _withTimeShift(
-              PlayerActionBar(
-                host: PlayerHost.fullscreen,
-                target: controller,
-                page: controller,
-                bar: layout.bar,
-                overflow: layout.overflow,
-                showMore: layout.showMore,
-                textStyle: playerToolbarTextStyle(),
-                onInteract: controller.showControls,
-              ),
-              padding: EdgeInsets.only(
-                left: padding.left + 12,
-                right: padding.right + 12,
-                bottom: padding.bottom,
-              ),
-            ),
-          );
-        }),
-
-        // 右侧锁定
-        Obx(
-          () => AnimatedPositioned(
-            top: 0,
-            bottom: 0,
-            right: controller.showControlsState.value ? padding.right + 12 : -(64 + padding.right),
-            duration: const Duration(milliseconds: 200),
-            child: buildLockButton(controller),
-          ),
-        ),
-        // 左侧锁定
-        Obx(
-          () => AnimatedPositioned(
-            top: 0,
-            bottom: 0,
-            left: controller.showControlsState.value ? padding.left + 12 : -(64 + padding.right),
-            duration: const Duration(milliseconds: 200),
-            child: buildLockButton(controller),
-          ),
-        ),
-        Obx(
-          () => Offstage(
-            offstage: !controller.showGestureTip.value,
-            child: Center(child: buildPlayerCenterTip(controller)),
-          ),
-        ),
-        // OSD 统计浮层（Flutter 自绘，开关开启时显示）
-        Positioned.fill(
-          child: buildOsdOverlay(videoState.context, controller),
-        ),
-      ],
-    ),
-  );
 }
 
 /// OSD 统计浮层（Flutter 自绘，开关开启时显示）。
@@ -777,104 +288,6 @@ Widget buildLockButton(LiveRoomController controller) {
           ),
         ),
       ),
-    ),
-  );
-}
-
-Widget buildControls(
-  bool isPortrait,
-  VideoState videoState,
-  LiveRoomController controller,
-) {
-  // LayoutBuilder 必须在 Stack **外面**：`Positioned` 与 Stack 之间只允许
-  // Stateless/StatefulWidget，中间夹一个 RenderObjectWidget 会抛
-  // `Incorrect use of ParentDataWidget`，底栏直接变成错误块。
-  // 量到的宽度是真宿主宽（手机横屏只覆盖视频区，不等于窗口宽）。
-  return LayoutBuilder(
-    builder: (context, constraints) => Stack(
-      children: [
-        Container(),
-        buildDanmuView(videoState, controller),
-        // 中间
-        buildPlaybackOverlay(controller),
-        Positioned.fill(
-          child: GestureDetector(
-            onTap: controller.onTap,
-            onDoubleTapDown: controller.onDoubleTap,
-            onVerticalDragStart: controller.onVerticalDragStart,
-            onVerticalDragUpdate: controller.onVerticalDragUpdate,
-            onVerticalDragEnd: controller.onVerticalDragEnd,
-            //onLongPress: controller.showDebugInfo,
-            child: MouseRegion(
-              onEnter: controller.onEnter,
-              child: Container(
-                width: double.infinity,
-                height: double.infinity,
-                color: Colors.transparent,
-              ),
-            ),
-          ),
-        ),
-        // 底栏：移动端单画面也接同一份动作清单与 renderer。之前这里是手写 Row，
-        // 「播放器布局」在手机上就改不动它；接上之后两端的控制项与顺序同源。
-        // 竖屏没有顶栏（`showTopCluster: false`）：截图/小窗这些件与 `⋮` 留在底栏。
-        Obx(() {
-          final hasQuality = controller.hasMultipleQualities;
-          final hasLine = controller.hasMultipleLines;
-          // 这些 Rx 读取必须落在 Obx 的同步 builder 里：放进 LayoutBuilder.builder
-          // 是在 layout 阶段读的，订阅不到，控制条就再也不会随点击滑入滑出。
-          final isVertical = isPortrait || controller.isVertical.value;
-          final showControls = controller.showControlsState.value;
-          final customLayout = AppSettingsController.instance.playerLayoutOverrideFor(
-            PlayerHost.windowed,
-          );
-          final layout = resolvePlayerActions(
-            host: PlayerHost.windowed,
-            availableWidth: constraints.maxWidth - 24,
-            // 手机竖屏不放清晰度/线路的读数（沿用旧竖屏条带），收进 ⋮。
-            isVertical: isVertical,
-            hasQuality: hasQuality,
-            hasLine: hasLine,
-            isTouch: true,
-            canSmallWindow: Platform.isAndroid,
-            showTopCluster: false,
-            customLayout: customLayout,
-          );
-          return AnimatedPositioned(
-            left: 0,
-            right: 0,
-            bottom: showControls ? 0 : -96,
-            duration: const Duration(milliseconds: 200),
-            child: _withTimeShift(
-              PlayerActionBar(
-                host: PlayerHost.windowed,
-                target: controller,
-                page: controller,
-                bar: layout.bar,
-                overflow: layout.overflow,
-                // 竖屏只有底栏这一簇 `⋮`，页级「更多」拆掉后它就是唯一入口，
-                // 同样列全集（与桌面窗口化顶簇一致）。
-                menuItems: layout.all,
-                showMore: layout.showMore,
-                textStyle: playerToolbarTextStyle(),
-                onInteract: controller.showControls,
-                topBarRendered: false,
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-            ),
-          );
-        }),
-        Obx(
-          () => Offstage(
-            offstage: !controller.showGestureTip.value,
-            child: Center(child: buildPlayerCenterTip(controller)),
-          ),
-        ),
-        // OSD 统计浮层（Flutter 自绘，开关开启时显示）
-        Positioned.fill(
-          child: buildOsdOverlay(videoState.context, controller),
-        ),
-      ],
     ),
   );
 }

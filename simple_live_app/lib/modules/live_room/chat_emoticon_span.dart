@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:livecore/livecore.dart';
+import 'package:image_fade/image_fade.dart';
 
 import 'player/danmaku_emoticon.dart';
 
@@ -62,30 +63,37 @@ List<InlineSpan> buildChatMessageSpans(
       maxHeight: fontSize * 1.2 * kMaxEmoteLines,
     );
     final hasServerSize = emoticon.width != null && emoticon.height != null;
+    final double imageWidth = hasServerSize ? _emoteWidth(emoticon, emoteHeight) : emoteHeight;
+    final Color placeholderColor = Theme.of(context).colorScheme.surfaceContainerHigh.withValues(alpha: 0.72);
     return WidgetSpan(
       alignment: PlaceholderAlignment.middle,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 1),
-        child: Image.network(
-          emoticon.url,
+        child: SizedBox(
+          width: imageWidth,
           height: emoteHeight,
-          // 服务端给了原始宽高就按它定宽，图片到达前即可占位，与弹幕渲染器口径一致。
-          // 抖音会员表情 / 守护表情不带尺寸，只能交给解码后的图片固有比例：
-          // 整条消息就是一个表情，宽度变化不会带动后续文字，不会出现混排时的文字跳变。
-          width: hasServerSize ? _emoteWidth(emoticon, emoteHeight) : null,
-          fit: BoxFit.contain,
-          alignment: Alignment.centerLeft,
-          // 不开 gaplessPlayback：聊天列表项无 key 且会从头部淘汰复用，
-          // 开着会让复用的行在新图解码完成前继续显示上一条消息的表情
-          filterQuality: FilterQuality.medium,
-          // 按显示尺寸解码，避免聊天区滚动时大图占内存
-          cacheHeight: (emoteHeight * dpr).round(),
-          // 取图失败时回退成可见文字：name 为 null 的大表情（core 判定 message
-          // 不是单个表情名）若回退成空串，这个槽位就成了不可见空白，用户既看不到
-          // 表情也看不到占位符，等于丢字
-          errorBuilder: (_, __, ___) => Text(
-            emoticon.name ?? kEmoticonFallbackText,
-            style: style,
+          child: ImageFade(
+            image: ResizeImage(
+              NetworkImage(emoticon.url),
+              height: (emoteHeight * dpr).round(),
+              policy: ResizeImagePolicy.fit,
+            ),
+            width: imageWidth,
+            height: emoteHeight,
+            fit: BoxFit.contain,
+            alignment: Alignment.centerLeft,
+            duration: const Duration(milliseconds: 180),
+            syncDuration: Duration.zero,
+            placeholder: ColoredBox(color: placeholderColor),
+            errorBuilder: (_, __) => Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  emoticon.name ?? kEmoticonFallbackText,
+                  style: style,
+                ),
+              ),
+            ),
           ),
         ),
       ),

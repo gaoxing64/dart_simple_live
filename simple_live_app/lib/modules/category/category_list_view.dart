@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/modules/category/category_list_controller.dart';
 import 'package:simple_live_app/routes/app_navigation.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
@@ -64,7 +65,7 @@ class CategoryListView extends StatelessWidget {
                           borderRadius: M3EShape.radiusFull,
                         ),
                         child: Text(
-                          '${item.children.length}',
+                          item.children.length.humanizedCount(locale: 'zh_CN'),
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,

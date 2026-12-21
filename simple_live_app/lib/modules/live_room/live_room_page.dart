@@ -1,3 +1,4 @@
+import 'package:simple_live_app/modules/live_room/multi_play/multi_play_session.dart';
 import 'dart:io';
 
 import 'package:floating/floating.dart';
@@ -10,6 +11,7 @@ import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/sites.dart';
+import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/modules/live_room/chat_emoticon_span.dart';
@@ -37,8 +39,22 @@ import 'package:simple_live_app/widgets/settings/settings_switch.dart';
 import 'package:simple_live_app/widgets/superchat_card.dart';
 import 'package:livecore/livecore.dart';
 
+class LiveRoomRoute extends GetView<LiveRoomSessionController> {
+  const LiveRoomRoute({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final session = controller.session;
+    return Obx(() => LiveRoomPage(primary: session.page));
+  }
+}
+
 class LiveRoomPage extends GetView<LiveRoomController> {
-  const LiveRoomPage({super.key});
+  const LiveRoomPage({super.key, this.primary});
+  final LiveRoomController? primary;
+
+  @override
+  LiveRoomController get controller => primary ?? super.controller;
 
   /// 底栏按钮的文字样式。
   ///
@@ -52,7 +68,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
   Widget build(BuildContext context) {
     final page = Obx(
       () {
-        if (controller.loadError.value) {
+        if (!controller.multiPlay.isActive && controller.loadError.value) {
           final scheme = Theme.of(context).colorScheme;
           return Scaffold(
             appBar: AppBar(
@@ -146,10 +162,11 @@ class LiveRoomPage extends GetView<LiveRoomController> {
     if (!Platform.isAndroid) {
       return page;
     }
-    return PiPSwitcher(
-      floating: controller.pip,
-      childWhenDisabled: page,
-      childWhenEnabled: buildMediaPlayer(),
+    return StreamBuilder<PiPStatus>(
+      stream: controller.pip.pipStatusStream,
+      initialData: PiPStatus.disabled,
+      builder: (context, snapshot) =>
+          snapshot.data == PiPStatus.enabled ? buildMediaPlayer(systemManagedControls: true) : page,
     );
   }
 
@@ -170,21 +187,26 @@ class LiveRoomPage extends GetView<LiveRoomController> {
   /// 悬浮聊天按钮 + 底部抽屉那套容器，页面净增 300 余行、同一份「资料表 + 四
   /// 个Tab」被写了两遍。移动端本来就有侧栏内容的可复用形态，抽屉是重复发明。
   Widget buildPageUI() {
-    final page = OrientationBuilder(
-      builder: (context, orientation) {
-        return Scaffold(
-          appBar: AppBar(
-            title: Obx(
-              () => Text(room.detail.value?.title ?? "直播间"),
+    final page = PrimaryScrollController(
+      controller: controller.scrollController,
+      child: OrientationBuilder(
+        builder: (context, orientation) {
+          return Scaffold(
+            appBar: AppBar(
+              title: Obx(
+                () => Text(room.detail.value?.title ?? "直播间"),
+              ),
+              actions: buildAppbarActions(
+                // 竖屏没有右侧面板，收起/展开无从谈起；横屏才给这颗开关。
+                showChatToggle: orientation == Orientation.landscape,
+              ),
             ),
-            actions: buildAppbarActions(
-              // 竖屏没有右侧面板，收起/展开无从谈起；横屏才给这颗开关。
-              showChatToggle: orientation == Orientation.landscape,
+            body: PrimaryScrollController.none(
+              child: orientation == Orientation.portrait ? buildPhoneUI(context) : buildTabletUI(context),
             ),
-          ),
-          body: orientation == Orientation.portrait ? buildPhoneUI(context) : buildTabletUI(context),
-        );
-      },
+          );
+        },
+      ),
     );
     // 多开时返回键的第一段只关掉其余几路，再按一次才离开直播间：
     // 一次 ESC 就把四路连播放器一起毁掉，代价比单画面大得多。
@@ -490,7 +512,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
     });
   }
 
-  Widget buildMediaPlayer() {
+  Widget buildMediaPlayer({bool systemManagedControls = false}) {
     // 读本格**有效**的画面尺寸（按格覆盖优先，否则全局）：`updateScaleMode()`、
     // `MultiPlaySession.tileAspect()` 用的都是有效值，这里若读全局，三方就各说各话——
     // 带着按格覆盖进单画面时，`Video` 的初始参数会静默把画面翻回全局档（下次重建生效）。
@@ -502,9 +524,11 @@ class LiveRoomPage extends GetView<LiveRoomController> {
           controller: controller.videoController,
           pauseUponEnteringBackgroundMode: controller.pauseOnBackground,
           resumeUponEnteringForegroundMode: controller.pauseOnBackground,
-          controls: (state) {
-            return playerControls(state, controller);
-          },
+          controls: (state) => playerVideoControls(
+            state,
+            controller,
+            systemManagedControls: systemManagedControls,
+          ),
           aspectRatio: fit.aspectRatio,
           fit: fit.fit,
           // 自己实现
@@ -810,7 +834,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
               () => FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  room.superChats.isNotEmpty ? "SC(${room.superChats.length})" : "SC",
+                  room.superChats.isNotEmpty ? "SC(${room.superChats.length.humanizedCount(locale: 'zh_CN')})" : "SC",
                   maxLines: 1,
                   softWrap: false,
                 ),
@@ -963,7 +987,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
     }
     return [
       TextSpan(
-        text: " ×${message.repeatCount}",
+        text: " ×${message.repeatCount.humanizedCount(locale: 'zh_CN')}",
         style: TextStyle(
           color: Colors.orangeAccent,
           fontWeight: FontWeight.bold,
@@ -1624,6 +1648,16 @@ class _ChatTabsState extends State<_ChatTabs> with SingleTickerProviderStateMixi
     );
     _controller.addListener(_onTabChanged);
     _tabSync = ever<int>(widget.page.chatTab, (_) => _onRequestedTab());
+  }
+
+  @override
+  void didUpdateWidget(_ChatTabs oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.page != widget.page) {
+      _tabSync?.dispose();
+      _tabSync = ever<int>(widget.page.chatTab, (_) => _onRequestedTab());
+      _onRequestedTab();
+    }
   }
 
   @override

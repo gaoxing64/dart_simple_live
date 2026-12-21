@@ -35,9 +35,40 @@ extension DateTimeX on DateTime? {
     return DateFormat('M月d日 EEEE', locale).format(this!);
   }
 
+  String formattedMonth([String locale = 'zh_CN']) {
+    if (this == null) return '-';
+    return DateFormat('M月', locale).format(this!);
+  }
+
+  String formattedYearMonth([String locale = 'zh_CN']) {
+    if (this == null) return '-';
+    return DateFormat('yyyy年M月', locale).format(this!);
+  }
+
+  String formattedShortDateTime([String locale = 'zh_CN']) {
+    if (this == null) return '-';
+    return DateFormat('M月d日 HH:mm', locale).format(this!);
+  }
+
   String get formattedTime {
     if (this == null) return '-';
     return DateFormat('HH:mm').format(this!);
+  }
+
+  String formattedContextualDateTime([String locale = 'zh_CN']) {
+    if (this == null) return '-';
+    if (isToday) return formattedTime;
+
+    final now = DateTime.now();
+    if (this!.year == now.year) {
+      return DateFormat('M月d日 HH:mm', locale).format(this!);
+    }
+    return DateFormat('yyyy年M月d日 HH:mm', locale).format(this!);
+  }
+
+  String formattedLogDateTime([String locale = 'zh_CN']) {
+    if (this == null) return '-';
+    return DateFormat('yyyy年M月d日 HH:mm:ss', locale).format(this!);
   }
 
   /// 今天 HH:mm · 昨天 HH:mm · M月d日 HH:mm · yyyy年M月d日

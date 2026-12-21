@@ -42,6 +42,22 @@ class AppScrollBehavior extends MaterialScrollBehavior {
 
   @override
   Set<PointerDeviceKind> get dragDevices => _allDragDevices;
+
+  /// 统一提供滚动条。
+  ///
+  /// 桌面端原本就会由平台行为添加滚动条；移动端不会。这里覆盖同一个钩子，
+  /// 两端都走一条路径，避免页面里再手包一层 [Scrollbar] 造成双滚动条。
+  @override
+  Widget buildScrollbar(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
+    return Scrollbar(
+      controller: details.controller,
+      child: child,
+    );
+  }
 }
 
 /// 让**滚轮**滚动也带过渡动画的 [ScrollController]。

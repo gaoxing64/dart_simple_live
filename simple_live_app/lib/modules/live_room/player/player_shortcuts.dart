@@ -134,6 +134,7 @@ class _PlayerShortcutsState extends State<PlayerShortcuts> {
       }
       return KeyEventResult.ignored;
     }
+    if (widget.controller.editingLayout.value) return KeyEventResult.ignored;
     final isPress = event is KeyDownEvent;
     final isRepeat = event is KeyRepeatEvent;
     if (!isPress && !isRepeat) {

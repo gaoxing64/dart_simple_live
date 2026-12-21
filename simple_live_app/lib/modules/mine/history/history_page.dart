@@ -1,4 +1,5 @@
 import 'package:get/get.dart';
+import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/m3e_tokens.dart';
@@ -9,7 +10,9 @@ import 'package:simple_live_app/models/db/history.dart';
 import 'package:simple_live_app/modules/mine/history/history_controller.dart';
 import 'package:simple_live_app/modules/mine/history/history_date_group.dart';
 import 'package:simple_live_app/routes/app_navigation.dart';
+import 'package:simple_live_app/services/local_storage_service.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
+import 'package:simple_live_app/widgets/horizontal_edge_fade.dart';
 import 'package:simple_live_app/widgets/net_image.dart';
 import 'package:simple_live_app/widgets/page_grid_view.dart';
 import 'package:simple_live_app/widgets/shadow_card.dart';
@@ -191,6 +194,7 @@ class _HistoryPageState extends State<HistoryPage> {
                     granularity: group.granularity,
                     confirmRemove: _confirmRemove,
                     onRemove: _controller.removeItem,
+                    isFirst: group.key == groups.first.key && i == 0,
                   ),
                 ),
               )
@@ -265,22 +269,25 @@ class _HistoryDateJumpBar extends StatelessWidget {
         height: 44,
         child: ScrollConfiguration(
           behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-          child: ListView.separated(
-            controller: scrollController,
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            itemCount: groups.length,
-            separatorBuilder: (_, __) => AppStyle.hGap8,
-            itemBuilder: (context, index) {
-              final group = groups[index];
-              final selected = group.key == activeKey;
-              return _HistoryDateChip(
-                key: chipKeys[group.key],
-                group: group,
-                selected: selected,
-                onTap: () => onSelect(index),
-              );
-            },
+          child: HorizontalEdgeFade(
+            fadeExtent: 12,
+            child: ListView.separated(
+              controller: scrollController,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              itemCount: groups.length,
+              separatorBuilder: (_, __) => AppStyle.hGap8,
+              itemBuilder: (context, index) {
+                final group = groups[index];
+                final selected = group.key == activeKey;
+                return _HistoryDateChip(
+                  key: chipKeys[group.key],
+                  group: group,
+                  selected: selected,
+                  onTap: () => onSelect(index),
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -348,7 +355,7 @@ class _HistoryDateChip extends StatelessWidget {
                 ),
                 const SizedBox(width: 5),
                 Text(
-                  '${group.count}',
+                  group.count.humanizedCount(locale: 'zh_CN'),
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
@@ -442,7 +449,7 @@ class _HistoryDateHeader extends StatelessWidget {
                             borderRadius: M3EShape.radiusFull,
                           ),
                           child: Text(
-                            '${group.count} 条',
+                            '${group.count.humanizedCount(locale: 'zh_CN')} 条',
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
@@ -478,8 +485,106 @@ class _HistoryDateHeader extends StatelessWidget {
   }
 }
 
-class _HistoryRecordCard extends StatelessWidget {
+class _HistoryRecordCard extends StatefulWidget {
   const _HistoryRecordCard({
+    required this.item,
+    required this.granularity,
+    required this.confirmRemove,
+    required this.onRemove,
+    required this.isFirst,
+  });
+
+  final History item;
+  final HistoryGroupGranularity granularity;
+  final Future<bool> Function() confirmRemove;
+  final Future<void> Function(History item) onRemove;
+  final bool isFirst;
+
+  @override
+  State<_HistoryRecordCard> createState() => _HistoryRecordCardState();
+}
+
+class _HistoryRecordCardState extends State<_HistoryRecordCard> with SingleTickerProviderStateMixin {
+  late final SlidableController _slideController = SlidableController(this);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.isFirst) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _previewSwipe());
+    }
+  }
+
+  @override
+  void dispose() {
+    _slideController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _previewSwipe() async {
+    if (!Get.isRegistered<LocalStorageService>()) {
+      return;
+    }
+    if (LocalStorageService.instance.getValue(
+      LocalStorageService.kHistorySwipeHintShown,
+      false,
+    )) {
+      return;
+    }
+
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    if (!mounted) return;
+    await _slideController.openEndActionPane(
+      duration: const Duration(milliseconds: 400),
+    );
+    await LocalStorageService.instance.setValue(
+      LocalStorageService.kHistorySwipeHintShown,
+      true,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    if (!mounted) return;
+    await _slideController.close(duration: const Duration(milliseconds: 300));
+  }
+
+  Future<void> _removeRecord() async {
+    if (!await widget.confirmRemove()) return;
+    await widget.onRemove(widget.item);
+    if (mounted) {
+      await _slideController.close(duration: const Duration(milliseconds: 180));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    return Slidable(
+      key: ValueKey(widget.item.id),
+      controller: _slideController,
+      endActionPane: ActionPane(
+        extentRatio: 0.26,
+        motion: const DrawerMotion(),
+        children: [
+          SlidableAction(
+            onPressed: (_) => _removeRecord(),
+            backgroundColor: scheme.errorContainer,
+            foregroundColor: scheme.onErrorContainer,
+            icon: Icons.delete_outline_rounded,
+            label: '删除',
+          ),
+        ],
+      ),
+      child: _HistoryRecordCardBody(
+        item: widget.item,
+        granularity: widget.granularity,
+        confirmRemove: widget.confirmRemove,
+        onRemove: widget.onRemove,
+      ),
+    );
+  }
+}
+
+class _HistoryRecordCardBody extends StatelessWidget {
+  const _HistoryRecordCardBody({
     required this.item,
     required this.granularity,
     required this.confirmRemove,
@@ -497,104 +602,82 @@ class _HistoryRecordCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     Future<void> removeRecord() async {
-      if (!await confirmRemove()) {
-        return;
-      }
+      if (!await confirmRemove()) return;
       await onRemove(item);
     }
 
-    return Dismissible(
-      key: ValueKey(item.id),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        decoration: BoxDecoration(
-          color: scheme.errorContainer,
-          borderRadius: M3EShape.radiusLarge,
-        ),
-        padding: AppStyle.edgeInsetsH20,
-        alignment: Alignment.centerRight,
-        child: Icon(
-          Icons.delete_outline_rounded,
-          color: scheme.onErrorContainer,
-        ),
-      ),
-      confirmDismiss: (_) => confirmRemove(),
-      onDismissed: (_) {
-        onRemove(item);
-      },
-      child: ShadowCard(
-        radius: M3EShape.large,
-        onTap: site == null
-            ? null
-            : () {
-                AppNavigator.toLiveRoomDetail(site: site, roomId: item.roomId);
-              },
-        onLongPress: removeRecord,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(
-            children: [
-              NetImage(
-                item.face,
-                width: 48,
-                height: 48,
-                borderRadius: 24,
-              ),
-              AppStyle.hGap12,
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.userName.orPlaceholder(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: scheme.onSurface,
-                      ),
+    return ShadowCard(
+      radius: M3EShape.large,
+      onTap: site == null
+          ? null
+          : () {
+              AppNavigator.toLiveRoomDetail(site: site, roomId: item.roomId);
+            },
+      onLongPress: removeRecord,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            NetImage(
+              item.face,
+              width: 48,
+              height: 48,
+              borderRadius: 24,
+            ),
+            AppStyle.hGap12,
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.userName.orPlaceholder(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: scheme.onSurface,
                     ),
-                    AppStyle.vGap4,
-                    Row(
-                      children: [
-                        if (site != null)
-                          Image.asset(site.logo, width: 16, height: 16)
-                        else
-                          Icon(
-                            Icons.live_tv_rounded,
-                            size: 16,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        AppStyle.hGap4,
-                        Expanded(
-                          child: Text(
-                            site?.name ?? item.siteId.orPlaceholder(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
+                  ),
+                  AppStyle.vGap4,
+                  Row(
+                    children: [
+                      if (site != null)
+                        Image.asset(site.logo, width: 16, height: 16)
+                      else
+                        Icon(
+                          Icons.live_tv_rounded,
+                          size: 16,
+                          color: scheme.onSurfaceVariant,
                         ),
-                        AppStyle.hGap8,
-                        Text(
-                          formatHistoryCardTime(item.updateTime, granularity),
+                      AppStyle.hGap4,
+                      Expanded(
+                        child: Text(
+                          site?.name ?? item.siteId.orPlaceholder(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12,
                             color: scheme.onSurfaceVariant,
-                            fontFeatures: kTabularFigures,
                           ),
                         ),
-                      ],
-                    ),
-                  ],
-                ),
+                      ),
+                      AppStyle.hGap8,
+                      Text(
+                        formatHistoryCardTime(item.updateTime, granularity),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurfaceVariant,
+                          fontFeatures: kTabularFigures,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

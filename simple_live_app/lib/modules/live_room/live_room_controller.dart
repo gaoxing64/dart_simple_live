@@ -17,6 +17,7 @@ import 'package:simple_live_app/app/event_bus.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/sites.dart';
+import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/app/utils/deep_link.dart';
 import 'package:simple_live_app/app/utils/permission_handler.dart';
 import 'package:simple_live_app/app/utils.dart';
@@ -32,6 +33,7 @@ import 'package:simple_live_app/modules/live_room/player/playback_starvation_det
 import 'package:simple_live_app/modules/live_room/player/live_time_shift.dart';
 import 'package:simple_live_app/modules/live_room/player/mpv_time_shift.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controller.dart';
+import 'package:simple_live_app/modules/live_room/player/player_quality_line_view.dart';
 import 'package:simple_live_app/modules/live_room/player/recovery_coalescer.dart';
 import 'package:simple_live_app/modules/live_room/player/player_shortcut_dismiss.dart';
 import 'package:simple_live_app/modules/live_room/multi_play/multi_play_session.dart';
@@ -49,6 +51,7 @@ import 'package:simple_live_app/services/history_service.dart';
 import 'package:simple_live_app/services/live_room_prefetch.dart';
 import 'package:simple_live_app/services/playback/live_playback_audio_handler.dart';
 import 'package:simple_live_app/services/playback/live_playback_target.dart';
+import 'package:simple_live_app/services/playback/system_playback_hud.dart';
 import 'package:simple_live_app/services/screen_awake_service.dart';
 import 'package:simple_live_app/services/stream_relay/stream_relay_service.dart';
 import 'package:simple_live_app/widgets/desktop_refresh_button.dart';
@@ -88,14 +91,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   /// 与 [danmakuBuffer] 同一生命周期，换台时清空。
   final Map<String, _DanmakuMergeEntry> _mergeEntries = {};
 
-  /// 多开播放时本实例是「副格」而非页面主格。
-  ///
-  /// 副格只负责自己那一路的播放 / 弹幕 / 聊天，绝不碰窗口操作、SmartDialog 加载
-  /// 浮层、自动关闭计时这些全 app 只有一份的东西——四路同时跑会互相打架。
-  final bool isSecondaryTile;
-
-  /// 多开时的槽位（0 = 主格）。用于弹幕定时器错峰与日志区分。
-  final int tileSlot;
+  /// 页面职责随首格转移，tileId 和播放器实例始终不变。
+  bool isSecondaryTile;
+  int tileSlot;
 
   /// 批量入口预载的其余几路（不含自己）。只有主格会消费它。
   final List<LiveRoomTarget> together;
@@ -128,11 +126,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   static int _tileSeq = 0;
   late final int tileId = ++_tileSeq;
 
-  /// 多开时注册进 GetX 用的 tag。
-  ///
-  /// 主格走路由绑定的无 tag 注册；副格必须带 tag——fork 的 get 不会覆盖已存活实例，
-  /// 不带 tag 时第二个直播间会静默复用第一个的播放器。
-  /// 用 [tileId] 而不是房间，保证换台后 tag 不变、销得掉。
+  /// 所有播放实例均带 tag，路由绑定独立的会话。
   String get getxTag => "multi_tile_$tileId";
 
   @override
@@ -408,6 +402,12 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   bool get hasMultipleQualities => qualities.length > 1;
 
   bool get hasMultipleLines => playUrls.length > 1;
+
+  /// 合并后的 OSD 文案；尚未拿到清晰度/线路信息时仍给出可辨认的标签。
+  String get qualityLineLabel {
+    final label = [currentQualityInfo.value, currentLineInfo.value].where((part) => part.isNotEmpty).join(' · ');
+    return label.isEmpty ? '清晰度 · 线路' : label;
+  }
 
   /// 线路列表用：容器类型标签（优先取 core 的结构化线路，回退按扩展名判断）。
   String lineKindLabel(int index) {
@@ -787,7 +787,22 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     }
   }
 
-  void setAutoExit() {
+  void takePageOwnership(LiveRoomController previous) {
+    previous.isSecondaryTile = true;
+    previous.autoExitTimer?.cancel();
+    isSecondaryTile = false;
+    inheritWindowState(previous);
+    sidebarVisible.value = previous.sidebarVisible.value;
+    chatTab.value = previous.chatTab.value;
+    autoExitEnable.value = previous.autoExitEnable.value;
+    autoExitMinutes.value = previous.autoExitMinutes.value;
+    delayAutoExit.value = previous.delayAutoExit.value;
+    if (autoExitEnable.value) setAutoExit(remaining: previous.countdown.value);
+    initMediaControls();
+    syncMediaControls();
+  }
+
+  void setAutoExit({int? remaining}) {
     // 定时关闭是**会话级**：倒计时归页面主格一份，退出时 exit(0) 收整个 app。
     // 副格碰它就是第二份倒计时 + 第二个 exit(0)，而且用户看到的「还剩几分钟」
     // 会和主格那份对不上。这道门与 [onInit] 里 `!isSecondaryTile` 那道同源，
@@ -800,7 +815,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       return;
     }
     autoExitTimer?.cancel();
-    countdown.value = autoExitMinutes.value * 60;
+    countdown.value = remaining ?? autoExitMinutes.value * 60;
     autoExitTimer = Timer.periodic(const Duration(seconds: 1), (timer) async {
       countdown.value -= 1;
       if (countdown.value <= 0) {
@@ -2318,6 +2333,12 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   }) {
     return DanmuSettingsView(
       danmakuController: danmakuController,
+      liveDanmuEnabled: showDanmakuState,
+      onLiveDanmuChanged: (enabled) {
+        if (showDanmakuState.value != enabled) {
+          toggleDanmaku();
+        }
+      },
       onTapDanmuShield: perStreamerShield
           ? () {
               onDismiss();
@@ -2343,88 +2364,61 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     );
   }
 
-  void showQualitySheet() {
+  void showQualitySheet() => showQualityLineSheet();
+
+  void showPlayUrlsSheet() => showQualityLineSheet();
+
+  void showQualityLineSheet() {
     Utils.showBottomSheet(
-      title: "切换清晰度",
+      title: "清晰度与线路",
       // 抽屉会接管键盘焦点：Q 的收起循环要在抽屉内部自己认（见 dismissOnShortcut）。
       child: dismissOnShortcut(
         PlayerShortcut.quality,
-        RadioGroup(
-          groupValue: currentQuality,
-          onChanged: (e) async {
-            Get.back();
-            currentQuality = e ?? 0;
-            await getPlayUrl();
-          },
-          child: ListView.builder(
-            itemCount: qualities.length,
-            itemBuilder: (_, i) {
-              var item = qualities[i];
-              return ListTile(
-                leading: Radio<int>(
-                  // 选中值/回调由外层 `RadioGroup` 统一提供（新 API）。
-                  // 这里再写一遍 `groupValue` / `onChanged` 会触发
-                  // `deprecated_member_use`（v3.32 之后废弃），而且两处回调会打架。
-                  value: i,
-                ),
-                title: Text(item.quality),
-                trailing: IconButton(
-                  tooltip: "复制直链",
-                  icon: const Icon(Icons.copy),
-                  onPressed: () async {
-                    try {
-                      var playUrl = await site.liveSite.getPlayUrls(detail: detail.value!, quality: item);
-                      if (playUrl.urls.isNotEmpty) {
-                        Utils.copyToClipboard(playUrl.urls.first);
-                        M3EHaptics.success();
-                        SmartDialog.showToast("已复制直链");
-                      } else {
-                        M3EHaptics.warning();
-                        SmartDialog.showToast("无法获取播放链接");
-                      }
-                    } catch (e) {
-                      M3EHaptics.error();
-                      SmartDialog.showToast("获取直链失败: $e");
-                    }
-                  },
-                ),
-                onTap: () async {
-                  Get.back();
-                  currentQuality = i;
-                  await getPlayUrl();
-                },
-              );
-            },
-          ),
-        ),
+        buildQualityLineList(onDismiss: Get.back),
       ),
     );
   }
 
-  void showPlayUrlsSheet() {
-    Utils.showBottomSheet(
-      title: "切换线路",
-      child: RadioGroup(
-        groupValue: currentLineIndex,
-        onChanged: (e) {
-          Get.back();
-          //currentLineIndex = i;
-          //setPlayer();
-          changePlayLine(e ?? 0);
-        },
-        child: ListView.builder(
-          itemCount: playUrls.length,
-          itemBuilder: (_, i) {
-            return RadioListTile(
-              value: i,
-              title: Text("线路${i + 1}"),
-              secondary: Text(
-                lineKindLabel(i),
-              ),
-            );
-          },
-        ),
-      ),
+  /// 清晰度与线路共用一份可选列表：每个选项仍然只改变自己的维度。
+  Widget buildQualityLineList({required VoidCallback onDismiss}) {
+    Future<void> selectQuality(int index) async {
+      onDismiss();
+      currentQuality = index;
+      await getPlayUrl();
+    }
+
+    Future<void> copyQualityUrl(int index) async {
+      try {
+        final playUrl = await site.liveSite.getPlayUrls(
+          detail: detail.value!,
+          quality: qualities[index],
+        );
+        if (playUrl.urls.isNotEmpty) {
+          Utils.copyToClipboard(playUrl.urls.first);
+          M3EHaptics.success();
+          SmartDialog.showToast("已复制直链");
+        } else {
+          M3EHaptics.warning();
+          SmartDialog.showToast("无法获取播放链接");
+        }
+      } catch (e) {
+        M3EHaptics.error();
+        SmartDialog.showToast("获取直链失败: $e");
+      }
+    }
+
+    return PlayerQualityLineView(
+      qualities: qualities,
+      currentQuality: currentQuality,
+      onQualitySelected: selectQuality,
+      onCopyQualityUrl: copyQualityUrl,
+      playUrls: playUrls,
+      lineKindLabels: [for (var i = 0; i < playUrls.length; i++) lineKindLabel(i)],
+      currentLineIndex: currentLineIndex,
+      onLineSelected: (value) {
+        onDismiss();
+        changePlayLine(value);
+      },
     );
   }
 
@@ -2490,6 +2484,29 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   void showAspectRatioSheet() {
     final widthController = TextEditingController(text: AppSettingsController.instance.aspectWidth.value.toString());
     final heightController = TextEditingController(text: AppSettingsController.instance.aspectHeight.value.toString());
+
+    void submit() {
+      final w = int.tryParse(widthController.text) ?? 16;
+      final h = int.tryParse(heightController.text) ?? 9;
+      if (w <= 0 || h <= 0) return;
+      AppSettingsController.instance.setAspectWidth(w);
+      AppSettingsController.instance.setAspectHeight(h);
+      AppSettingsController.instance.setAspectByUser(w / h);
+      if (multiPlay.isActive) {
+        // 多开里与单选列表同一口径：只把本格切到自定义模式。
+        // 全局 scaleMode 不动——否则从这一格改比例，会把所有没有
+        // 覆盖值的格子一起换走；宽:高本身仍是全局值。
+        setTileScaleMode(5);
+      } else {
+        // 与 `buildScaleModeRadioList` 的单画面分支同理：写全局前先清掉
+        // 会话期覆盖值，否则本格有效值仍被旧覆盖主导，「确定」看不见效果。
+        scaleModeOverride.value = null;
+        AppSettingsController.instance.setScaleMode(5);
+        updateScaleMode();
+      }
+      Get.back();
+    }
+
     Utils.showBottomSheet(
       title: "自定义缩放比例",
       child: Padding(
@@ -2504,6 +2521,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
                   child: TextField(
                     controller: widthController,
                     keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(
                       labelText: "宽",
                       border: OutlineInputBorder(),
@@ -2517,6 +2535,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
                   child: TextField(
                     controller: heightController,
                     keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => submit(),
                     decoration: const InputDecoration(
                       labelText: "高",
                       border: OutlineInputBorder(),
@@ -2527,27 +2547,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
             ),
             AppStyle.vGap12,
             TextButton(
-              onPressed: () {
-                final w = int.tryParse(widthController.text) ?? 16;
-                final h = int.tryParse(heightController.text) ?? 9;
-                if (w <= 0 || h <= 0) return;
-                AppSettingsController.instance.setAspectWidth(w);
-                AppSettingsController.instance.setAspectHeight(h);
-                AppSettingsController.instance.setAspectByUser(w / h);
-                if (multiPlay.isActive) {
-                  // 多开里与单选列表同一口径：只把本格切到自定义模式。
-                  // 全局 scaleMode 不动——否则从这一格改比例，会把所有没有
-                  // 覆盖值的格子一起换走；宽:高本身仍是全局值。
-                  setTileScaleMode(5);
-                } else {
-                  // 与 `buildScaleModeRadioList` 的单画面分支同理：写全局前先清掉
-                  // 会话期覆盖值，否则本格有效值仍被旧覆盖主导，「确定」看不见效果。
-                  scaleModeOverride.value = null;
-                  AppSettingsController.instance.setScaleMode(5);
-                  updateScaleMode();
-                }
-                Get.back();
-              },
+              onPressed: submit,
               child: const Text("确定"),
             ),
           ],
@@ -2571,6 +2571,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     Utils.showBottomSheet(
       title: "当前主播${blockWords ? "弹幕" : "用户"}屏蔽",
       child: ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: AppStyle.edgeInsetsA12,
         children: [
           TextField(
@@ -2594,7 +2595,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
             var len =
                 blockWords ? followUserBlock.value!.blockWords.length : followUserBlock.value!.blockAccounts.length;
             return Text(
-              "已添加$len个${blockWords ? "关键词" : "用户"}（点击移除）",
+              "已添加${len.humanizedCount(locale: 'zh_CN')}个${blockWords ? "关键词" : "用户"}（点击移除）",
               style: Get.textTheme.titleSmall,
             );
           }),
@@ -3092,6 +3093,7 @@ ${error?.stackTrace}''');
       Log.d("返回前台");
       danmakuController?.resume();
       isBackground = false;
+      unawaited(SystemPlaybackHud.refresh());
       // 回前台补一次：在后台被那道闸压住的 playing=true 现在可以正常发出去了。
       syncMediaControls();
     }
@@ -3128,12 +3130,6 @@ ${error?.stackTrace}''');
     // 留在静态缓存里的源图句柄与合成位图出房间后就没有复用价值了。
     DanmakuEmoticonRenderer.releaseCache();
     rustDanmakuMask.dispose();
-    if (!isSecondaryTile) {
-      // 副格是手工 Get.put(tag:) 注册的，路由 pop 不会回收它们——必须在主格退出时
-      // 显式摘掉，否则四路播放器会连着音频一起泄漏。副格自己的 onClose 不做这件事
-      // （它持有的空会话会把窗口下限改回常规值）。
-      multiPlay.dispose();
-    }
     super.onClose();
   }
 }

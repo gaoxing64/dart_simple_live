@@ -121,13 +121,12 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: PlayerActionBar(
-            host: PlayerHost.windowed,
-            target: room,
-            page: room,
-            bar: const [PlayerAction(id: PlayerActionId.danmakuToggle, title: "弹幕")],
-            overflow: const [],
-          ),
+          body: buildPlayerActionItem(
+              host: PlayerHost.windowed,
+              target: room,
+              page: room,
+              action: const PlayerAction(id: PlayerActionId.danmakuToggle, title: '弹幕'),
+              textStyle: null),
         ),
       ),
     );

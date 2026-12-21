@@ -9,7 +9,10 @@ Format: Each version section starts with `## x.x.x`, followed by change lines st
 ## 2.0.2
 
 - feat: 直播间可开启时移，拖动进度条回看本次播放的内容，随时回到直播
-
+- feat: 统一四种播放场景的 OSD 布局，支持播放中编辑和单独关闭任意多开窗格
+- fix: 协调 Android 车机与 iOS 外接显示的系统播放 HUD，避免与自定义 OSD 重叠
+- fix: 移动端系统 PiP 只保留视频层，把交互交还系统原生控件
+- refactor: 精简默认 OSD，弹幕开关并入设置，清晰度与线路合并为一个入口
 ## 2.0.1
 
 - fix: 修复 Android 端 B 站直播证书校验失败及持续加载

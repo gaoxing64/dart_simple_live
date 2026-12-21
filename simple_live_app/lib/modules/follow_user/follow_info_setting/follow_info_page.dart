@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/models/db/history.dart';
@@ -58,11 +59,9 @@ class FollowInfoPage extends GetView<FollowInfoController> {
             final horizontal = constraints.maxWidth < 600 ? 12.0 : 24.0;
             return SingleChildScrollView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: EdgeInsets.fromLTRB(
-                horizontal,
-                16,
-                horizontal,
-                BottomPadding.of(context, minimum: 20),
+              padding: EdgeInsets.only(
+                top: 16,
+                bottom: BottomPadding.of(context, minimum: 20),
               ),
               child: Center(
                 child: ConstrainedBox(
@@ -70,20 +69,31 @@ class FollowInfoPage extends GetView<FollowInfoController> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      FollowProfileHeader(
-                        follow: follow,
-                        site: site,
-                        isFollowed: controller.isFollowed.value,
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: horizontal),
+                        child: FollowProfileHeader(
+                          follow: follow,
+                          site: site,
+                          isFollowed: controller.isFollowed.value,
+                        ),
                       ),
                       AppStyle.vGap12,
                       if (controller.isFollowed.value) ...[
-                        _WatchStatsCard(controller: controller, follow: follow),
+                        Padding(
+                          padding: EdgeInsets.symmetric(horizontal: horizontal),
+                          child: _WatchStatsCard(
+                            controller: controller,
+                            follow: follow,
+                          ),
+                        ),
                         AppStyle.vGap12,
                       ],
-                      if (controller.isFollowed.value)
-                        _FollowSettingsCard(controller: controller)
-                      else
-                        const _UnfollowedNoticeCard(),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: horizontal),
+                        child: controller.isFollowed.value
+                            ? _FollowSettingsCard(controller: controller)
+                            : const _UnfollowedNoticeCard(),
+                      ),
                     ],
                   ),
                 ),
@@ -175,7 +185,12 @@ class _WatchStatsCard extends StatelessWidget {
             children: [
               Expanded(child: _StatItem(label: '累计观看', value: formatWatchSeconds(totalSeconds))),
               Expanded(child: _StatItem(label: '$year 年观看', value: formatWatchSeconds(yearSeconds))),
-              Expanded(child: _StatItem(label: '$year 年观看天数', value: '${yearDays.length} 天')),
+              Expanded(
+                child: _StatItem(
+                  label: '$year 年观看天数',
+                  value: '${yearDays.length.humanizedCount(locale: 'zh_CN')} 天',
+                ),
+              ),
             ],
           ),
           AppStyle.vGap24,
@@ -257,7 +272,7 @@ class _RecentWatchRow extends StatelessWidget {
           AppStyle.hGap8,
           Expanded(
             child: Text(
-              date == null ? entry.key : '${date.year} 年 ${date.month} 月 ${date.day} 日',
+              date == null ? entry.key : date.formattedDate(),
             ),
           ),
           Text(

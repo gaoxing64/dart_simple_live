@@ -128,6 +128,9 @@ dependencies:
   # Linux MPRIS
   audio_service_mpris: 1.0.0-beta.2
   haptic_feedback: ^1.0.0
+  image_fade: ^0.6.2
+  flutter_slidable: ^5.2.0
+  pub_semver: ^2.2.1
 dependency_overrides:
   get:
     git:
@@ -167,8 +170,6 @@ dev_dependencies:
   hive_ce_generator: ^1.11.2
   flutter_launcher_icons: ^0.14.4
   flutter_test: 
-    sdk: flutter
-  integration_test:
     sdk: flutter
 
 flutter_launcher_icons:

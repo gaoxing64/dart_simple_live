@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
+import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/modules/sync/local_sync/local_sync_controller.dart';
 import 'package:simple_live_app/services/sync_service.dart';
@@ -81,7 +82,7 @@ class LocalSyncPage extends GetView<LocalSyncController> {
                 Expanded(
                   child: Obx(
                     () => Text(
-                      "已发现设备 (${SyncService.instance.scanClients.length})",
+                      "已发现设备 (${SyncService.instance.scanClients.length.humanizedCount(locale: 'zh_CN')})",
                       style: Theme.of(context).textTheme.labelLarge?.copyWith(
                             color: scheme.primary,
                             fontWeight: FontWeight.w600,

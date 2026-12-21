@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
+import 'package:simple_live_app/modules/live_room/player/player_controller.dart';
 import 'package:simple_live_app/modules/settings/danmu_settings_page.dart';
 import 'package:simple_live_app/widgets/settings/settings_switch.dart';
 
@@ -41,6 +42,9 @@ class _FakeTile extends LiveRoomController {
   int shieldCalls = 0;
 
   @override
+  void showCenterTip(String text, {Duration duration = kPlayerTipDuration}) {}
+
+  @override
   void showFollowBlockShield({bool blockWords = true}) {
     shieldCalls++;
   }
@@ -54,6 +58,36 @@ void main() {
 
   tearDown(() {
     Get.reset();
+  });
+
+  testWidgets('直播间弹幕设置提供当前窗格开关，不再显示全局默认开关', (tester) async {
+    final tile = _FakeTile();
+    tile.showDanmakuState.value = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: tile.buildDanmuSettingsBody(onDismiss: () {}),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('弹幕开关'), findsOneWidget);
+    expect(find.text('默认开关'), findsNothing);
+    var control = tester.widget<SettingsSwitch>(
+      find.ancestor(of: find.text('弹幕开关'), matching: find.byType(SettingsSwitch)),
+    );
+    expect(control.value, isTrue);
+
+    await tester.tap(find.text('弹幕开关'));
+    await tester.pump();
+
+    control = tester.widget<SettingsSwitch>(
+      find.ancestor(of: find.text('弹幕开关'), matching: find.byType(SettingsSwitch)),
+    );
+    expect(control.value, isFalse);
+    expect(tile.showDanmakuState.value, isFalse);
   });
 
   testWidgets('格式化颜色默认关闭，点击后同步更新设置状态', (tester) async {

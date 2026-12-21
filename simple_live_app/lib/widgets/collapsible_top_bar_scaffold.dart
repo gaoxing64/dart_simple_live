@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/widgets/bar_collapse.dart';
+import 'package:simple_live_app/widgets/progressive_fade.dart';
 
 /// 顶栏收起状态的观测来源（widgets 层只依赖这份轻接口，不依赖具体控制器）。
 abstract class TopBarCollapseSource {
@@ -58,7 +61,10 @@ class CollapsibleTopBarScaffold extends StatelessWidget {
     return Obx(() {
       var settings = AppSettingsController.instance;
       if (!settings.hideTopBar.value) {
-        return Scaffold(appBar: appBar, body: body);
+        return Scaffold(
+          appBar: appBar,
+          body: PrimaryScrollController.none(child: body),
+        );
       }
       var indexed = collapseSource;
       if (settings.barHideType.value == 0) {
@@ -128,7 +134,13 @@ class _CollapsibleLayout extends StatelessWidget {
       bottom: -barHeight,
       child: Transform.translate(
         offset: Offset(0, -(1 - factor) * barHeight),
-        child: body,
+        child: ProgressiveFade(
+          height: math.max(
+            1,
+            statusBarHeight + (1 - factor) * barHeight + 16,
+          ),
+          child: PrimaryScrollController.none(child: body),
+        ),
       ),
     );
 

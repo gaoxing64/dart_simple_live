@@ -1,6 +1,7 @@
 // 可视化布局编辑器的交互回归：托盘拖入、跨区搬家、垃圾桶/× 移除、落点限制、
 // 点击分区聚焦、关键项移除警告、通用布局与场景作用域。拖拽走窗口平台（测试 VM 是 Windows，编辑器用即时 Draggable）。
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:simple_live_app/modules/live_room/player/player_layout_editor_session.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +12,7 @@ import 'package:simple_live_app/modules/settings/player_layout_settings_page.dar
 import 'package:simple_live_app/services/local_storage_service.dart';
 
 class _FakeStorage extends LocalStorageService {
+  bool fail = false;
   final Map<dynamic, dynamic> values = {};
 
   @override
@@ -18,6 +20,7 @@ class _FakeStorage extends LocalStorageService {
 
   @override
   Future setValue<T>(dynamic key, T value) async {
+    if (fail) throw StateError('storage unavailable');
     values[key] = value;
   }
 }
@@ -61,9 +64,6 @@ void main() {
 
   Finder paletteKey(PlayerActionId id) => find.byKey(ValueKey("player-layout-palette-${id.name}"));
 
-  Finder insertTarget(PlayerLayoutSlot slot, int index) =>
-      find.byKey(ValueKey("player-layout-insert-${slot.name}-$index"));
-
   Finder focusBlock(PlayerLayoutSlot slot) => find.byKey(ValueKey("player-layout-focus-windowed-${slot.name}"));
 
   Future<void> dragTo(WidgetTester tester, Finder from, Finder to) async {
@@ -79,660 +79,168 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('托盘拖进底栏，跨区域搬家，拖进垃圾桶移除', (tester) async {
-    await pumpEditor(tester, PlayerHost.windowed);
+  Finder key(String name) => find.byKey(ValueKey('player-layout-$name'));
+  Future<void> tap(WidgetTester t, Finder f) async {
+    await t.ensureVisible(f);
+    await t.tap(f);
+    await t.pumpAndSettle();
+  }
 
-    // 托盘 → 左下角末尾。
-    await dragTo(
-      tester,
-      paletteKey(PlayerActionId.copyUrl),
-      focusBlock(PlayerLayoutSlot.barLeft),
-    );
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.barLeft),
-      contains(PlayerActionId.copyUrl),
-    );
-    expect(paletteKey(PlayerActionId.copyUrl), findsNothing);
-
-    // 左下 → 右下：同一份布局里挪位置，不会两处重复。
-    await dragTo(
-      tester,
-      find.byKey(const ValueKey("player-layout-item-barLeft-copyUrl")),
-      focusBlock(PlayerLayoutSlot.barRight),
-    );
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.barRight),
-      contains(PlayerActionId.copyUrl),
-    );
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.barLeft),
-      isNot(contains(PlayerActionId.copyUrl)),
-    );
-
-    // 拖到垃圾桶：从所有槽位消失，回到托盘。
-    await dragTo(
-      tester,
-      find.byKey(const ValueKey("player-layout-item-barRight-copyUrl")),
-      find.byKey(const ValueKey("player-layout-trash")),
-    );
-    for (final slot in playerLayoutSlotsFor(PlayerHost.windowed)) {
-      expect(
-        settings.playerLayoutSlot(PlayerHost.windowed, slot),
-        isNot(contains(PlayerActionId.copyUrl)),
-      );
-    }
-    expect(paletteKey(PlayerActionId.copyUrl), findsOneWidget);
+  testWidgets('选择素材、移动和撤销只改变草稿，完成后落盘', (t) async {
+    await pumpEditor(t, PlayerHost.windowed);
+    await tap(t, paletteKey(PlayerActionId.copyUrl));
+    expect(key('item-barLeft-copyUrl'), findsOneWidget);
+    await tap(t, find.text('右下角'));
+    expect(key('item-barRight-copyUrl'), findsOneWidget);
+    expect(settings.hasCustomPlayerLayout, isFalse);
+    await tap(t, key('undo'));
+    expect(key('item-barLeft-copyUrl'), findsOneWidget);
+    await tap(t, key('done'));
+    settings.loadPlayerLayout();
+    expect(settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.barLeft), contains(PlayerActionId.copyUrl));
   });
 
-  testWidgets('画面里的项拖回素材面板任意位置即可移除', (tester) async {
-    await pumpEditor(tester, PlayerHost.windowed);
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.topRight),
-      contains(PlayerActionId.screenshot),
-    );
-
-    // 不用对准底部垃圾桶，拖到面板标题附近就当作放回素材。
-    await dragTo(
-      tester,
-      find.byKey(const ValueKey("player-layout-item-topRight-screenshot")),
-      find.text("控制项素材"),
-    );
-
-    for (final slot in playerLayoutSlotsFor(PlayerHost.windowed)) {
-      expect(
-        settings.playerLayoutSlot(PlayerHost.windowed, slot),
-        isNot(contains(PlayerActionId.screenshot)),
-      );
-    }
-    expect(paletteKey(PlayerActionId.screenshot), findsOneWidget);
+  testWidgets('拖到控件之前会插入，拖到另一区域可移动', (t) async {
+    await pumpEditor(t, PlayerHost.windowed);
+    await dragTo(t, paletteKey(PlayerActionId.copyUrl), key('item-barLeft-refresh'));
+    final item = key('item-barLeft-copyUrl');
+    expect(item, findsOneWidget);
+    expect(t.getCenter(item).dx, lessThan(t.getCenter(key('item-barLeft-refresh')).dx));
+    await dragTo(t, item, focusBlock(PlayerLayoutSlot.barRight));
+    expect(key('item-barRight-copyUrl'), findsOneWidget);
   });
 
-  testWidgets('× 直接移除；恢复默认清掉整份覆盖', (tester) async {
-    await pumpEditor(tester, PlayerHost.windowed);
-
-    await tester.tap(
-      find.byKey(const ValueKey("player-layout-remove-topRight-screenshot")),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.topRight),
-      isNot(contains(PlayerActionId.screenshot)),
-    );
-
-    await tester.tap(find.byKey(const ValueKey("player-layout-reset")));
-    await tester.pumpAndSettle();
-    expect(
-      settings.playerLayoutOverrideFor(PlayerHost.windowed),
-      isNull,
-    );
-    expect(
-      find.byKey(const ValueKey("player-layout-item-topRight-screenshot")),
-      findsOneWidget,
-    );
+  testWidgets('把按钮拖回自身不会追加到所在分区末尾', (t) async {
+    await pumpEditor(t, PlayerHost.windowed);
+    final first = key('item-barLeft-playPause');
+    final before = first;
+    final gesture = await t.startGesture(t.getCenter(first));
+    await t.pump();
+    await gesture.moveBy(const Offset(2, 2));
+    await t.pump();
+    await gesture.moveTo(t.getCenter(before));
+    await t.pump();
+    await gesture.up();
+    await t.pumpAndSettle();
+    final ids = settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.barLeft);
+    expect(ids.take(2), [PlayerActionId.playPause, PlayerActionId.refresh]);
   });
 
-  testWidgets('标题：默认全屏有、窗口化没有，可拖入左上角并移除', (tester) async {
-    await pumpEditor(tester, PlayerHost.windowed);
-    expect(
-      find.byKey(const ValueKey("player-layout-item-topLeft-title")),
-      findsNothing,
-    );
-
-    await dragTo(
-      tester,
-      paletteKey(PlayerActionId.title),
-      find.byKey(const ValueKey("player-layout-focus-windowed-topLeft")),
-    );
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.topLeft),
-      [PlayerActionId.title],
-    );
-    expect(
-      find.byKey(const ValueKey("player-layout-item-topLeft-title")),
-      findsOneWidget,
-    );
-    // 1600 宽下预览窗只有 ~1250：自动收成图标 chip，只画 title 图标。
-    expect(find.byIcon(Icons.title), findsOneWidget);
-
-    await tester.tap(
-      find.byKey(const ValueKey("player-layout-remove-topLeft-title")),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.topLeft),
-      isEmpty,
-    );
-    // 空簇仍保留整块落点，但块内不再显示「拖到这里」之类的文字。
-    expect(find.text("拖到这里"), findsNothing);
+  testWidgets('空白分区聚焦、非法落点拦截、切换场景清除聚焦', (t) async {
+    await pumpEditor(t, PlayerHost.windowed);
+    await tap(t, focusBlock(PlayerLayoutSlot.topLeft));
+    expect(t.widget<ActionChip>(paletteKey(PlayerActionId.copyUrl)).onPressed, isNull);
+    await tap(t, paletteKey(PlayerActionId.title));
+    expect(key('item-topLeft-title'), findsOneWidget);
+    await tap(t, key('scene-tile'));
+    expect(key('item-topLeft-title'), findsNothing);
+    expect(key('focus-tile-topLeft'), findsOneWidget);
+    await tap(t, key('scene-windowed'));
+    expect(key('item-topLeft-title'), findsOneWidget);
+    expect(t.widget<ActionChip>(paletteKey(PlayerActionId.copyUrl)).onPressed, isNotNull);
   });
 
-  testWidgets('拖到聚焦块的空白处即追加到该簇', (tester) async {
-    await pumpEditor(tester, PlayerHost.windowed);
-    await dragTo(
-      tester,
-      paletteKey(PlayerActionId.copyUrl),
-      find.byKey(const ValueKey("player-layout-focus-windowed-topRight")),
-    );
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.topRight),
-      contains(PlayerActionId.copyUrl),
-    );
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.barLeft),
-      isNot(contains(PlayerActionId.copyUrl)),
-    );
-  });
-
-  testWidgets('预览窗够宽时保留 chip 文字', (tester) async {
-    // 兼容性回归：自动紧凑只看预览窗自身宽度，超大窗口下不能把文字也吃掉。
-    await pumpEditor(
-      tester,
-      PlayerHost.fullscreen,
-      size: const Size(2400, 1400),
-    );
-    expect(find.text("直播间标题 · 主播名"), findsOneWidget);
-  });
-
-  testWidgets('场景切换胶囊滑动过渡，落点与选中 tab 对齐', (tester) async {
-    await pumpEditor(tester, PlayerHost.windowed);
-    final indicator = find.byKey(
-      const ValueKey("player-layout-scene-indicator"),
-    );
-    final windowedRect = tester.getRect(
-      find.byKey(const ValueKey("player-layout-scene-windowed")),
-    );
-    final fullscreenRect = tester.getRect(
-      find.byKey(const ValueKey("player-layout-scene-fullscreen")),
-    );
-    final before = tester.getRect(indicator);
-    expect(before.left, closeTo(windowedRect.left, 1));
-
-    await tester.tap(
-      find.byKey(const ValueKey("player-layout-scene-fullscreen")),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 80));
-    final mid = tester.getRect(indicator);
-    expect(mid.left, greaterThan(before.left));
-    expect(mid.left, lessThan(fullscreenRect.left));
-
-    await tester.pumpAndSettle();
-    final after = tester.getRect(indicator);
-    expect(after.left, closeTo(fullscreenRect.left, 1));
-    expect(after.width, closeTo(fullscreenRect.width, 1));
-  });
-
-  testWidgets('标题只认左上角，普通项也不许进左上角', (tester) async {
-    await pumpEditor(tester, PlayerHost.windowed);
-
-    await dragTo(
-      tester,
-      paletteKey(PlayerActionId.title),
-      focusBlock(PlayerLayoutSlot.barLeft),
-    );
-    for (final slot in playerLayoutSlotsFor(PlayerHost.windowed)) {
-      expect(
-        settings.playerLayoutSlot(PlayerHost.windowed, slot),
-        isNot(contains(PlayerActionId.title)),
-      );
-    }
-
-    await dragTo(
-      tester,
-      paletteKey(PlayerActionId.copyUrl),
-      find.byKey(const ValueKey("player-layout-focus-windowed-topLeft")),
-    );
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.topLeft),
-      isEmpty,
-    );
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.barLeft),
-      isNot(contains(PlayerActionId.copyUrl)),
-    );
-  });
-
-  testWidgets('插入位：拖到某一项之前会插在那个位置', (tester) async {
-    await pumpEditor(tester, PlayerHost.windowed);
-    final before = settings.playerLayoutSlot(
-      PlayerHost.windowed,
-      PlayerLayoutSlot.barLeft,
-    );
-
-    await dragTo(
-      tester,
-      paletteKey(PlayerActionId.copyUrl),
-      insertTarget(PlayerLayoutSlot.barLeft, 1),
-    );
-    final after = settings.playerLayoutSlot(
-      PlayerHost.windowed,
-      PlayerLayoutSlot.barLeft,
-    );
-    expect(after.length, before.length + 1);
-    expect(after[1], PlayerActionId.copyUrl);
-  });
-
-  testWidgets('全屏默认左上角有标题；小窗没有左上区域也没有标题托盘项', (tester) async {
-    await pumpEditor(tester, PlayerHost.fullscreen);
-    expect(
-      find.byKey(const ValueKey("player-layout-item-topLeft-title")),
-      findsOneWidget,
-    );
-
-    Get.reset();
-    Get.testMode = true;
-    Get.put<LocalStorageService>(_FakeStorage());
-    settings = _FakeSettings();
-    Get.put<AppSettingsController>(settings);
-
-    await pumpEditor(tester, PlayerHost.smallWindow);
-    expect(
-      find.byKey(const ValueKey("player-layout-focus-smallWindow-topLeft")),
-      findsNothing,
-    );
-    expect(paletteKey(PlayerActionId.title), findsNothing);
-  });
-
-  testWidgets('宽屏画布与素材面板同高对齐，画布撑满剩余高度', (tester) async {
-    await pumpEditor(tester, PlayerHost.windowed);
-    final stage = tester.getRect(
-      find.byKey(const ValueKey("player-layout-stage")),
-    );
-    final panel = tester.getRect(
-      find.byKey(const ValueKey("player-layout-palette-return")),
-    );
-    final surface = tester.getRect(
-      find.byKey(const ValueKey("player-layout-surface-windowed")),
-    );
-    expect(stage.top, closeTo(panel.top, 1));
-    expect(stage.bottom, closeTo(panel.bottom, 1));
-    expect(stage.height, greaterThan(600));
-    // 预览在画布内贴顶，但留出画布自身的呼吸边距。
-    expect(surface.top, greaterThan(stage.top));
-    expect(surface.top - stage.top, lessThan(24));
-  });
-
-  testWidgets('极端高窗口自动切成上下结构，预览用满宽度', (tester) async {
-    await pumpEditor(tester, PlayerHost.windowed, size: const Size(1200, 1200));
-    final stage = tester.getRect(
-      find.byKey(const ValueKey("player-layout-stage")),
-    );
-    final panel = tester.getRect(
-      find.byKey(const ValueKey("player-layout-palette-return")),
-    );
-    expect(panel.top, greaterThan(stage.bottom));
-    expect(stage.width, greaterThan(1000));
-    expect(panel.bottom, greaterThan(1150));
-  });
-
-  testWidgets('模拟窗口保持 16:9，不再被拉成扁条', (tester) async {
-    await pumpEditor(tester, PlayerHost.windowed);
-    final rect = tester.getRect(
-      find.byKey(const ValueKey("player-layout-surface-windowed")),
-    );
-    expect(rect.width / rect.height, closeTo(16 / 9, 0.01));
-  });
-
-  testWidgets('左上场景切换：窗口化 ↔ 全屏，标题跟着默认布局变', (tester) async {
-    await pumpEditor(tester, PlayerHost.windowed);
-    expect(
-      find.byKey(const ValueKey("player-layout-mock-windowed")),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey("player-layout-item-topLeft-title")),
-      findsNothing,
-    );
-
-    await tester.tap(
-      find.byKey(const ValueKey("player-layout-scene-fullscreen")),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey("player-layout-mock-fullscreen")),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey("player-layout-item-topLeft-title")),
-      findsOneWidget,
-    );
-
-    await tester.tap(
-      find.byKey(const ValueKey("player-layout-scene-windowed")),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey("player-layout-mock-windowed")),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey("player-layout-item-topLeft-title")),
-      findsNothing,
-    );
-  });
-
-  testWidgets('点击素材直接加到推荐分区，撤销后回到原布局', (tester) async {
-    await pumpEditor(tester, PlayerHost.windowed);
-    final before = settings.playerLayoutSlot(
-      PlayerHost.windowed,
-      PlayerLayoutSlot.barLeft,
-    );
-
-    await tester.tap(paletteKey(PlayerActionId.copyUrl));
-    await tester.pumpAndSettle();
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.barLeft),
-      [...before, PlayerActionId.copyUrl],
-    );
-    expect(paletteKey(PlayerActionId.copyUrl), findsNothing);
-
-    await tester.tap(find.byKey(const ValueKey("player-layout-undo")));
-    await tester.pumpAndSettle();
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.barLeft),
-      before,
-    );
-    expect(paletteKey(PlayerActionId.copyUrl), findsOneWidget);
-  });
-
-  testWidgets('窄屏：素材面板折到窗口下方，垃圾桶仍在面板底部', (tester) async {
-    await pumpEditor(
-      tester,
-      PlayerHost.windowed,
-      size: const Size(700, 900),
-    );
-    expect(
-      find.byKey(const ValueKey("player-layout-palette-copyUrl")),
-      findsOneWidget,
-    );
-    expect(find.byKey(const ValueKey("player-layout-trash")), findsOneWidget);
-
-    await tester.tap(paletteKey(PlayerActionId.copyUrl));
-    await tester.pumpAndSettle();
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.barLeft),
-      contains(PlayerActionId.copyUrl),
-    );
-  });
-
-  testWidgets('极小 PPI：chip 只留图标，添加与移除仍可用', (tester) async {
-    // 高 PPI 手机的逻辑宽度约 360~430：带名称的 chip 会把 16:9 窗口的两簇
-    // 撑出可视区，两端被裁掉。这一档只画图标。
-    await pumpEditor(
-      tester,
-      PlayerHost.windowed,
-      size: const Size(420, 900),
-    );
-
-    expect(find.text("刷新"), findsNothing);
-    expect(find.text("直播间标题 · 主播名"), findsNothing);
-    expect(find.text("复制链接"), findsNothing);
-    expect(find.byIcon(Icons.refresh), findsWidgets);
-    // × 与托盘入口都保留，操作没有被压缩掉。
-    expect(
-      find.byKey(const ValueKey("player-layout-remove-barLeft-playPause")),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey("player-layout-palette-copyUrl")),
-      findsOneWidget,
-    );
-
-    await tester.tap(paletteKey(PlayerActionId.copyUrl));
-    await tester.pumpAndSettle();
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.barLeft),
-      contains(PlayerActionId.copyUrl),
-    );
-  });
-
-  testWidgets('点击分区聚焦：素材添加进聚焦区，再点同一块取消', (tester) async {
-    await pumpEditor(tester, PlayerHost.windowed);
-    final focusTopRight = find.byKey(
-      const ValueKey("player-layout-focus-windowed-topRight"),
-    );
-    expect(focusTopRight, findsOneWidget);
-
-    await tester.tap(focusTopRight);
-    await tester.pumpAndSettle();
-    expect(find.textContaining("已聚焦「右上角」"), findsOneWidget);
-
-    await tester.tap(paletteKey(PlayerActionId.copyUrl));
-    await tester.pumpAndSettle();
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.topRight),
-      contains(PlayerActionId.copyUrl),
-    );
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.barLeft),
-      isNot(contains(PlayerActionId.copyUrl)),
-    );
-
-    // 再点同一块取消聚焦；下一次点击回到推荐落点（左下角）。
-    await tester.tap(focusTopRight);
-    await tester.pumpAndSettle();
-    expect(find.textContaining("已聚焦「右上角」"), findsNothing);
-    await tester.tap(paletteKey(PlayerActionId.openApp));
-    await tester.pumpAndSettle();
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.barLeft),
-      contains(PlayerActionId.openApp),
-    );
-  });
-
-  testWidgets('聚焦左上角：普通素材不落位，标题可添加', (tester) async {
-    await pumpEditor(tester, PlayerHost.windowed);
-    await tester.tap(
-      find.byKey(const ValueKey("player-layout-focus-windowed-topLeft")),
-    );
-    await tester.pumpAndSettle();
-    expect(find.textContaining("已聚焦「左上角」"), findsOneWidget);
-
-    // 普通项在左上角不可用：只提示，不会悄悄落到推荐位置。
-    await tester.tap(paletteKey(PlayerActionId.copyUrl));
-    await tester.pumpAndSettle();
-    for (final slot in playerLayoutSlotsFor(PlayerHost.windowed)) {
-      expect(
-        settings.playerLayoutSlot(PlayerHost.windowed, slot),
-        isNot(contains(PlayerActionId.copyUrl)),
-        reason: '$slot',
-      );
-    }
-    expect(paletteKey(PlayerActionId.copyUrl), findsOneWidget);
-    // 排干 SmartDialog 提示的计时器，否则测试结束时会报 pending timer。
-    await tester.pump(const Duration(seconds: 3));
-
-    // 标题是左上角的合法结构项。
-    await tester.tap(paletteKey(PlayerActionId.title));
-    await tester.pumpAndSettle();
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.topLeft),
-      [PlayerActionId.title],
-    );
-  });
-
-  testWidgets('切换场景会清空聚焦；小窗只有左右两块', (tester) async {
-    await pumpEditor(tester, PlayerHost.windowed);
-    await tester.tap(
-      find.byKey(const ValueKey("player-layout-focus-windowed-topRight")),
-    );
-    await tester.pumpAndSettle();
-    expect(find.textContaining("已聚焦「右上角」"), findsOneWidget);
-
-    await tester.tap(
-      find.byKey(const ValueKey("player-layout-scene-fullscreen")),
-    );
-    await tester.pumpAndSettle();
-    expect(find.textContaining("已聚焦"), findsNothing);
-
-    await tester.tap(
-      find.byKey(const ValueKey("player-layout-scene-smallWindow")),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey("player-layout-focus-smallWindow-barLeft")),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey("player-layout-focus-smallWindow-barRight")),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey("player-layout-focus-smallWindow-topLeft")),
-      findsNothing,
-    );
-  });
-
-  testWidgets('单独设置后编辑器仍可编辑，场景 tab 标出分叉', (tester) async {
-    await pumpEditor(tester, PlayerHost.fullscreen);
-
-    expect(find.byKey(const ValueKey("player-layout-scope")), findsOneWidget);
-    expect(find.text("为此场景单独设置"), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey("player-layout-scope")));
-    await tester.pumpAndSettle();
-
-    expect(settings.playerLayoutIsScoped(PlayerHost.fullscreen), isTrue);
-    expect(find.text("恢复通用"), findsOneWidget);
-    // 不再有跟随只读态：素材、垃圾桶与聚焦块都还在。
-    expect(
-      find.byKey(const ValueKey("player-layout-palette-copyUrl")),
-      findsOneWidget,
-    );
-    expect(find.byKey(const ValueKey("player-layout-trash")), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey("player-layout-focus-fullscreen-topLeft")),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('恢复通用会先确认，取消保留场景例外', (tester) async {
-    settings.setPlayerLayoutScope(PlayerHost.fullscreen, scoped: true);
-    await pumpEditor(tester, PlayerHost.fullscreen);
-
-    await tester.tap(find.byKey(const ValueKey("player-layout-scope")));
-    await tester.pumpAndSettle();
-    expect(find.text("恢复通用布局？"), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey("player-layout-scope-cancel")));
-    await tester.pumpAndSettle();
-    expect(settings.playerLayoutIsScoped(PlayerHost.fullscreen), isTrue);
-
-    await tester.tap(find.byKey(const ValueKey("player-layout-scope")));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey("player-layout-scope-confirm")));
-    await tester.pumpAndSettle();
-    expect(settings.playerLayoutIsScoped(PlayerHost.fullscreen), isFalse);
-  });
-
-  group('关键项移除警告', () {
-    Future<void> tapRemove(WidgetTester tester, String key) async {
-      await tester.tap(find.byKey(ValueKey(key)));
-      await tester.pumpAndSettle();
-    }
-
-    testWidgets('全屏返回键：先确认，取消保留、确认才移除', (tester) async {
-      await pumpEditor(tester, PlayerHost.fullscreen);
-      const removeKey = "player-layout-remove-topLeft-back";
-
-      await tapRemove(tester, removeKey);
-      expect(find.text("移除「返回」？"), findsOneWidget);
-      await tester.tap(
-        find.byKey(const ValueKey("player-layout-remove-cancel")),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        settings.playerLayoutSlot(
-          PlayerHost.fullscreen,
-          PlayerLayoutSlot.topLeft,
-        ),
-        contains(PlayerActionId.back),
-      );
-      expect(find.byKey(const ValueKey("player-layout-item-topLeft-back")), findsOneWidget);
-
-      await tapRemove(tester, removeKey);
-      await tester.tap(
-        find.byKey(const ValueKey("player-layout-remove-confirm")),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        settings.playerLayoutSlot(
-          PlayerHost.fullscreen,
-          PlayerLayoutSlot.topLeft,
-        ),
-        [PlayerActionId.title],
-      );
-      expect(find.byKey(const ValueKey("player-layout-item-topLeft-back")), findsNothing);
-    });
-
-    testWidgets('小窗「更多」：警告会说明未放上画面的项将失去入口', (tester) async {
-      await pumpEditor(tester, PlayerHost.smallWindow);
-
-      await tapRemove(tester, "player-layout-remove-barRight-more");
-      expect(find.text("移除「更多」？"), findsOneWidget);
-      expect(find.textContaining("无法从「更多」打开"), findsOneWidget);
-      await tester.tap(
-        find.byKey(const ValueKey("player-layout-remove-confirm")),
-      );
-      await tester.pumpAndSettle();
-
-      expect(
-        settings.playerLayoutSlot(
-          PlayerHost.smallWindow,
-          PlayerLayoutSlot.barRight,
-        ),
-        isNot(contains(PlayerActionId.more)),
-      );
-      expect(find.byKey(const ValueKey("player-layout-item-barRight-more")), findsNothing);
-      // 移除后它回到托盘，随时可以再拖回来。
-      expect(paletteKey(PlayerActionId.more), findsOneWidget);
-    });
-
-    testWidgets('多开「关闭这一路」：先确认再移除', (tester) async {
-      await pumpEditor(tester, PlayerHost.tile);
-
-      await tapRemove(tester, "player-layout-remove-barRight-closeTile");
-      expect(find.text("移除「关闭这一路」？"), findsOneWidget);
-      await tester.tap(
-        find.byKey(const ValueKey("player-layout-remove-confirm")),
-      );
-      await tester.pumpAndSettle();
-
-      expect(
-        settings.playerLayoutSlot(
-          PlayerHost.tile,
-          PlayerLayoutSlot.barRight,
-        ),
-        isNot(contains(PlayerActionId.closeTile)),
-      );
-      expect(
-        find.byKey(const ValueKey("player-layout-item-barRight-closeTile")),
-        findsNothing,
-      );
-    });
-
-    testWidgets('普通项也可以是最后一项：移除前警告会清空整个场景', (tester) async {
-      settings.setPlayerLayout(PlayerHost.windowed, {
-        for (final slot in playerLayoutSlotsFor(PlayerHost.windowed))
-          slot: slot == PlayerLayoutSlot.barLeft ? [PlayerActionId.refresh] : <PlayerActionId>[],
-      });
-      await pumpEditor(tester, PlayerHost.windowed);
-
-      await tapRemove(tester, "player-layout-remove-barLeft-refresh");
-      expect(find.text("清空当前场景？"), findsOneWidget);
-      expect(find.textContaining("悬浮层会完全隐藏"), findsOneWidget);
-      await tester.tap(
-        find.byKey(const ValueKey("player-layout-remove-confirm")),
-      );
-      await tester.pumpAndSettle();
-
-      for (final slot in playerLayoutSlotsFor(PlayerHost.windowed)) {
-        expect(
-          settings.playerLayoutSlot(PlayerHost.windowed, slot),
-          isEmpty,
-          reason: '$slot',
-        );
+  for (final host in PlayerHost.values) {
+    testWidgets('$host 返回和更多可移除，允许撤销、取消并恢复', (t) async {
+      await pumpEditor(t, host);
+      for (final name in ['topLeft-back', 'topRight-more']) {
+        await tap(t, key('item-$name'));
+        await tap(t, key('remove-$name'));
+        await tap(t, key('remove-cancel'));
+        expect(key('item-$name'), findsOneWidget);
+        await tap(t, key('remove-$name'));
+        await tap(t, key('remove-confirm'));
+        expect(key('item-$name'), findsNothing);
+        await tap(t, key('undo'));
+        expect(key('item-$name'), findsOneWidget);
       }
     });
+  }
+
+  testWidgets('存储异常时保留草稿，重试成功后才通知播放器', (t) async {
+    await pumpEditor(t, PlayerHost.windowed);
+    final storage = LocalStorageService.instance as _FakeStorage;
+    storage.fail = true;
+    await tap(t, paletteKey(PlayerActionId.copyUrl));
+    await tap(t, key('done'));
+    expect(settings.hasCustomPlayerLayout, isFalse);
+    expect(find.textContaining('保存失败'), findsOneWidget);
+    storage.fail = false;
+    await tap(t, key('done'));
+    expect(settings.hasCustomPlayerLayout, isTrue);
+  });
+
+  testWidgets('系统返回可取消放弃，确认后不写入', (t) async {
+    await pumpEditor(t, PlayerHost.windowed);
+    await tap(t, paletteKey(PlayerActionId.copyUrl));
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await tap(t, key('discard-cancel'));
+    expect(key('item-barLeft-copyUrl'), findsOneWidget);
+    await tap(t, find.byTooltip('取消'));
+    await tap(t, key('discard-confirm'));
+    expect(settings.hasCustomPlayerLayout, isFalse);
+  });
+
+  for (final size in [
+    const Size(320, 568),
+    const Size(360, 640),
+    const Size(390, 844),
+    const Size(800, 360),
+    const Size(240, 135),
+    const Size(1280, 720),
+    const Size(1920, 1080)
+  ]) {
+    testWidgets('设置预览 $size 无裁切并保持比例，素材可滚动访问', (t) async {
+      await pumpEditor(t, PlayerHost.windowed, size: size);
+      final surface = t.getSize(key('surface-windowed'));
+      expect(surface.aspectRatio, closeTo(16 / 9, .01));
+      expect(t.takeException(), isNull);
+      await t.ensureVisible(key('reset-all'));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  testWidgets('实时画布与原画面重合，切换场景改用模拟预览，切回保持草稿', (t) async {
+    const rect = Rect.fromLTWH(0, 54, 360, 202.5);
+    t.view.physicalSize = const Size(360, 640);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(GetMaterialApp(
+        home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+            child: PlayerLayoutWorkbench(host: PlayerHost.windowed, liveBounds: () => rect))));
+    await t.pumpAndSettle();
+    expect(t.getRect(key('surface-windowed')), rect);
+    await tap(t, key('scene-fullscreen'));
+    expect(key('mock-fullscreen'), findsOneWidget);
+    await tap(t, key('scene-windowed'));
+    expect(t.getRect(key('surface-windowed')), rect);
+    expect(t.takeException(), isNull);
+  });
+
+  test('撤销保留最近 50 步，跨场景重置、独立设置也可撤销', () {
+    final session =
+        PlayerLayoutEditorSession(const PlayerLayoutState(), PlayerHost.tile, touch: true, canSmallWindow: true);
+    session.toggleScope();
+    session.remove(PlayerActionId.back);
+    session.host = PlayerHost.windowed;
+    expect(session.layout[PlayerLayoutSlot.topLeft], contains(PlayerActionId.back));
+    session.reset(all: true);
+    session.undo();
+    session.undo();
+    expect(session.host, PlayerHost.tile);
+    expect(session.scoped, isTrue);
+    expect(session.layout[PlayerLayoutSlot.topLeft], contains(PlayerActionId.back));
+    for (var i = 0; i < 60; i++) {
+      session.toggleScope();
+    }
+    var count = 0;
+    while (session.canUndo) {
+      session.undo();
+      count++;
+    }
+    expect(count, 50);
   });
 }

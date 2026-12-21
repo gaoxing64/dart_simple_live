@@ -30,8 +30,7 @@ void main() {
         reason: '正常切换应保留 selection 反馈',
       );
       expect(
-        RegExp(r'void _onLockedTap\(BuildContext context\) \{[\s\S]*?M3EHaptics\.warning\(\);')
-            .hasMatch(source),
+        RegExp(r'void _onLockedTap\(BuildContext context\) \{[\s\S]*?M3EHaptics\.warning\(\);').hasMatch(source),
         isTrue,
         reason: '锁定的开关是受阻操作，应使用 warning',
       );

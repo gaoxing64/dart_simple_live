@@ -18,23 +18,33 @@ import 'package:simple_live_app/services/follow_service.dart';
 import 'package:simple_live_app/services/window_service.dart';
 import 'package:window_manager/window_manager.dart';
 
-/// 一次直播间多开会话：持有页面主格 + 若干副格。
-///
-/// 只有页面主格那份是「真的」：副格在 [addRoom] 里被回填成同一个会话
-/// （`attachHostSession`），所以四路查到的「是否在多开、谁是焦点」是同一份状态。
-/// 这一点对音量尤其关键——否则副格会以为自己没在多开，开了压低时也不会被压低。
-///
-/// 为什么每格就是一个完整的 `LiveRoomController` 而不是抽一层「纯播放器」：
-/// `resetRoom` 早就划好了「一个直播间 = 一个 controller」的边界（弹幕 WS、Rust 面具、
-/// 消息列表、清晰度/线路、播放器全在里面），而 `player_controls.dart` 里十几个
-/// helper 的类型都是具体类。复用整套既有链路，比新造抽象改动小得多。
-class MultiPlaySession {
-  MultiPlaySession(this.page) {
-    slots.add(page);
+/// 路由只持有会话。所有直播间（包括首格）都按稳定的 tileId 注册和回收。
+class LiveRoomSessionController extends GetxController {
+  LiveRoomSessionController(LiveRoomController initial) : session = initial.multiPlay;
+
+  final MultiPlaySession session;
+
+  @override
+  void onInit() {
+    super.onInit();
+    final initial = session.page;
+    Get.put(initial, tag: initial.getxTag);
   }
 
-  /// 页面主格（`slots[0]` 恒为它）。它同时是路由绑定的那个 controller。
-  final LiveRoomController page;
+  @override
+  void onClose() {
+    session.dispose();
+    super.onClose();
+  }
+}
+
+class MultiPlaySession {
+  MultiPlaySession(LiveRoomController initial) {
+    slots.add(initial);
+  }
+
+  LiveRoomController get page => slots.first;
+  bool _disposed = false;
 
   /// 多画面模式开关。真正的多开还要看已经加了几路，见 [isActive]。
   ///
@@ -82,7 +92,7 @@ class MultiPlaySession {
   /// 才谈得上「加一路」。现在加入是行内一颗 icon 直接表达的意图。
   ///
   /// **移出刻意不在这条路径上**：面板里已经在播的那些行不再显示任何 icon
-  /// （见 [shouldShowMultiPlayAddAction]），关格子一律去网格里点那颗 ✕ ——
+  /// （见 [shouldShowMultiPlayAddAction]），关格子一律点击对应画面的返回箭头 ——
   /// 那里能直接看到「关掉的是哪一格」，不必在列表里隔着一层焦点关系去推。
   ///
   /// 已经在多开里时点不动（那颗 icon 压根不画），所以这里只需处理「不在多开」这一种；
@@ -122,6 +132,9 @@ class MultiPlaySession {
 
   /// 把一路主播加进多开；已在多开里则只切焦点。
   void addRoom(Site site, String roomId) {
+    if (_disposed) {
+      return;
+    }
     final exist = slots.indexWhere(
       (t) => t.site.id == site.id && t.roomId == roomId,
     );
@@ -154,6 +167,9 @@ class MultiPlaySession {
   /// [limit] 给 None 时取设置里的「默认路数」（桌面 4 / 移动 2，见
   /// [resolveDefaultMultiPlayTiles]）——移动端一次塞四路会因放不下而折叠。
   void addRooms(List<LiveRoomTarget> targets, {int? limit}) {
+    if (_disposed) {
+      return;
+    }
     final max = (limit ?? AppSettingsController.instance.multiPlayDefaultTiles.value)
         .clamp(kMultiPlayMinTiles, kMultiPlayMaxTiles);
     var added = 0;
@@ -180,6 +196,9 @@ class MultiPlaySession {
 
   /// 建一格并注册进 GetX；[addRoom] / [addRooms] 共用这条路径。
   LiveRoomController _createTile(Site site, String roomId) {
+    if (_disposed) {
+      throw StateError('Cannot create a tile in a disposed MultiPlaySession');
+    }
     final tile = LiveRoomController(
       pSite: site,
       pRoomId: roomId,
@@ -238,11 +257,10 @@ class MultiPlaySession {
     ];
   }
 
-  /// 摘掉一路副格（主格不可摘：它是路由绑定的那个 controller，销掉它等于把整页拆了；
-  /// 要换内容请走 [onFollowItemTap] 的单画面分支，或格子上的 ▾ 换台）。
+  /// 只摘除发起操作的实例。旧菜单或连点不能误关已前移的下一格。
   void removeTile(LiveRoomController tile) {
     final index = slots.indexOf(tile);
-    if (index <= 0) {
+    if (_disposed || index < 0 || slots.length <= 1) {
       return;
     }
     _dropTile(index);
@@ -256,13 +274,19 @@ class MultiPlaySession {
     }
   }
 
-  /// 摘掉指定下标的格子并收尾（焦点校正 / 音量 / 画面尺寸收口 / 窗口下限）。
   void _dropTile(int index) {
     final tile = slots[index];
+    final previousFocus = focusedSlot.value;
     slots.removeAt(index);
-    Get.delete<LiveRoomController>(tag: tile.getxTag);
+    for (var i = index; i < slots.length; i++) {
+      slots[i].tileSlot = i;
+    }
+    if (index == 0) {
+      page.takePageOwnership(tile);
+    }
+    _release(tile);
     focusedSlot.value = focusedSlotAfterRemoval(
-      focused: focusedSlot.value,
+      focused: previousFocus,
       removedIndex: index,
       remainingLength: slots.length,
     );
@@ -377,14 +401,24 @@ class MultiPlaySession {
     }
   }
 
-  /// 页面退出：摘掉全部副格并恢复常规窗口下限。
-  ///
-  /// 不能指望 GetX 自动回收：副格是手工 `Get.put(tag:)` 注册的，路由 pop 只会
-  /// 销毁路由绑定里的主格，副格会连播放器一起泄漏。
+  /// 退出路由后才统一回收页面资源。保留最后一路引用供异步清理读取。
   void dispose() {
-    final tiles = slots.where((t) => t != page).toList();
-    for (final tile in tiles) {
-      Get.delete<LiveRoomController>(tag: tile.getxTag);
+    if (_disposed) return;
+    _disposed = true;
+    _closeRemainingTiles();
+    _release(page);
+  }
+
+  void _release(LiveRoomController room) {
+    // GetX 也可能随路由先清理同一实例。
+    if (Get.isRegistered<LiveRoomController>(tag: room.getxTag)) {
+      Get.delete<LiveRoomController>(tag: room.getxTag);
+    }
+  }
+
+  void _closeRemainingTiles() {
+    for (final tile in slots.skip(1).toList()) {
+      _release(tile);
       slots.remove(tile);
     }
     focusedSlot.value = 0;

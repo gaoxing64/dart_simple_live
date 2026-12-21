@@ -2,6 +2,7 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/modules/category/category_controller.dart';
+import 'package:simple_live_app/modules/category/category_list_controller.dart';
 import 'package:simple_live_app/modules/category/category_list_view.dart';
 import 'package:simple_live_app/modules/indexed/indexed_controller.dart';
 import 'package:simple_live_app/widgets/collapsible_top_bar_scaffold.dart';
@@ -12,10 +13,22 @@ class CategoryPage extends GetView<CategoryController> {
 
   @override
   Widget build(BuildContext context) {
-    return CollapsibleTopBarScaffold(
-      appBar: _buildAppBar(),
-      body: _buildBody(),
-      collapseSource: Get.find<IndexedController>(),
+    return AnimatedBuilder(
+      animation: controller.tabController,
+      builder: (context, _) {
+        final int index = controller.tabController.index;
+        final String siteId = Sites.supportSites[index].id;
+        final CategoryListController listController = Get.find<CategoryListController>(tag: siteId);
+
+        return PrimaryScrollController(
+          controller: listController.scrollController,
+          child: CollapsibleTopBarScaffold(
+            appBar: _buildAppBar(),
+            body: _buildBody(),
+            collapseSource: Get.find<IndexedController>(),
+          ),
+        );
+      },
     );
   }
 

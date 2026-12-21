@@ -63,16 +63,16 @@ Widget shortcutTooltip({
 }) {
   // 先判空再进 Obx：Obx 里一个 observable 都没读会被 GetX 判成滥用。
   if (shortcut == null) {
-    return Tooltip(message: label, child: child);
+    return _playerTooltip(message: label, child: child);
   }
   final action = shortcut;
   return Obx(() {
     final settings = AppSettingsController.instance;
     final binding = settings.keyboardControl.value ? settings.bindingFor(action) : null;
     if (binding == null) {
-      return Tooltip(message: label, child: child);
+      return _playerTooltip(message: label, child: child);
     }
-    return Tooltip(
+    return _playerTooltip(
       richMessage: TextSpan(
         children: [
           TextSpan(text: label),
@@ -85,6 +85,43 @@ Widget shortcutTooltip({
       child: child,
     );
   });
+}
+
+/// 播放器 OSC 的 tooltip 始终属于深色画面层。
+///
+/// 不继承明暗主题的 `inverseSurface`：浅色主题下仍会得到白底提示，与底栏
+/// 格格不入。固定深色悬浮层、收紧内边距并优先显示在控件上方，避免贴近
+/// 视频底沿时向下展开。
+Widget _playerTooltip({
+  String? message,
+  InlineSpan? richMessage,
+  required Widget child,
+}) {
+  return Tooltip(
+    message: message,
+    richMessage: richMessage,
+    decoration: const BoxDecoration(
+      color: Color(0xF2181A20),
+      borderRadius: BorderRadius.all(Radius.circular(10)),
+      boxShadow: [
+        BoxShadow(
+          color: Color(0x52000000),
+          blurRadius: 12,
+          offset: Offset(0, 4),
+        ),
+      ],
+    ),
+    textStyle: const TextStyle(
+      color: Colors.white,
+      fontSize: 12,
+      height: 1.2,
+      fontWeight: FontWeight.w500,
+    ),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+    waitDuration: const Duration(milliseconds: 350),
+    preferBelow: false,
+    child: child,
+  );
 }
 
 /// 键帽：白底黑字的小圆角块，压在深色 tooltip 上（对齐参考图）。
