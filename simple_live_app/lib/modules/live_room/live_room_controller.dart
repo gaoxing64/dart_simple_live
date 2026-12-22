@@ -32,6 +32,7 @@ import 'package:simple_live_app/modules/live_room/player/cdn_auto_optimizer.dart
 import 'package:simple_live_app/modules/live_room/player/cdn_optimization_policy.dart';
 import 'package:simple_live_app/modules/live_room/player/danmaku_emoticon.dart';
 import 'package:simple_live_app/modules/live_room/player/live_time_shift.dart';
+import 'package:simple_live_app/modules/live_room/player/playback_http_headers.dart';
 import 'package:simple_live_app/modules/live_room/player/mpv_time_shift.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_quality_line_view.dart';
@@ -857,6 +858,11 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     //messages.clear();
     superChats.clear();
     liveDanmaku.stop();
+    // 强制越过本地预取缓存，确保手动刷新重新拉取详情、清晰度与直链。
+    if (_cacheRoomId.isNotEmpty) {
+      LiveRoomPrefetch.invalidate(site.id, _cacheRoomId);
+    }
+    LiveRoomPrefetch.invalidate(site.id, roomId);
 
     loadData();
   }
@@ -2027,7 +2033,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     if (url.startsWith('http://') && AppSettingsController.instance.playerForceHttps.value) {
       url = url.replaceFirst('http://', 'https://');
     }
-    return Media(url, httpHeaders: playHeaders);
+    final headers = buildPlaybackHttpHeaders(siteId: site.id, baseHeaders: playHeaders);
+    return Media(url, httpHeaders: headers);
   }
 
   Future<void> initPlaylist() async {

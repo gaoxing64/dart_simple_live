@@ -195,6 +195,16 @@ class LiveRoomPrefetch {
     }
   }
 
+  /// 使指定房间的详情、清晰度与全部档位直链缓存立即失效（用于手动强制刷新）。
+  static void invalidate(String siteId, String roomId) {
+    if (roomId.isEmpty) {
+      return;
+    }
+    final prefix = _key(siteId, roomId);
+    _meta.remove(prefix);
+    _live.removeWhere((key, _) => key.startsWith('$prefix#'));
+  }
+
   /// 清理过期条目。
   static void evictExpired() {
     final now = DateTime.now();
