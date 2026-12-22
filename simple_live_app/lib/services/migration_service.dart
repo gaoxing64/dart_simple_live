@@ -125,6 +125,7 @@ class MigrationService {
           credential: '',
           isActive: false,
           supportCookieLogin: true,
+          supportQRLogin: true,
           createdAt: curTime,
           updatedAt: curTime,
         ),

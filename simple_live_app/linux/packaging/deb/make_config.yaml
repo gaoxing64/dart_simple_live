@@ -23,4 +23,8 @@ categories:
 
 startup_notify: true
 
+dependencies:
+  - libgtk-3-0
+  - libwebkit2gtk-4.1-0
+
 metainfo: assets/io.github.gaoxing.Golive.metainfo.xml

@@ -10,6 +10,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   url_launcher_linux
   volume_controller
   media_kit_video
+  webkit_webview
   window_manager
 )
 

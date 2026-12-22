@@ -44,7 +44,13 @@ class PlatformService extends GetxService {
     final vault = SecureVaultService.maybeInstance;
     accountList.value = DBService.instance.getAllAccounts().map((account) {
       final storedCredential = vault?.getAccountCredential(account.id) ?? account.credential;
-      return account.copyWith(credential: storedCredential);
+      var hydrated = account.copyWith(credential: storedCredential);
+      // 同一版本周期内不跳 DB 版本号，这里幂等补齐存量抖音账号的扫码登录能力标记。
+      if (hydrated.siteId == Constant.kDouyin && !hydrated.supportQRLogin) {
+        hydrated = hydrated.copyWith(supportQRLogin: true);
+        unawaited(DBService.instance.addAccount(hydrated));
+      }
+      return hydrated;
     }).toList();
     // 自动更新
     for (var account in accountList) {
