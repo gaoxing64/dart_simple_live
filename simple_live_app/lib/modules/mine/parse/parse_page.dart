@@ -82,7 +82,9 @@ https://www.douyu.com/xxxxx
 https://www.douyu.com/topic/xxxx
 抖音直播：
 https://live.douyin.com/xxxxx
-https://webcast.amemv.com/douyin/webcast/reflow/xxxxx''',
+https://webcast.amemv.com/douyin/webcast/reflow/xxxxx
+Twitch：
+https://www.twitch.tv/xxxxx''',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                         height: 1.55,
@@ -129,7 +131,7 @@ https://webcast.amemv.com/douyin/webcast/reflow/xxxxx''',
               autofillHints: const [AutofillHints.url],
               textInputAction: TextInputAction.go,
               decoration: const InputDecoration(
-                hintText: "输入或粘贴哔哩哔哩直播/虎牙直播/斗鱼直播/抖音直播的链接",
+                hintText: "输入或粘贴哔哩哔哩直播/虎牙直播/斗鱼直播/抖音直播/Twitch的链接",
               ),
               onSubmitted: onSubmit,
             ),

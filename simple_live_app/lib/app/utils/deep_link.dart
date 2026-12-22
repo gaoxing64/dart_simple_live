@@ -39,6 +39,15 @@ NativeAppLink? buildNativeAppLink(
         nativeUrl: "douyulink://?type=90001&schemeUrl=douyuapp%3A%2F%2Froom%3FliveType%3D0%26rid%3D$roomId",
         webUrl: "https://www.douyu.com/$roomId",
       );
+    case Constant.kTwitch:
+      if (roomId == null || roomId.isEmpty) {
+        return null;
+      }
+      final channel = Uri.encodeComponent(roomId.toLowerCase());
+      return NativeAppLink(
+        nativeUrl: "twitch://stream/$channel",
+        webUrl: "https://www.twitch.tv/$channel",
+      );
   }
   return null;
 }

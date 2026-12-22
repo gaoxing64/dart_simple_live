@@ -41,7 +41,6 @@ class Sites {
       logo: "assets/images/Twitch.png",
       name: "Twitch",
       liveSite: RustTwitchSite(),
-      hiddenInSupport: true,
     )
   };
 
@@ -81,7 +80,7 @@ class Site {
   final IconData iconData;
   final LiveSite liveSite;
 
-  /// 是否在「支持的平台」入口中隐藏（Twitch 暂未开放完整支持）。
+  /// 是否在「支持的平台」入口中隐藏（用于尚未开放完整支持的平台）。
   final bool hiddenInSupport;
 
   Site({
