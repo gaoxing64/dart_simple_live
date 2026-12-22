@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/models/db/account.dart';
@@ -13,6 +14,23 @@ class BiliBiliWebLoginController extends BaseController {
   Account account = Get.arguments;
   InAppWebViewController? webViewController;
   final CookieManager cookieManager = CookieManager.instance();
+
+  /// 清理指定平台在 WebView CookieStore 中残留的登录 Cookie。
+  static Future<void> clearSiteWebCookies(String siteId) async {
+    if (siteId != Constant.kBiliBili) {
+      return;
+    }
+    try {
+      final manager = CookieManager.instance();
+      await manager.deleteCookies(url: WebUri("https://bilibili.com"));
+      await manager.deleteCookies(url: WebUri("https://www.bilibili.com"));
+      await manager.deleteCookies(url: WebUri("https://m.bilibili.com"));
+      await manager.deleteCookies(url: WebUri("https://passport.bilibili.com"));
+    } catch (e) {
+      Log.w("清理 WebView Cookie 失败: ${e.runtimeType}");
+    }
+  }
+
   void onWebViewCreated(InAppWebViewController controller) {
     webViewController = controller;
     webViewController!.loadUrl(
@@ -43,7 +61,6 @@ class BiliBiliWebLoginController extends BaseController {
         return false;
       }
       var cookieStr = cookies.map((e) => "${e.name}=${e.value}").join(";");
-      Log.i(cookieStr);
       var credential = jsonEncode({'cookie': cookieStr});
 
       var res = await PlatformService.instance.accountLogin(
@@ -51,6 +68,7 @@ class BiliBiliWebLoginController extends BaseController {
           credential: credential,
         ),
       );
+      await clearSiteWebCookies(account.siteId);
       if (res == false) {
         SmartDialog.showToast('登录错误请重新登录！');
       }

@@ -4,6 +4,10 @@ import 'package:simple_live_app/requests/http_client.dart';
 import 'package:simple_live_app/services/sync_service.dart';
 
 class SyncClientRequest {
+  Map<String, dynamic> _authHeader(SyncClinet client) => {
+        if (client.token.isNotEmpty) SyncService.tokenHeader: client.token,
+      };
+
   Future<SyncClientInfoModel> getClientInfo(SyncClinet client) async {
     var url = "http://${client.address}:${client.port}/info";
     var data = await HttpClient.instance.getJson(url);
@@ -20,6 +24,7 @@ class SyncClientRequest {
     var data = await HttpClient.instance.postJson(
       url,
       data: body,
+      header: _authHeader(client),
       queryParameters: {
         'overlay': overlay ? '1' : '0',
       },
@@ -41,6 +46,7 @@ class SyncClientRequest {
     var data = await HttpClient.instance.postJson(
       url,
       data: body,
+      header: _authHeader(client),
       queryParameters: {
         'overlay': overlay ? '1' : '0',
       },
@@ -62,6 +68,7 @@ class SyncClientRequest {
     var data = await HttpClient.instance.postJson(
       url,
       data: body,
+      header: _authHeader(client),
       queryParameters: {
         'overlay': overlay ? '1' : '0',
       },
@@ -83,6 +90,7 @@ class SyncClientRequest {
     var data = await HttpClient.instance.postJson(
       url,
       data: body,
+      header: _authHeader(client),
       queryParameters: {
         'overlay': overlay ? '1' : '0',
       },
@@ -100,6 +108,7 @@ class SyncClientRequest {
     var data = await HttpClient.instance.postJson(
       url,
       data: account.toJson(),
+      header: _authHeader(client),
     );
 
     if (data["status"]) {

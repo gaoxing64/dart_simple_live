@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 
 typedef TimeShiftOptions = ({int seconds, int budgetMiB});
 typedef SeekRange = ({double start, double end});
@@ -102,7 +103,7 @@ class LiveTimeShiftController extends ChangeNotifier {
       data = read();
     } catch (error) {
       // 旧内核无法读取节点时停掉采样，普通直播仍可继续。
-      debugPrint('无法读取直播缓存: $error');
+      debugPrint('无法读取直播缓存: ${LogSanitizer.sanitizeError(error)}');
       reset();
       return null;
     }
@@ -240,7 +241,7 @@ class LiveTimeShiftController extends ChangeNotifier {
     } catch (error) {
       if (session == _session) {
         tip('跳转失败，请刷新直播');
-        debugPrint('直播时移跳转失败: $error');
+        debugPrint('直播时移跳转失败: ${LogSanitizer.sanitizeError(error)}');
       }
     } finally {
       if (session == _session) {

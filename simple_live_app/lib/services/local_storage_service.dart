@@ -1,6 +1,7 @@
 import 'package:get/get.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 
 class LocalStorageService extends GetxService {
   static LocalStorageService get instance => Get.find<LocalStorageService>();
@@ -405,10 +406,31 @@ class LocalStorageService extends GetxService {
     );
   }
 
+  /// 敏感键集合：日志与配置导出严禁泄露这些键的值。
+  static const Set<String> sensitiveKeys = {
+    kBilibiliCookie,
+    kDouyinCookie,
+    kDouyuCookie,
+    kDouyuDyDid,
+    kDouyuLTP0,
+    kWebDAVUri,
+    kWebDAVUser,
+    kWebDAVPassword,
+  };
+
+  static bool isSensitiveKey(dynamic key) => key is String && sensitiveKeys.contains(key);
+
+  static String _describeForLog(dynamic key, dynamic value) {
+    if (isSensitiveKey(key)) {
+      return LogSanitizer.redacted;
+    }
+    return value.runtimeType.toString();
+  }
+
   T getValue<T>(dynamic key, T defaultValue) {
     try {
       var value = settingsBox.get(key, defaultValue: defaultValue) as T;
-      Log.d("Get LocalStorage：$key\r\n$value");
+      Log.d("Get LocalStorage：$key (${_describeForLog(key, value)})");
       return value;
     } catch (e) {
       Log.logPrint(e);
@@ -419,7 +441,7 @@ class LocalStorageService extends GetxService {
   T? getNullValue<T>(dynamic key, T? defaultValue) {
     try {
       var value = settingsBox.get(key, defaultValue: defaultValue) as T?;
-      Log.d("Get LocalStorage：$key\r\n$value");
+      Log.d("Get LocalStorage：$key (${_describeForLog(key, value)})");
       return value;
     } catch (e) {
       Log.logPrint(e);
@@ -428,7 +450,7 @@ class LocalStorageService extends GetxService {
   }
 
   Future setValue<T>(dynamic key, T value) async {
-    Log.d("Set LocalStorage：$key\r\n$value");
+    Log.d("Set LocalStorage：$key (${_describeForLog(key, value)})");
     return await settingsBox.put(key, value);
   }
 

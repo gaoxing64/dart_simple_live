@@ -45,7 +45,7 @@ class SignalRService {
       _stateStreamController.add(state);
     });
     hubConnection!.onreconnected(({String? connectionId}) {
-      Log.d("reconnected: $connectionId");
+      Log.d("SignalR reconnected");
       state = SignalRConnectionState.connected;
       _stateStreamController.add(state);
     });
@@ -64,9 +64,6 @@ class SignalRService {
     });
     hubConnection?.on("onShieldWordReceived", (args) {
       _onShieldWordStreamController.add((args![0] as bool, args[1] as String));
-    });
-    hubConnection?.on("onBiliAccountReceived", (args) {
-      _onBiliAccountStreamController.add((args![0] as bool, args[1] as String));
     });
     hubConnection?.on("onRoomDestroyed", (args) {
       _onRoomDestroyedStreamController.add(args![0].toString());

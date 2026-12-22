@@ -250,7 +250,7 @@ class AppSettingsController extends GetxController {
       Log.initWriter();
     }
 
-    firebaseEnable.value = LocalStorageService.instance.getValue(LocalStorageService.kFirebaseEnable, true);
+    firebaseEnable.value = LocalStorageService.instance.getValue(LocalStorageService.kFirebaseEnable, false);
 
     customPlayerOutput.value = LocalStorageService.instance.getValue(LocalStorageService.kCustomPlayerOutput, false);
 
@@ -1406,7 +1406,7 @@ class AppSettingsController extends GetxController {
     LocalStorageService.instance.setValue(LocalStorageService.kLogEnable, e);
   }
 
-  var firebaseEnable = true.obs;
+  var firebaseEnable = false.obs;
 
   void setFirebaseEnable(bool e) {
     firebaseEnable.value = e;

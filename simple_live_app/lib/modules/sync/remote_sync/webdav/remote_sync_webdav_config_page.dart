@@ -64,7 +64,7 @@ class _RemoteSyncWebDAVConfigPageState extends State<RemoteSyncWebDAVConfigPage>
               Utils.showInformationHelpDialog(
                 content: [
                   const Text("此功能可以将您的数据备份到 WebDAV 服务器中或者进行数据恢复。\n"),
-                  const Text("WebDAV 服务器地址请以 http:// 或 https:// 开头，如坚果云（点击复制）："),
+                  const Text("WebDAV 服务器地址推荐使用 https:// 开头，如坚果云（点击复制）："),
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     child: InkWell(
@@ -119,7 +119,7 @@ class _RemoteSyncWebDAVConfigPageState extends State<RemoteSyncWebDAVConfigPage>
                             autocorrect: false,
                             decoration: InputDecoration(
                               labelText: "WebDAV 服务器地址",
-                              hintText: "请以 http:// 或 https:// 开头",
+                              hintText: "推荐以 https:// 开头（内网可用 http://）",
                               prefixIcon: const Icon(Icons.public_rounded),
                               suffixIcon: IconButton(
                                 tooltip: "清空",

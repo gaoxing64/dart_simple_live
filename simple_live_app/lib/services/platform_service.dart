@@ -3,16 +3,19 @@ import 'dart:convert';
 
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:livecore/livecore.dart';
 import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/event_bus.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/sites.dart';
+import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/models/db/account.dart';
+import 'package:simple_live_app/modules/mine/account/bilibili/web_login_controller.dart';
 import 'package:simple_live_app/requests/common_request.dart';
 import 'package:simple_live_app/services/db_service.dart';
 import 'package:simple_live_app/services/live_room_prefetch.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
-import 'package:livecore/livecore.dart';
+import 'package:simple_live_app/services/secure_vault_service.dart';
 
 class PlatformService extends GetxService {
   static PlatformService get instance => Get.find<PlatformService>();
@@ -38,19 +41,24 @@ class PlatformService extends GetxService {
   RxList<Account> accountList = RxList();
 
   void _initAccount() {
-    accountList.value = DBService.instance.getAllAccounts();
+    final vault = SecureVaultService.maybeInstance;
+    accountList.value = DBService.instance.getAllAccounts().map((account) {
+      final storedCredential = vault?.getAccountCredential(account.id) ?? account.credential;
+      return account.copyWith(credential: storedCredential);
+    }).toList();
     // 自动更新
     for (var account in accountList) {
       accountLogin(account);
     }
   }
 
-  // 更新指定的站点账户数据
+  // 更新指定的站点账户数据：内存保留凭证，明文 accountBox 仅写元数据，凭证单独落加密库。
   Future<void> updateAccount(Account ac) async {
     accountList.assignAll(
       accountList.map((a) => a.id == ac.id ? ac : a).toList(),
     );
     accountList.refresh();
+    await SecureVaultService.maybeInstance?.setAccountCredential(ac.id, ac.credential);
     await DBService.instance.addAccount(ac);
   }
 
@@ -58,14 +66,18 @@ class PlatformService extends GetxService {
     var logout = ac.copyWith(
       id: ac.id,
       userName: '',
+      avatar: '',
+      uid: '',
       credential: '',
       isActive: false,
       updatedAt: DateTime.now().millisecondsSinceEpoch,
     );
     await updateAccount(logout);
+    await SecureVaultService.maybeInstance?.deleteAccountCredential(ac.id);
     final site = Sites.allSites[ac.siteId];
     site?.liveSite.setSiteAttrs(buildClearedAttrs(ac.siteId));
     LiveRoomPrefetch.invalidateSite(ac.siteId);
+    unawaited(BiliBiliWebLoginController.clearSiteWebCookies(ac.siteId));
   }
 
   Future<bool> accountLogin(Account ac) async {
@@ -83,20 +95,22 @@ class PlatformService extends GetxService {
       updatedAt: DateTime.now().millisecondsSinceEpoch,
     );
     await updateAccount(resAc);
-    site.liveSite.setSiteAttrs(resAc.credential);
+    if (hasConfiguredCookie(resAc.credential)) {
+      site.liveSite.setSiteAttrs(resAc.credential);
+    } else {
+      site.liveSite.setSiteAttrs(buildClearedAttrs(ac.siteId));
+    }
     LiveRoomPrefetch.invalidateSite(ac.siteId);
     // 从未登录（空 credential / 空 cookie）不是「失效」，不弹提示；
     // 只有配了凭证却校验不过才需要用户重新设置。
-    if (!info.isValid && _hasConfiguredCookie(ac.credential)) {
+    if (!info.isValid && hasConfiguredCookie(ac.credential)) {
       SmartDialog.showToast('${site.name}账号失效，请重新设置');
     }
     return info.isValid;
   }
 
   /// credential 里有没有可校验的 cookie。
-  /// 迁移种子或从未登录的账号行会带空串 / `{"cookie":""}`，那是「未登录」而不是
-  /// 「账号失效」—— 启动校验每次都弹提示就是这么来的。
-  static bool _hasConfiguredCookie(String credential) {
+  static bool hasConfiguredCookie(String credential) {
     if (credential.trim().isEmpty) {
       return false;
     }
@@ -114,8 +128,6 @@ class PlatformService extends GetxService {
 
   // ==================== 抖音 ====================
 
-  // ⚠️ 类型用基类 LiveSite：Dart/Rust 两种实现都只调 setSiteAttrs（基类方法），
-  // 早年强转 as DouyinSite 在 Rust Core 路径下会直接炸（not a subtype）。
   final _douyinSite = Sites.allSites[Constant.kDouyin]!.liveSite;
   void _updateDouyinAttr() {
     var douyinHlsFirst = LocalStorageService.instance.getValue(LocalStorageService.kDouyinHlsFirst, false);
@@ -165,8 +177,8 @@ class PlatformService extends GetxService {
       Log.i("HuyaSite.HYSDK_UA 已更新: $ua");
     } catch (e) {
       SmartDialog.dismiss();
-      SmartDialog.showToast("拉取配置失败: $e");
-      Log.e("拉取虎牙配置失败: $e", StackTrace.current);
+      SmartDialog.showToast("拉取配置失败: ${LogSanitizer.sanitizeError(e)}");
+      Log.e("拉取虎牙配置失败: ${LogSanitizer.sanitizeError(e)}", StackTrace.current);
     }
   }
 
@@ -175,8 +187,13 @@ class PlatformService extends GetxService {
   @override
   void onInit() {
     subscription = EventBus.instance.listen(Constant.kUpdateAccount, (account) {
-      Log.i('update Account');
-      accountLogin(account);
+      if (account is Account) {
+        Log.i('update Account (${account.siteId})');
+        accountLogin(account);
+      } else {
+        // WebDAV 等批量恢复事件（只携带通知信号）：从加密库重新水合内存列表。
+        _initAccount();
+      }
     });
     _initAccount();
     _updateDouyinAttr();

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/services/stream_relay/flv_demuxer.dart';
 import 'package:uuid/uuid.dart';
 
@@ -235,7 +236,7 @@ class _RelaySession {
     try {
       await pipe.run(request.response);
     } catch (e) {
-      Log.d("[relay] 会话 $token 中转异常: $e");
+      Log.d("[relay] 会话 ${LogSanitizer.shortTag(token)} 中转异常: ${LogSanitizer.sanitizeError(e)}");
       try {
         await request.response.close();
       } catch (_) {}
@@ -293,7 +294,7 @@ class _RelayPipe {
     try {
       first = await _acquire();
     } catch (e) {
-      Log.d("[relay] 打开上游失败: $e");
+      Log.d("[relay] 打开上游失败: ${LogSanitizer.sanitizeError(e)}");
       try {
         response.statusCode = HttpStatus.badGateway;
       } catch (_) {}
@@ -326,7 +327,7 @@ class _RelayPipe {
         }
       } catch (e) {
         if (!_finished) {
-          Log.d("[relay] 上游读取结束/异常: $e");
+          Log.d("[relay] 上游读取结束/异常: ${LogSanitizer.sanitizeError(e)}");
         }
         ended = true;
       }
@@ -415,7 +416,7 @@ class _RelayPipe {
         Log.d("[relay] 已重新取流接续（第 ${i + 1} 次尝试）");
         return upstream;
       } catch (e) {
-        Log.d("[relay] 续流失败 ${i + 1}/${session.service.maxRenewFailures}: $e");
+        Log.d("[relay] 续流失败 ${i + 1}/${session.service.maxRenewFailures}: ${LogSanitizer.sanitizeError(e)}");
         if (i < session.service.maxRenewFailures - 1) {
           await Future<void>.delayed(session.service.renewRetryDelay);
         }
@@ -428,20 +429,63 @@ class _RelayPipe {
     return null;
   }
 
+  static const int _maxRedirects = 5;
+  static const Set<String> _crossHostStripHeaders = {
+    'cookie',
+    'authorization',
+    'proxy-authorization',
+  };
+
   Future<_Upstream> _acquire() async {
     final url = await session.resolveUrl();
-    final request = await _client.getUrl(Uri.parse(url)).timeout(session.service.openTimeout);
-    request.headers.set(HttpHeaders.userAgentHeader, StreamRelayService.defaultUserAgent);
-    session.headers?.forEach((key, value) {
-      request.headers.set(key, value);
-    });
-    final response = await request.close().timeout(session.service.openTimeout);
-    if (response.statusCode != HttpStatus.ok) {
+    final initialUri = Uri.parse(url);
+    var currentUri = initialUri;
+    var crossedOrigin = false;
+
+    for (var hop = 0; hop <= _maxRedirects; hop++) {
+      final request = await _client.getUrl(currentUri).timeout(session.service.openTimeout);
+      request.followRedirects = false;
+      request.headers.set(HttpHeaders.userAgentHeader, StreamRelayService.defaultUserAgent);
+      session.headers?.forEach((key, value) {
+        if (crossedOrigin && _crossHostStripHeaders.contains(key.toLowerCase())) {
+          return;
+        }
+        request.headers.set(key, value);
+      });
+      final response = await request.close().timeout(session.service.openTimeout);
       final status = response.statusCode;
-      await response.drain<void>().catchError((Object _) {});
-      throw HttpException("上游返回 $status", uri: Uri.parse(url));
+      if (status == HttpStatus.movedPermanently ||
+          status == HttpStatus.found ||
+          status == HttpStatus.seeOther ||
+          status == HttpStatus.temporaryRedirect ||
+          status == HttpStatus.permanentRedirect) {
+        final location = response.headers.value(HttpHeaders.locationHeader);
+        await response.drain<void>().catchError((Object _) {});
+        if (location == null || location.isEmpty || hop == _maxRedirects) {
+          throw HttpException("上游重定向无效 ($status)", uri: Uri.parse(LogSanitizer.redactUrl(currentUri.toString())));
+        }
+        final nextUri = currentUri.resolve(location);
+        if (nextUri.host.toLowerCase() != initialUri.host.toLowerCase() ||
+            nextUri.scheme.toLowerCase() != initialUri.scheme.toLowerCase() ||
+            nextUri.port != initialUri.port) {
+          crossedOrigin = true;
+        }
+        currentUri = nextUri;
+        continue;
+      }
+      if (status != HttpStatus.ok) {
+        await response.drain<void>().catchError((Object _) {});
+        throw HttpException(
+          "上游返回 $status",
+          uri: Uri.parse(LogSanitizer.redactUrl(currentUri.toString())),
+        );
+      }
+      return _Upstream(StreamIterator<List<int>>(response));
     }
-    return _Upstream(StreamIterator<List<int>>(response));
+    throw HttpException(
+      "上游重定向次数超限",
+      uri: Uri.parse(LogSanitizer.redactUrl(initialUri.toString())),
+    );
   }
 
   // ------------------------------------------------------------------ 数据转发
@@ -645,7 +689,7 @@ class _Prefetch {
     }
     final error = _error;
     if (error != null) {
-      Log.d("[relay] 预取失败: $error");
+      Log.d("[relay] 预取失败: ${LogSanitizer.sanitizeError(error)}");
       return null;
     }
     final upstream = _upstream;

@@ -86,6 +86,10 @@ class AccountController extends GetxController {
           value: '',
           label: 'cookie',
           hintText: 'dy_did=...; acf_did=...;etc',
+          obscureText: true,
+          allowToggleObscure: true,
+          enableSuggestions: false,
+          enableIMEPersonalizedLearning: false,
           key: 'cookie',
         ),
         if (site.id == Constant.kDouyu) ...[
@@ -93,6 +97,10 @@ class AccountController extends GetxController {
             value: '',
             label: 'dy_did',
             hintText: '10000000000000000000000000001501',
+            obscureText: true,
+            allowToggleObscure: true,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
             key: 'dy_did',
           ),
           TextEditItem(
@@ -100,6 +108,9 @@ class AccountController extends GetxController {
             label: 'LTP0',
             hintText: '自动更新cookie',
             obscureText: true,
+            allowToggleObscure: true,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
             key: 'LTP0',
           ),
         ]

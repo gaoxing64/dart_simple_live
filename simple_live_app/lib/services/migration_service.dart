@@ -12,8 +12,12 @@ import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/services/db_service.dart';
 import 'package:simple_live_app/services/follow_service.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
+import 'package:simple_live_app/services/platform_service.dart';
+import 'package:simple_live_app/services/secure_vault_service.dart';
 
 class MigrationService {
+  static const int currentVaultMigrationVersion = 1;
+
   /// 将Hive数据迁移到Application Support
   static Future migrateData() async {
     if (Platform.isAndroid || Platform.isIOS) {
@@ -64,20 +68,10 @@ class MigrationService {
       LocalStorageService.instance.settingsBox.delete(LocalStorageService.kWebDAVLastUploadTime);
       LocalStorageService.instance.settingsBox.delete(LocalStorageService.kWebDAVLastRecoverTime);
     }
-    // （已删除）curDBVer <= 10709：把 followUserTag 成员关系回填 follow.tag 的迁移。
-    // `FollowUser.tag` 字段已删除，归属真源是 `FollowUserTag.userId`，无需回填。
-    // sortkey-romanName
     if (curDBVer <= 10805) {
       await FollowService.instance.followUserAllDataCheck();
     }
 
-    // migrate follow.watchDuration -> follow.watchDurationSec
-    // easy to calculate
-    // delete this attribute after v10810, I think
-    // hive logic temp:
-    // old: watchDuration: fields[6] == null ? "00:00:00" : fields[6] as String?
-    // new: otherAtr(any type): fields[6] == null ? anyTypeValue : fields[6] as String to anyType
-    // String to int: like watchDurationSec, String.toDuration.toInt
     if (curDBVer <= 10807) {
       var followList = DBService.instance.followBox.values.toList();
       for (FollowUser follow in followList) {
@@ -85,7 +79,6 @@ class MigrationService {
         DBService.instance.addFollow(follow);
       }
     }
-    // set follow.lastWatchTime as cur timestamp after v10810
     if (curDBVer <= 10809) {
       var followList = DBService.instance.followBox.values.toList();
       var now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
@@ -98,30 +91,17 @@ class MigrationService {
       Log.i("Migration: initialized lastWatchTime for ${followList.length} follows");
     }
 
-    // form local-storage cookie -> Accounts after v10815
+    // 初始化默认账号行（凭证不再写入明文 accountBox）
     if (curDBVer <= 10815) {
       var curTime = DateTime.now().millisecondsSinceEpoch;
       var accountList = DBService.instance.getAllAccounts();
       var existingSiteIds = accountList.map((e) => e.siteId).toSet();
-      // migration from map<String, cookie> to AccountModel
-      var biliCredential = jsonEncode({
-        'cookie': LocalStorageService.instance.getValue(LocalStorageService.kBilibiliCookie, ''),
-      });
-      var douyuCredential = jsonEncode({
-        'cookie': LocalStorageService.instance.getValue(LocalStorageService.kDouyuCookie, ''),
-        'dy_did': LocalStorageService.instance.getValue(LocalStorageService.kDouyuDyDid, ''),
-        'LTP0': LocalStorageService.instance.getValue(LocalStorageService.kDouyuLTP0, ''),
-      });
-
-      var douyinCredential = jsonEncode({
-        'cookie': LocalStorageService.instance.getValue(LocalStorageService.kDouyinCookie, ''),
-      });
 
       final defaults = [
         Account(
           id: '0',
           siteId: Constant.kBiliBili,
-          credential: biliCredential,
+          credential: '',
           isActive: false,
           supportCookieLogin: true,
           supportQRLogin: true,
@@ -130,18 +110,19 @@ class MigrationService {
           updatedAt: curTime,
         ),
         Account(
-            id: '1',
-            siteId: Constant.kDouyu,
-            credential: douyuCredential,
-            isActive: false,
-            supportCookieLogin: true,
-            supportQRLogin: true,
-            createdAt: curTime,
-            updatedAt: curTime),
+          id: '1',
+          siteId: Constant.kDouyu,
+          credential: '',
+          isActive: false,
+          supportCookieLogin: true,
+          supportQRLogin: true,
+          createdAt: curTime,
+          updatedAt: curTime,
+        ),
         Account(
           id: '2',
           siteId: Constant.kDouyin,
-          credential: douyinCredential,
+          credential: '',
           isActive: false,
           supportCookieLogin: true,
           createdAt: curTime,
@@ -150,14 +131,127 @@ class MigrationService {
       ];
 
       for (final ac in defaults) {
-        if (existingSiteIds.contains(ac.siteId) == false) {
-          DBService.instance.addAccount(ac);
+        if (!existingSiteIds.contains(ac.siteId)) {
+          await DBService.instance.addAccount(ac);
         }
       }
     }
 
-    // 关注分组归属以 FollowUserTag.userId 为准，无需再回填 follow.tag。
+    await migrateSensitiveDataToVault();
 
     LocalStorageService.instance.settingsBox.put(LocalStorageService.kHiveDbVer, curAppVer);
+  }
+
+  /// 将旧版明文存储的 Cookie / WebDAV 凭据迁移至 `SecureVaultService`，并清空+压缩明文 Box。
+  ///
+  /// 该函数幂等：即便用户通过旧版备份恢复带回了明文键，下次执行仍会迁入加密库并清除明文。
+  static Future<void> migrateSensitiveDataToVault() async {
+    final vault = SecureVaultService.maybeInstance;
+    if (vault == null) {
+      return;
+    }
+    final settingsBox = LocalStorageService.instance.settingsBox;
+    final accountBox = DBService.instance.accountBox;
+    var settingsMutated = false;
+    var accountMutated = false;
+
+    // 1. 迁移 accountBox 中遗留的明文 credential
+    final accounts = accountBox.values.toList();
+    for (final account in accounts) {
+      if (account.credential.isNotEmpty) {
+        if (vault.getAccountCredential(account.id).isEmpty) {
+          await vault.setAccountCredential(account.id, account.credential);
+        }
+        await DBService.instance.addAccount(account);
+        accountMutated = true;
+      }
+    }
+
+    // 2. 迁移并删除 settingsBox 中遗留的旧版站点 Cookie
+    final legacySiteCredentials = <String, String>{
+      Constant.kBiliBili: _encodeIfAny({
+        'cookie': _readLegacyString(settingsBox.get(LocalStorageService.kBilibiliCookie)),
+      }),
+      Constant.kDouyu: _encodeIfAny({
+        'cookie': _readLegacyString(settingsBox.get(LocalStorageService.kDouyuCookie)),
+        'dy_did': _readLegacyString(settingsBox.get(LocalStorageService.kDouyuDyDid)),
+        'LTP0': _readLegacyString(settingsBox.get(LocalStorageService.kDouyuLTP0)),
+      }),
+      Constant.kDouyin: _encodeIfAny({
+        'cookie': _readLegacyString(settingsBox.get(LocalStorageService.kDouyinCookie)),
+      }),
+    };
+
+    for (final entry in legacySiteCredentials.entries) {
+      if (entry.value.isEmpty) {
+        continue;
+      }
+      final account = accounts.where((a) => a.siteId == entry.key).firstOrNull;
+      if (account != null) {
+        final existing = vault.getAccountCredential(account.id);
+        if (!PlatformService.hasConfiguredCookie(existing)) {
+          await vault.setAccountCredential(account.id, entry.value);
+        }
+      }
+    }
+
+    const legacyKeysToDelete = [
+      LocalStorageService.kBilibiliCookie,
+      LocalStorageService.kDouyinCookie,
+      LocalStorageService.kDouyuCookie,
+      LocalStorageService.kDouyuDyDid,
+      LocalStorageService.kDouyuLTP0,
+    ];
+    for (final key in legacyKeysToDelete) {
+      if (settingsBox.containsKey(key)) {
+        await settingsBox.delete(key);
+        settingsMutated = true;
+      }
+    }
+
+    // 3. 迁移并删除 settingsBox 中的 WebDAV 凭据
+    final legacyUri = _readLegacyString(settingsBox.get(LocalStorageService.kWebDAVUri));
+    final legacyUser = _readLegacyString(settingsBox.get(LocalStorageService.kWebDAVUser));
+    final legacyPassword = _readLegacyString(settingsBox.get(LocalStorageService.kWebDAVPassword));
+    final legacyDir = _readLegacyString(settingsBox.get(LocalStorageService.kWebDAVDirectory));
+    if (legacyUri.isNotEmpty || legacyUser.isNotEmpty || legacyPassword.isNotEmpty) {
+      if (vault.getWebDavCredentials().isEmpty) {
+        await vault.setWebDavCredentials(
+          uri: legacyUri,
+          user: legacyUser,
+          password: legacyPassword,
+          directory: legacyDir.isNotEmpty ? legacyDir : '/golive_app',
+        );
+      }
+    }
+    const webDavSecretKeys = [
+      LocalStorageService.kWebDAVUri,
+      LocalStorageService.kWebDAVUser,
+      LocalStorageService.kWebDAVPassword,
+    ];
+    for (final key in webDavSecretKeys) {
+      if (settingsBox.containsKey(key)) {
+        await settingsBox.delete(key);
+        settingsMutated = true;
+      }
+    }
+
+    // 4. 压缩 Hive 文件，避免追加写尾部残留已删除的明文字节。
+    if (settingsMutated) {
+      await settingsBox.compact();
+    }
+    if (accountMutated) {
+      await accountBox.compact();
+    }
+    if (vault.getMigrationVersion() < currentVaultMigrationVersion) {
+      await vault.setMigrationVersion(currentVaultMigrationVersion);
+    }
+  }
+
+  static String _readLegacyString(dynamic value) => value is String ? value : '';
+
+  static String _encodeIfAny(Map<String, String> values) {
+    final hasNonEmpty = values.values.any((v) => v.isNotEmpty);
+    return hasNonEmpty ? jsonEncode(values) : '';
   }
 }

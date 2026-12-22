@@ -6,6 +6,7 @@ import 'package:simple_live_app/app/event_bus.dart';
 import 'package:simple_live_app/models/db/account.dart';
 import 'package:simple_live_app/modules/sync/remote_sync/webdav/interface/sync_resource.dart';
 import 'package:simple_live_app/services/db_service.dart';
+import 'package:simple_live_app/services/secure_vault_service.dart';
 
 class UserAccountCookieSyncResource implements SyncResource<List<Account>> {
   @override
@@ -13,7 +14,11 @@ class UserAccountCookieSyncResource implements SyncResource<List<Account>> {
 
   @override
   Future<List<Account>> loadLocal() async {
-    return DBService.instance.getAllAccounts();
+    final vault = SecureVaultService.maybeInstance;
+    return DBService.instance.getAllAccounts().map((account) {
+      final credential = vault?.getAccountCredential(account.id) ?? account.credential;
+      return account.copyWith(credential: credential);
+    }).toList();
   }
 
   @override
@@ -21,19 +26,19 @@ class UserAccountCookieSyncResource implements SyncResource<List<Account>> {
     final file = archive.findFile(fileName);
     if (file == null) return null;
     final jsonData = jsonDecode(utf8.decode(file.content))['data'];
-    List<Account>? res = (jsonData as List).map((e) => Account.fromJson(e)).toList();
-    return res;
+    return (jsonData as List).map((e) => Account.fromJson(e)).toList();
   }
 
   @override
   Future<void> saveLocal(List<Account> data) async {
-    // 这里会不会有风险？
+    final vault = SecureVaultService.maybeInstance;
     await DBService.instance.accountBox.clear();
-    for (var item in data) {
+    for (final item in data) {
+      await vault?.setAccountCredential(item.id, item.credential);
       await DBService.instance.addAccount(item);
     }
+    await DBService.instance.accountBox.compact();
     EventBus.instance.emit(Constant.kUpdateAccount, 0);
-    ;
   }
 
   @override
@@ -51,12 +56,11 @@ class UserAccountCookieSyncResource implements SyncResource<List<Account>> {
     final map = {for (final item in local) item.siteId: item};
 
     for (final account in remote) {
-      final localAc = map[account.siteId]!;
-      if (account.updatedAt > localAc.updatedAt) {
+      final localAc = map[account.siteId];
+      if (localAc == null || account.updatedAt > localAc.updatedAt) {
         map[account.siteId] = account;
       }
     }
-    List<Account> res = map.values.toList();
-    return res;
+    return map.values.toList();
   }
 }

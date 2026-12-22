@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/ui_essentials.dart';
+import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
 
 class DebugLogPage extends StatelessWidget {
@@ -20,9 +21,15 @@ class DebugLogPage extends StatelessWidget {
           IconButton(
             tooltip: "导出日志",
             onPressed: () async {
-              var msg = Log.debugLogs.map((x) => "${x.datetime}\r\n${x.content}").join('\r\n\r\n');
-              var dir = await getApplicationDocumentsDirectory();
-              var logFile = File('${dir.path}/${DateTime.now().millisecondsSinceEpoch}.log');
+              var msg =
+                  Log.debugLogs.map((x) => "${x.datetime}\r\n${LogSanitizer.redactText(x.content)}").join('\r\n\r\n');
+              var tempDir = await getTemporaryDirectory();
+              var exportDir = Directory('${tempDir.path}/debug_log_exports');
+              if (await exportDir.exists()) {
+                await exportDir.delete(recursive: true).catchError((_) => exportDir);
+              }
+              await exportDir.create(recursive: true);
+              var logFile = File('${exportDir.path}/${DateTime.now().millisecondsSinceEpoch}.log');
               await logFile.writeAsString(msg);
               SharePlus.instance.share(ShareParams(files: [XFile(logFile.path)]));
             },

@@ -2,12 +2,13 @@ import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:logger/logger.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:simple_live_app/app/utils.dart';
+import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 
 class Log {
   static LogFileWriter? logFileWriter;
@@ -21,7 +22,8 @@ class Log {
   }
 
   static void writeLog(Object content, [Level level = Level.info]) {
-    logFileWriter?.write("[${level.name.toUpperCase()}] $_currentTime：$content");
+    final sanitized = LogSanitizer.redactText(content.toString());
+    logFileWriter?.write("[${level.name.toUpperCase()}] $_currentTime：$sanitized");
   }
 
   static RxList<DebugLogModel> debugLogs = <DebugLogModel>[].obs;
@@ -30,14 +32,15 @@ class Log {
     if (kReleaseMode) {
       return;
     }
-    if (content.contains("请求响应")) {
-      content = content.split("\n").join('\n💡 ');
+    var sanitized = LogSanitizer.redactText(content);
+    if (sanitized.contains("请求响应")) {
+      sanitized = sanitized.split("\n").join('\n💡 ');
     }
     try {
-      debugLogs.insert(0, DebugLogModel(DateTime.now(), content, color: color));
+      debugLogs.insert(0, DebugLogModel(DateTime.now(), sanitized, color: color));
     } catch (e) {
       if (kDebugMode) {
-        print(e);
+        print(LogSanitizer.sanitizeError(e));
       }
     }
   }
@@ -54,46 +57,49 @@ class Log {
   );
 
   static void d(String message, [bool writeFile = true]) {
-    addDebugLog(message, Colors.orange);
-    logger.d("${DateTime.now().toString()}\n$message");
+    final sanitized = LogSanitizer.redactText(message);
+    addDebugLog(sanitized, Colors.orange);
+    logger.d("${DateTime.now().toString()}\n$sanitized");
     if (writeFile) {
-      writeLog(message, Level.debug);
+      writeLog(sanitized, Level.debug);
     }
   }
 
   static void i(String message, [bool writeFile = true]) {
-    addDebugLog(message, Colors.blue);
-    logger.i("${DateTime.now().toString()}\n$message");
+    final sanitized = LogSanitizer.redactText(message);
+    addDebugLog(sanitized, Colors.blue);
+    logger.i("${DateTime.now().toString()}\n$sanitized");
     if (writeFile) {
-      logFileWriter?.write("[INFO] $_currentTime：$message");
-      writeLog(message, Level.info);
+      writeLog(sanitized, Level.info);
     }
   }
 
   static void e(String message, StackTrace stackTrace, [bool writeFile = true]) {
-    addDebugLog('$message\r\n\r\n$stackTrace', Colors.red);
-    logger.e("${DateTime.now().toString()}\n$message", stackTrace: stackTrace);
+    final sanitized = LogSanitizer.redactText(message);
+    addDebugLog('$sanitized\r\n\r\n$stackTrace', Colors.red);
+    logger.e("${DateTime.now().toString()}\n$sanitized", stackTrace: stackTrace);
     if (writeFile) {
-      writeLog("$message\n$stackTrace", Level.error);
+      writeLog("$sanitized\n$stackTrace", Level.error);
     }
   }
 
   static void w(String message, [bool writeFile = true]) {
-    addDebugLog(message, Colors.pink);
-    logger.w("${DateTime.now().toString()}\n$message");
+    final sanitized = LogSanitizer.redactText(message);
+    addDebugLog(sanitized, Colors.pink);
+    logger.w("${DateTime.now().toString()}\n$sanitized");
     if (writeFile) {
-      writeLog(message, Level.warning);
+      writeLog(sanitized, Level.warning);
     }
   }
 
   static void logPrint(dynamic obj, [bool writeFile = true]) {
-    addDebugLog(obj.toString(), Colors.red);
+    final sanitized = LogSanitizer.redactText(obj.toString());
+    addDebugLog(sanitized, Colors.red);
     if (writeFile) {
-      writeLog(obj, Level.info);
+      writeLog(sanitized, Level.info);
     }
-    //logger.e(obj.toString(), obj, obj?.stackTrace);
     if (kDebugMode) {
-      print(obj);
+      print(sanitized);
     }
   }
 
@@ -101,51 +107,108 @@ class Log {
 }
 
 class LogFileWriter {
+  static const int maxLogFiles = 10;
+  static const int maxFileBytes = 5 * 1024 * 1024;
+  static const Duration maxLogAge = Duration(days: 7);
+
   late String fileName;
+  IOSink? fileWriter;
+  int _writtenBytes = 0;
+  bool _truncatedNotified = false;
+
   LogFileWriter() {
     var dt = DateFormat("yyyy-MM-dd HH-mm-ss").format(DateTime.now());
     fileName = "$dt.log";
     initFile();
   }
-  IOSink? fileWriter;
-  void initFile() async {
+
+  Future<void> initFile() async {
     var supportDir = await getApplicationSupportDirectory();
     var logDir = Directory("${supportDir.path}/log");
     if (!await logDir.exists()) {
-      await logDir.create();
+      await logDir.create(recursive: true);
     }
+    await _pruneOldLogs(logDir);
     var logFile = File("${logDir.path}/$fileName");
     fileWriter = logFile.openWrite(mode: FileMode.append);
     writeSystemInfo();
   }
 
+  Future<void> _pruneOldLogs(Directory logDir) async {
+    try {
+      final now = DateTime.now();
+      final files = <File>[];
+      await for (final entity in logDir.list()) {
+        if (entity is File && entity.path.endsWith('.log')) {
+          files.add(entity);
+        }
+      }
+      files.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+      for (var i = 0; i < files.length; i++) {
+        final file = files[i];
+        final expired = now.difference(file.lastModifiedSync()) > maxLogAge;
+        if (expired || i >= maxLogFiles - 1) {
+          await file.delete().catchError((_) => file);
+        }
+      }
+    } catch (_) {
+      // 清理失败不影响日志功能
+    }
+  }
+
   void write(String content) {
-    fileWriter?.write(content);
-    fileWriter?.write("\r\n");
+    final sink = fileWriter;
+    if (sink == null) {
+      return;
+    }
+    final line = "$content\r\n";
+    final size = line.length;
+    if (_writtenBytes + size > maxFileBytes) {
+      if (!_truncatedNotified) {
+        _truncatedNotified = true;
+        sink.write("[WARNING] log file reached size cap, subsequent entries omitted.\r\n");
+      }
+      return;
+    }
+    _writtenBytes += size;
+    sink.write(line);
   }
 
   Future close() async {
     await fileWriter?.close();
+    fileWriter = null;
   }
 
-  void writeSystemInfo() async {
-    DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
+  /// 仅记录排障所需的非唯一性系统摘要，避免写入设备序列号、用户名、计算机名等标识信息。
+  Future<void> writeSystemInfo() async {
+    final deviceInfo = DeviceInfoPlugin();
     write("System Info:");
     write("Current Time: ${DateTime.now()}");
     write("Platform: ${Platform.operatingSystem}");
-    write("Version: ${Platform.operatingSystemVersion}");
-    write("Local: ${Platform.localeName}");
+    write("OS Version: ${Platform.operatingSystemVersion}");
+    write("Locale: ${Platform.localeName}");
     write("App Version: ${Utils.packageInfo.version}+${Utils.packageInfo.buildNumber}");
-    if (Platform.isAndroid) {
-      write((await deviceInfo.androidInfo).data.toString());
-    } else if (Platform.isIOS) {
-      write((await deviceInfo.iosInfo).data.toString());
-    } else if (Platform.isLinux) {
-      write((await deviceInfo.linuxInfo).data.toString());
-    } else if (Platform.isMacOS) {
-      write((await deviceInfo.macOsInfo).data.toString());
-    } else if (Platform.isWindows) {
-      write((await deviceInfo.windowsInfo).data.toString());
+    try {
+      if (Platform.isAndroid) {
+        final info = await deviceInfo.androidInfo;
+        write("Android: sdk=${info.version.sdkInt}, release=${info.version.release}, "
+            "brand=${info.brand}, model=${info.model}, abis=${info.supportedAbis}");
+      } else if (Platform.isIOS) {
+        final info = await deviceInfo.iosInfo;
+        write("iOS: system=${info.systemName} ${info.systemVersion}, model=${info.utsname.machine}");
+      } else if (Platform.isLinux) {
+        final info = await deviceInfo.linuxInfo;
+        write("Linux: distro=${info.name}, version=${info.versionId}");
+      } else if (Platform.isMacOS) {
+        final info = await deviceInfo.macOsInfo;
+        write("macOS: version=${info.osRelease}, arch=${info.arch}, model=${info.model}");
+      } else if (Platform.isWindows) {
+        final info = await deviceInfo.windowsInfo;
+        write(
+            "Windows: product=${info.productName}, build=${info.buildNumber}, arch=${info.majorVersion}.${info.minorVersion}");
+      }
+    } catch (_) {
+      write("Device Info: unavailable");
     }
     write("End System Info");
   }

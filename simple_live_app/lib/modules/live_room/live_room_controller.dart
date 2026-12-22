@@ -947,7 +947,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
           pattern = keyword;
         }
         if (pattern != null && msg.message.contains(pattern)) {
-          Log.d("关键词：$keyword\n已屏蔽消息内容：${msg.message}");
+          Log.d("关键词屏蔽命中（全局）");
           return;
         }
       }
@@ -966,7 +966,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
           pattern = keyword;
         }
         if (pattern != null && msg.message.contains(pattern)) {
-          Log.d("关键词：$keyword\n已屏蔽${site.id}_$roomId消息内容：${msg.message}");
+          Log.d("关键词屏蔽命中（${site.id}_$roomId）");
           return;
         }
       }

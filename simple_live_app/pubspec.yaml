@@ -131,6 +131,8 @@ dependencies:
   image_fade: ^0.6.2
   flutter_slidable: ^5.2.0
   pub_semver: ^2.2.1
+  flutter_secure_storage: ^10.3.4
+  cryptography: ^2.9.0
 dependency_overrides:
   get:
     git:

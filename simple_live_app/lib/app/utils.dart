@@ -339,6 +339,7 @@ class Utils {
   }) async {
     FocusManager.instance.primaryFocus?.unfocus();
     final controllers = items.map((item) => TextEditingController(text: item.value)).toList();
+    final obscured = items.map((item) => item.obscureText).toList();
     void submit() {
       for (int i = 0; i < items.length; i++) {
         final validate = items[i].validate;
@@ -354,46 +355,62 @@ class Utils {
     }
 
     final result = await Get.dialog<Map<String, String>>(
-      AlertDialog(
-        title: Text(title),
-        content: SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (int i = 0; i < items.length; i++) ...[
-                if (i > 0) const SizedBox(height: 12),
-                TextField(
-                  controller: controllers[i],
-                  autofocus: i == 0,
-                  obscureText: items[i].obscureText,
-                  keyboardType: items[i].keyboardType,
-                  autocorrect: false,
-                  textInputAction: i == items.length - 1 ? TextInputAction.done : TextInputAction.next,
-                  onSubmitted: i == items.length - 1 ? (_) => submit() : null,
-                  decoration: InputDecoration(
-                    labelText: items[i].label,
-                    hintText: items[i].hintText,
-                  ),
+      StatefulBuilder(
+        builder: (context, setState) {
+          return AlertDialog(
+            title: Text(title),
+            content: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (int i = 0; i < items.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 12),
+                    TextField(
+                      controller: controllers[i],
+                      autofocus: i == 0,
+                      obscureText: obscured[i],
+                      keyboardType: items[i].keyboardType,
+                      autocorrect: false,
+                      enableSuggestions: items[i].enableSuggestions,
+                      enableIMEPersonalizedLearning: items[i].enableIMEPersonalizedLearning,
+                      textInputAction: i == items.length - 1 ? TextInputAction.done : TextInputAction.next,
+                      onSubmitted: i == items.length - 1 ? (_) => submit() : null,
+                      decoration: InputDecoration(
+                        labelText: items[i].label,
+                        hintText: items[i].hintText,
+                        suffixIcon: items[i].allowToggleObscure
+                            ? IconButton(
+                                tooltip: obscured[i] ? '显示内容' : '隐藏内容',
+                                icon: Icon(
+                                  obscured[i] ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                                  size: 20,
+                                ),
+                                onPressed: () => setState(() => obscured[i] = !obscured[i]),
+                              )
+                            : null,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: Get.back,
+                child: Text(
+                  cancel.isEmpty ? '取消' : cancel,
                 ),
-              ],
+              ),
+              FilledButton(
+                onPressed: submit,
+                child: Text(
+                  confirm.isEmpty ? '确定' : confirm,
+                ),
+              ),
             ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: Get.back,
-            child: Text(
-              cancel.isEmpty ? '取消' : cancel,
-            ),
-          ),
-          FilledButton(
-            onPressed: submit,
-            child: Text(
-              confirm.isEmpty ? '确定' : confirm,
-            ),
-          ),
-        ],
+          );
+        },
       ),
     );
     for (final controller in controllers) {
@@ -760,6 +777,9 @@ class TextEditItem {
   final String? hintText;
   final TextValidate? validate;
   final bool obscureText;
+  final bool allowToggleObscure;
+  final bool enableSuggestions;
+  final bool enableIMEPersonalizedLearning;
   final TextInputType? keyboardType;
 
   const TextEditItem({
@@ -769,6 +789,9 @@ class TextEditItem {
     this.hintText,
     this.validate,
     this.obscureText = false,
+    this.allowToggleObscure = false,
+    this.enableSuggestions = true,
+    this.enableIMEPersonalizedLearning = true,
     this.keyboardType,
   });
 }

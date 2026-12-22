@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/models/db/account.dart';
 import 'package:simple_live_app/services/platform_service.dart';
@@ -40,8 +41,8 @@ class QRLoginController extends GetxController {
       qrStatus.value = QRStatus.unscanned;
       startPoll();
     } catch (e) {
-      Log.logPrint(e);
-      SmartDialog.showToast(e.toString());
+      Log.logPrint(LogSanitizer.sanitizeError(e));
+      SmartDialog.showToast("获取二维码失败");
       qrStatus.value = QRStatus.failed;
     }
   }
@@ -64,8 +65,8 @@ class QRLoginController extends GetxController {
         Get.back();
       }
     } catch (e) {
-      Log.logPrint(e);
-      SmartDialog.showToast(e.toString());
+      Log.logPrint(LogSanitizer.sanitizeError(e));
+      SmartDialog.showToast("轮询扫码状态失败");
     }
   }
 

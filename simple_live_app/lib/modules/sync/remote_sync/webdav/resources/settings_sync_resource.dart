@@ -4,8 +4,10 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/modules/sync/remote_sync/webdav/interface/sync_resource.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
+import 'package:simple_live_app/services/settings_export_policy.dart';
 
 class SettingsSyncResource implements SyncResource<Map<String, dynamic>> {
   @override
@@ -13,16 +15,14 @@ class SettingsSyncResource implements SyncResource<Map<String, dynamic>> {
 
   @override
   Future<Map<String, dynamic>> loadLocal() async {
-    var settingList = LocalStorageService.instance.settingsBox.toMap();
-    settingList.remove(LocalStorageService.kHiveDbVer);
-    // 不同步webdav的密码,防止旧密码覆盖新密码
-    settingList.remove(LocalStorageService.kWebDAVPassword);
-    // make cur and remote data_struct: {'Platform.operatingSystem':settingList}
-    var curLocal = {
+    // 严格按白名单导出，杜绝 WebDAV 地址/账号/密码与遗留旧 Cookie 进入云端备份。
+    final settingList = SettingsExportPolicy.filterForExport(
+      LocalStorageService.instance.settingsBox.toMap(),
+    );
+    return {
       LocalStorageService.kHiveDbVer: AppSettingsController.instance.dbVer,
-      Platform.operatingSystem: settingList
+      Platform.operatingSystem: settingList,
     };
-    return curLocal;
   }
 
   @override
@@ -30,32 +30,26 @@ class SettingsSyncResource implements SyncResource<Map<String, dynamic>> {
     final file = archive.findFile(fileName);
     if (file == null) return null;
     final jsonData = jsonDecode(utf8.decode(file.content));
-    // {khiveDbVer:xx, platform_xx: settingMap}
     return jsonData['data'] as Map<String, dynamic>?;
   }
 
   @override
   Future<void> saveLocal(Map<String, dynamic> data) async {
     try {
-      var platform = Platform.operatingSystem;
-      if (data.containsKey(platform)) {
-        data[platform].forEach(
-          (key, value) {
-            LocalStorageService.instance.setValue(key, value);
-          },
-        );
+      final platform = Platform.operatingSystem;
+      final platformData = data[platform];
+      if (platformData is Map) {
+        final safeSettings = SettingsExportPolicy.filterForImport(platformData);
+        for (final entry in safeSettings.entries) {
+          await LocalStorageService.instance.setValue(entry.key, entry.value);
+        }
       } else {
         Log.i("缺少$platform对应平台用户设置备份");
       }
-      // 低于v1.8.5需要升级数据
-      LocalStorageService.instance.setValue(
-        LocalStorageService.kHiveDbVer,
-        (data as Map).containsKey(LocalStorageService.kHiveDbVer) ? data[LocalStorageService.kHiveDbVer] : "10805",
-      );
-      // 同步后直接更新数值
+      // 同步后直接更新内存态（不接受远端覆写 kHiveDbVer / kLogEnable / kFirebaseEnable / kWebDAV*）。
       await AppSettingsController.instance.onInit();
     } catch (e) {
-      Log.e("同步用户设置失败：$e", StackTrace.current);
+      Log.e("同步用户设置失败：${LogSanitizer.sanitizeError(e)}", StackTrace.current);
     }
   }
 

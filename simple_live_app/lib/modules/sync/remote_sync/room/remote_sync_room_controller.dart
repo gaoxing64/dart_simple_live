@@ -12,6 +12,7 @@ import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/event_bus.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/utils.dart';
+import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/models/db/history.dart';
 import 'package:simple_live_app/services/db_service.dart';
@@ -124,6 +125,13 @@ class RemoteSyncRoomController extends BaseController {
     try {
       var jsonBody = json.decode(data);
       if (overlay) {
+        final allowed = await Utils.showAlertDialog(
+          "远端设备请求覆盖本地关注列表，是否允许？",
+          title: "确认覆盖关注列表",
+          confirm: "允许",
+          cancel: "拒绝",
+        );
+        if (!allowed) return;
         await DBService.instance.followBox.clear();
       }
       for (var item in jsonBody) {
@@ -134,8 +142,8 @@ class RemoteSyncRoomController extends BaseController {
       EventBus.instance.emit(Constant.kUpdateFollow, 0);
       SmartDialog.showToast("已同步关注列表");
     } catch (e) {
-      SmartDialog.showToast("同步失败:$e");
-      Log.logPrint(e);
+      SmartDialog.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
+      Log.logPrint(LogSanitizer.sanitizeError(e));
     }
   }
 
@@ -143,6 +151,13 @@ class RemoteSyncRoomController extends BaseController {
     try {
       var jsonBody = json.decode(data);
       if (overlay) {
+        final allowed = await Utils.showAlertDialog(
+          "远端设备请求覆盖本地观看记录，是否允许？",
+          title: "确认覆盖观看记录",
+          confirm: "允许",
+          cancel: "拒绝",
+        );
+        if (!allowed) return;
         await DBService.instance.historyBox.clear();
       }
       for (var item in jsonBody) {
@@ -159,8 +174,8 @@ class RemoteSyncRoomController extends BaseController {
       SmartDialog.showToast('已同步历史记录');
       EventBus.instance.emit(Constant.kUpdateHistory, 0);
     } catch (e) {
-      SmartDialog.showToast("同步失败:$e");
-      Log.logPrint(e);
+      SmartDialog.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
+      Log.logPrint(LogSanitizer.sanitizeError(e));
     }
   }
 
@@ -168,6 +183,13 @@ class RemoteSyncRoomController extends BaseController {
     try {
       var jsonBody = json.decode(data);
       if (overlay) {
+        final allowed = await Utils.showAlertDialog(
+          "远端设备请求覆盖本地弹幕屏蔽词，是否允许？",
+          title: "确认覆盖屏蔽词",
+          confirm: "允许",
+          cancel: "拒绝",
+        );
+        if (!allowed) return;
         AppSettingsController.instance.clearShieldList();
       }
       for (var item in jsonBody) {
@@ -176,8 +198,8 @@ class RemoteSyncRoomController extends BaseController {
       }
       SmartDialog.showToast('已同步屏蔽词');
     } catch (e) {
-      SmartDialog.showToast("同步失败:$e");
-      Log.logPrint(e);
+      SmartDialog.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
+      Log.logPrint(LogSanitizer.sanitizeError(e));
     }
   }
 
@@ -189,8 +211,8 @@ class RemoteSyncRoomController extends BaseController {
       // BiliBiliAccountService.instance.loadUserInfo();
       SmartDialog.showToast('已同步哔哩哔哩账号');
     } catch (e) {
-      SmartDialog.showToast("同步失败:$e");
-      Log.logPrint(e);
+      SmartDialog.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
+      Log.logPrint(LogSanitizer.sanitizeError(e));
     }
   }
 
@@ -228,8 +250,8 @@ class RemoteSyncRoomController extends BaseController {
         SmartDialog.showToast("发送失败:${resp.message}");
       }
     } catch (e) {
-      SmartDialog.showToast("发送失败:$e");
-      Log.logPrint(e);
+      SmartDialog.showToast("发送失败: ${LogSanitizer.sanitizeError(e)}");
+      Log.logPrint(LogSanitizer.sanitizeError(e));
     } finally {
       SmartDialog.dismiss();
     }
@@ -257,8 +279,8 @@ class RemoteSyncRoomController extends BaseController {
         SmartDialog.showToast("发送失败:${resp.message}");
       }
     } catch (e) {
-      SmartDialog.showToast("发送失败:$e");
-      Log.logPrint(e);
+      SmartDialog.showToast("发送失败: ${LogSanitizer.sanitizeError(e)}");
+      Log.logPrint(LogSanitizer.sanitizeError(e));
     } finally {
       SmartDialog.dismiss();
     }
@@ -287,8 +309,8 @@ class RemoteSyncRoomController extends BaseController {
         SmartDialog.showToast("发送失败:${resp.message}");
       }
     } catch (e) {
-      SmartDialog.showToast("发送失败:$e");
-      Log.logPrint(e);
+      SmartDialog.showToast("发送失败: ${LogSanitizer.sanitizeError(e)}");
+      Log.logPrint(LogSanitizer.sanitizeError(e));
     } finally {
       SmartDialog.dismiss();
     }
@@ -320,8 +342,8 @@ class RemoteSyncRoomController extends BaseController {
         SmartDialog.showToast("发送失败:${resp.message}");
       }
     } catch (e) {
-      SmartDialog.showToast("同步失败:$e");
-      Log.logPrint(e);
+      SmartDialog.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
+      Log.logPrint(LogSanitizer.sanitizeError(e));
     } finally {
       SmartDialog.dismiss();
     }

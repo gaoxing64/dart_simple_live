@@ -17,7 +17,7 @@ class SyncScanQRControlelr extends BaseController {
   void onQRViewCreated(QRViewController controller) {
     qrController = controller;
     barcodeStreamSubscription = qrController!.scannedDataStream.listen((scanData) async {
-      Log.d(scanData.toString());
+      Log.d("扫码成功 (format: ${scanData.format})");
       if (pause) {
         return;
       }

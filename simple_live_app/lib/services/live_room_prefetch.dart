@@ -1,4 +1,5 @@
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:livecore/livecore.dart';
 
@@ -188,7 +189,7 @@ class LiveRoomPrefetch {
       putPlayUrl(site.id, roomId, quality.quality, play);
     } catch (e) {
       // 预取失败只影响「下次切台能不能命中缓存」，一律静默。
-      Log.logPrint(e);
+      Log.logPrint(LogSanitizer.sanitizeError(e));
     } finally {
       _inflightRooms.remove(roomKey);
       _busySites.remove(site.id);
