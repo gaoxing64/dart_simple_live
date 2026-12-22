@@ -10,11 +10,28 @@ import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/models/db/account.dart';
 import 'package:simple_live_app/requests/common_request.dart';
 import 'package:simple_live_app/services/db_service.dart';
+import 'package:simple_live_app/services/live_room_prefetch.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
 import 'package:livecore/livecore.dart';
 
 class PlatformService extends GetxService {
   static PlatformService get instance => Get.find<PlatformService>();
+
+  /// 斗鱼游客态默认 `dy_did`（与 `livecore` 中 `DEFAULT_DY_DID` 保持一致）。
+  static const String defaultDouyuDyDid = "10000000000000000000000000001501";
+
+  /// 构造用于清空站点句柄内存凭证的 attrs JSON。
+  ///
+  /// `livecore` 绑定层与 Rust 侧都会跳过空串 `""`，因此退出登录时必须显式传入
+  /// `{"cookie":""}`（斗鱼同时重置 `dy_did` 与 `LTP0`）。
+  static String buildClearedAttrs(String siteId) {
+    final attrs = <String, dynamic>{'cookie': ''};
+    if (siteId == Constant.kDouyu) {
+      attrs['dy_did'] = defaultDouyuDyDid;
+      attrs['LTP0'] = '';
+    }
+    return jsonEncode(attrs);
+  }
 
   StreamSubscription<dynamic>? subscription;
 
@@ -46,6 +63,9 @@ class PlatformService extends GetxService {
       updatedAt: DateTime.now().millisecondsSinceEpoch,
     );
     await updateAccount(logout);
+    final site = Sites.allSites[ac.siteId];
+    site?.liveSite.setSiteAttrs(buildClearedAttrs(ac.siteId));
+    LiveRoomPrefetch.invalidateSite(ac.siteId);
   }
 
   Future<bool> accountLogin(Account ac) async {
@@ -64,6 +84,7 @@ class PlatformService extends GetxService {
     );
     await updateAccount(resAc);
     site.liveSite.setSiteAttrs(resAc.credential);
+    LiveRoomPrefetch.invalidateSite(ac.siteId);
     // 从未登录（空 credential / 空 cookie）不是「失效」，不弹提示；
     // 只有配了凭证却校验不过才需要用户重新设置。
     if (!info.isValid && _hasConfiguredCookie(ac.credential)) {

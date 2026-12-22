@@ -1182,12 +1182,14 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     currentQuality = -1;
     final generation = _playbackSelectionGeneration;
 
+    final int qualityLevel;
+    final String target;
+    final List<LivePlayQuality> playQualities;
     try {
       // 连接类型判定是平台调用，串在取清晰度中间纯属白等，先发出去再等它。
       final qualityLevelFuture = getQualityLevel();
-      final target = roomId;
+      target = roomId;
       final cachedQualities = LiveRoomPrefetch.takeQualities(site.id, _cacheRoomId);
-      final List<LivePlayQuality> playQualities;
       if (cachedQualities != null) {
         playQualities = cachedQualities;
       } else {
@@ -1204,7 +1206,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
         return;
       }
       qualities.assignAll(playQualities);
-      var qualityLevel = await qualityLevelFuture;
+      qualityLevel = await qualityLevelFuture;
       if (_mediaReleased || generation != _playbackSelectionGeneration) return;
       if (qualityLevel == 2) {
         //最高
@@ -1217,22 +1219,30 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
         int middle = (playQualities.length / 2).floor();
         currentQuality = middle;
       }
-      await getPlayUrl();
-      if (site.id == Constant.kDouyin &&
-          !playQualities.any((item) => item.quality == "原画") &&
-          _originRecoveryStartedFor != target) {
-        _originRecoveryStartedFor = target;
-        unawaited(
-          _recoverMissingOrigin(
-            target,
-            qualityLevel,
-            currentQualityInfo.value,
-          ),
-        );
-      }
     } catch (e) {
       Log.logPrint(e);
       SmartDialog.showToast("无法读取播放清晰度");
+      return;
+    }
+
+    try {
+      await getPlayUrl();
+    } catch (e) {
+      Log.logPrint(e);
+      SmartDialog.showToast("无法读取播放地址");
+      return;
+    }
+    if (site.id == Constant.kDouyin &&
+        !playQualities.any((item) => item.quality == "原画") &&
+        _originRecoveryStartedFor != target) {
+      _originRecoveryStartedFor = target;
+      unawaited(
+        _recoverMissingOrigin(
+          target,
+          qualityLevel,
+          currentQualityInfo.value,
+        ),
+      );
     }
   }
 

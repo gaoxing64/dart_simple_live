@@ -97,10 +97,10 @@ class AccountController extends GetxController {
           ),
           TextEditItem(
             value: '',
-            label: 'ltp0',
+            label: 'LTP0',
             hintText: '自动更新cookie',
             obscureText: true,
-            key: 'ltp0',
+            key: 'LTP0',
           ),
         ]
       ],

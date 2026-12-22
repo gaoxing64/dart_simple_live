@@ -205,6 +205,16 @@ class LiveRoomPrefetch {
     _live.removeWhere((key, _) => key.startsWith('$prefix#'));
   }
 
+  /// 使指定平台的全部预取缓存立即失效（用于账号或 Cookie 变更后避免命中旧登录态数据）。
+  static void invalidateSite(String siteId) {
+    if (siteId.isEmpty) {
+      return;
+    }
+    final prefix = '$siteId/';
+    _meta.removeWhere((key, _) => key.startsWith(prefix));
+    _live.removeWhere((key, _) => key.startsWith(prefix));
+  }
+
   /// 清理过期条目。
   static void evictExpired() {
     final now = DateTime.now();
