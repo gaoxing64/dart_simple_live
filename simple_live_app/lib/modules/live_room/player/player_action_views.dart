@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
@@ -140,9 +141,15 @@ List<PlayerAction> actionableMenuItems(List<PlayerAction> items) {
       .toList();
 }
 
+typedef _ActionMenuEntry = ({
+  IconData icon,
+  String title,
+  VoidCallback onTap,
+});
+
 /// `⋮` 的内容：按清单顺序列出「图标 + 标题」，容器由调用方给。
 ///
-/// [rightPanel]＝true 开右侧面板（全屏／小窗／格子），false 开底部抽屉（桌面窗口化）。
+/// [rightPanel]＝true 开右侧面板（全屏／小窗／格子），false 开底部抽屉（窗口化／触屏）。
 /// 判据与清单类弹层同一份（`usesRightPanelSurface`），
 /// 别在这里再问一次平台。移动端单画面/多开格子同样走这里，容器由判据统一给。
 ///
@@ -160,44 +167,128 @@ void showActionMenu({
   if (rows.isEmpty && onCustomize == null) {
     return;
   }
-  final list = ListView(
-    padding: EdgeInsets.zero,
-    children: [
-      if (onCustomize != null)
-        ListTile(
-          leading: const Icon(Icons.dashboard_customize_outlined),
-          title: const Text('自定义 OSC'),
-          onTap: () {
-            if (rightPanel) {
-              Utils.hideRightDialog();
-            } else {
-              Get.back();
-            }
-            onCustomize();
-          },
-        ),
-      for (final item in rows)
-        ListTile(
-          leading: Icon(playerActionIcon(item.id)),
-          title: Text(item.title),
-          onTap: () {
-            // 收起的是自己那块容器：右侧面板归 hideRightDialog，
-            // 底部抽屉是模态路由，只能 Get.back。
-            if (rightPanel) {
-              Utils.hideRightDialog();
-            } else {
-              Get.back();
-            }
-            onSelect(item.id);
-          },
-        ),
-    ],
-  );
+  void dismiss() {
+    // 收起的是自己那块容器：右侧面板归 hideRightDialog，
+    // 底部抽屉是模态路由，只能 Get.back。
+    if (rightPanel) {
+      Utils.hideRightDialog();
+    } else {
+      Get.back();
+    }
+  }
+
+  final entries = <_ActionMenuEntry>[
+    if (onCustomize != null)
+      (
+        icon: Icons.dashboard_customize_outlined,
+        title: '自定义 OSC',
+        onTap: () {
+          dismiss();
+          onCustomize();
+        },
+      ),
+    for (final item in rows)
+      (
+        icon: playerActionIcon(item.id),
+        title: item.title,
+        onTap: () {
+          dismiss();
+          onSelect(item.id);
+        },
+      ),
+  ];
+
   if (rightPanel) {
+    final list = ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        for (final entry in entries)
+          ListTile(
+            leading: Icon(entry.icon),
+            title: Text(entry.title),
+            onTap: entry.onTap,
+          ),
+      ],
+    );
     Utils.showRightDialog(title: title, child: list);
     return;
   }
-  Utils.showBottomSheet(title: title, child: list);
+  Utils.showBottomSheet(
+    title: title,
+    child: _ActionMenuBottomSheetBody(entries: entries),
+  );
+}
+
+class _ActionMenuBottomSheetBody extends StatelessWidget {
+  const _ActionMenuBottomSheetBody({required this.entries});
+
+  final List<_ActionMenuEntry> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = Utils.isCompactBottomSheetOf(context);
+        final scaledBody = MediaQuery.textScalerOf(context).scale(14);
+        final useTwoColumns = compact && scaledBody <= 22 && constraints.maxWidth >= 420 && entries.length >= 2;
+        if (!useTwoColumns) {
+          return ListView.builder(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+            itemCount: entries.length,
+            itemBuilder: (context, index) {
+              final entry = entries[index];
+              return ListTile(
+                shape: const RoundedRectangleBorder(borderRadius: M3EShape.radiusLarge),
+                leading: Icon(entry.icon),
+                title: Text(entry.title),
+                onTap: entry.onTap,
+              );
+            },
+          );
+        }
+
+        final rowCount = (entries.length + 1) ~/ 2;
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var row = 0; row < rowCount; row++) ...[
+                if (row > 0) const SizedBox(height: 2),
+                Row(
+                  children: [
+                    Expanded(child: _buildCompactTile(entries[row * 2])),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: row * 2 + 1 < entries.length
+                          ? _buildCompactTile(entries[row * 2 + 1])
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCompactTile(_ActionMenuEntry entry) {
+    return ListTile(
+      shape: const RoundedRectangleBorder(borderRadius: M3EShape.radiusLarge),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+      horizontalTitleGap: 10,
+      leading: Icon(entry.icon, size: 20),
+      title: Text(
+        entry.title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      onTap: entry.onTap,
+    );
+  }
 }
 
 /// 动作 → 图标表，条带与 `⋮` 抽屉共用同一份：同一个动作在两个宿主里要长一样。

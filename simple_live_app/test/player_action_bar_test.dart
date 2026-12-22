@@ -5,11 +5,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:simple_live_app/app/app_scroll_behavior.dart';
+import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
+import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_osd_frame.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_bar.dart';
+import 'package:simple_live_app/modules/live_room/player/player_action_views.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controls.dart';
@@ -115,6 +119,7 @@ void main() {
       PlayerLayoutSlot.topRight: [PlayerActionId.more]
     });
     await t.pumpWidget(GetMaterialApp(
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Scaffold(
             body: Align(
                 alignment: Alignment.topLeft,
@@ -144,6 +149,7 @@ void main() {
   testWidgets('没有收纳动作时，保留的更多按钮仍进入自定义 OSC', (t) async {
     var customized = false;
     await t.pumpWidget(GetMaterialApp(
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Scaffold(
             body: PlayerOverflowButton(
                 host: PlayerHost.windowed,
@@ -248,6 +254,7 @@ void main() {
     );
     await tester.pumpWidget(
       GetMaterialApp(
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Scaffold(
           body: Center(
             child: PlayerOverflowButton(
@@ -477,7 +484,10 @@ void main() {
       textStyle: null,
     );
     // 长按会走 invokePlayerAction → showScaleModeInfo → 底部抽屉（要 Get 的 context）。
-    await tester.pumpWidget(GetMaterialApp(home: Scaffold(body: Center(child: w))));
+    await tester.pumpWidget(GetMaterialApp(
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      home: Scaffold(body: Center(child: w)),
+    ));
     await tester.pump();
 
     await tester.longPress(find.byType(IconButton));
@@ -502,7 +512,10 @@ void main() {
       page: tile,
       textStyle: null,
     );
-    await tester.pumpWidget(GetMaterialApp(home: Scaffold(body: Center(child: w))));
+    await tester.pumpWidget(GetMaterialApp(
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      home: Scaffold(body: Center(child: w)),
+    ));
     await tester.pump();
 
     await tester.tap(find.byType(IconButton), buttons: kSecondaryButton);
@@ -514,5 +527,331 @@ void main() {
 
     Get.back();
     await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('横屏移动端更多面板：紧凑顶部 + 48dp 关闭热区 + 双列同屏 6 项且单滚动条', (tester) async {
+    tester.view.physicalSize = const Size(851, 393);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    PlayerActionId? selected;
+    const actions = [
+      PlayerAction(id: PlayerActionId.debugInfo, title: '播放信息'),
+      PlayerAction(id: PlayerActionId.autoExit, title: '定时关闭'),
+      PlayerAction(id: PlayerActionId.share, title: '分享直播间'),
+      PlayerAction(id: PlayerActionId.copyUrl, title: '复制链接'),
+      PlayerAction(id: PlayerActionId.openApp, title: 'APP 中打开'),
+    ];
+
+    await tester.pumpWidget(
+      GetMaterialApp(
+        theme: AppStyle.light(),
+        scrollBehavior: const AppScrollBehavior(),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showActionMenu(
+                title: '更多',
+                items: actions,
+                rightPanel: false,
+                onCustomize: () {},
+                onSelect: (id) => selected = id,
+              ),
+              child: const Text('打开更多'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('打开更多'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final sheetRect = tester.getRect(find.byType(BottomSheet));
+    final dividerRect = tester.getRect(find.byType(Divider));
+    final headerHeight = dividerRect.bottom - sheetRect.top;
+
+    // 真实主题启用了 showDragHandle: true，这里同时钉住 showDragHandle: false 生效。
+    expect(headerHeight, lessThanOrEqualTo(52));
+    // 唯一关闭入口保持 M3 最小 48dp 可点热区（byTooltip 命中的是内部 40dp 视觉圆的 Tooltip，须量 IconButton 本身）。
+    final closeSize = tester.getSize(
+      find.descendant(of: find.byType(BottomSheet), matching: find.byType(IconButton)),
+    );
+    expect(closeSize.width, greaterThanOrEqualTo(48));
+    expect(closeSize.height, greaterThanOrEqualTo(48));
+    // 全局 AppScrollBehavior 已包一层 Scrollbar，抽屉内不得重复挂载第二个。
+    expect(find.byType(Scrollbar), findsOneWidget);
+    // 6 项双列只需 3 行，整块面板高度小于旧的 9/16 上限（221dp）。
+    expect(sheetRect.height, lessThanOrEqualTo(221));
+
+    // 双列同屏显示全部 6 项，无需滚动。
+    final customizeRect = tester.getRect(find.text('自定义 OSC'));
+    final debugRect = tester.getRect(find.text('播放信息'));
+    expect(customizeRect.center.dy, moreOrLessEquals(debugRect.center.dy, epsilon: 2));
+    expect(debugRect.left, greaterThan(customizeRect.right));
+    for (final label in ['自定义 OSC', '播放信息', '定时关闭', '分享直播间', '复制链接', 'APP 中打开']) {
+      expect(sheetRect.contains(tester.getCenter(find.text(label))), isTrue, reason: '$label 必须在首屏可见');
+    }
+
+    await tester.tap(find.text('分享直播间'));
+    await tester.pumpAndSettle();
+    expect(selected, PlayerActionId.share);
+  });
+
+  testWidgets('横屏移动端更多面板：奇数项 + 1.3x 大字号下不溢出且末项留左列', (tester) async {
+    tester.view.physicalSize = const Size(851, 393);
+    tester.view.devicePixelRatio = 1.0;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+
+    const actions = [
+      PlayerAction(id: PlayerActionId.debugInfo, title: '播放信息'),
+      PlayerAction(id: PlayerActionId.autoExit, title: '定时关闭'),
+      PlayerAction(id: PlayerActionId.share, title: '分享直播间'),
+      PlayerAction(id: PlayerActionId.copyUrl, title: '复制链接'),
+    ];
+
+    await tester.pumpWidget(
+      GetMaterialApp(
+        theme: AppStyle.light(),
+        scrollBehavior: const AppScrollBehavior(),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Scaffold(
+          body: Builder(
+            builder: (_) => TextButton(
+              onPressed: () => showActionMenu(
+                title: '更多操作与设置长标题验证',
+                items: actions,
+                rightPanel: false,
+                onCustomize: () {},
+                onSelect: (_) {},
+              ),
+              child: const Text('打开更多'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('打开更多'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    expect(find.byType(BottomSheet), findsOneWidget);
+    for (final label in ['自定义 OSC', '播放信息', '定时关闭', '分享直播间', '复制链接']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    final sheetRect = tester.getRect(find.byType(BottomSheet));
+    expect(tester.getRect(find.text('复制链接')).right, lessThan(sheetRect.center.dx), reason: '奇数项末行只剩左列');
+
+    Get.back();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('横屏窄宽或超大字号或单项时回退单列', (tester) async {
+    Future<void> pumpCase({
+      required Size size,
+      required double textScale,
+      required List<PlayerAction> items,
+      required VoidCallback? onCustomize,
+    }) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+
+      await tester.pumpWidget(
+        GetMaterialApp(
+          theme: AppStyle.light(),
+          scrollBehavior: const AppScrollBehavior(),
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: Scaffold(
+            body: TextButton(
+              onPressed: () => showActionMenu(
+                title: '更多',
+                items: items,
+                rightPanel: false,
+                onCustomize: onCustomize,
+                onSelect: (_) {},
+              ),
+              child: const Text('打开更多'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('打开更多'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+
+    const twoItems = [
+      PlayerAction(id: PlayerActionId.debugInfo, title: '播放信息'),
+      PlayerAction(id: PlayerActionId.autoExit, title: '定时关闭'),
+    ];
+
+    // 宽度 400 < 420 阈值 → 单列。
+    await pumpCase(size: const Size(400, 393), textScale: 1.0, items: twoItems, onCustomize: null);
+    expect(tester.getRect(find.text('定时关闭')).top, greaterThan(tester.getRect(find.text('播放信息')).bottom));
+    Get.back();
+    await tester.pumpAndSettle();
+
+    // 1.6x 以上字号（14 * 1.7 = 23.8 > 22）→ 单列。
+    await pumpCase(size: const Size(851, 393), textScale: 1.7, items: twoItems, onCustomize: null);
+    expect(tester.getRect(find.text('定时关闭')).top, greaterThan(tester.getRect(find.text('播放信息')).bottom));
+    Get.back();
+    await tester.pumpAndSettle();
+
+    // 单项 → 单列。
+    await pumpCase(
+      size: const Size(851, 393),
+      textScale: 1.0,
+      items: const [PlayerAction(id: PlayerActionId.debugInfo, title: '播放信息')],
+      onCustomize: null,
+    );
+    expect(find.byType(ListView), findsOneWidget);
+    Get.back();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('竖屏短菜单紧贴内容高度且长列表保持 9/16 上限', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      GetMaterialApp(
+        theme: AppStyle.light(),
+        scrollBehavior: const AppScrollBehavior(),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Scaffold(
+          body: Column(
+            children: [
+              TextButton(
+                onPressed: () => showActionMenu(
+                  title: '更多',
+                  items: const [PlayerAction(id: PlayerActionId.debugInfo, title: '播放信息')],
+                  rightPanel: false,
+                  onCustomize: () {},
+                  onSelect: (_) {},
+                ),
+                child: const Text('打开短菜单'),
+              ),
+              TextButton(
+                onPressed: () => Utils.showBottomSheet(
+                  title: '播放信息',
+                  child: ListView.builder(
+                    itemCount: 12,
+                    itemBuilder: (_, i) => ListTile(title: Text('项目 $i')),
+                  ),
+                ),
+                child: const Text('打开长列表'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('打开短菜单'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final sheetRect = tester.getRect(find.byType(BottomSheet));
+    final customizeRect = tester.getRect(find.text('自定义 OSC'));
+    final debugRect = tester.getRect(find.text('播放信息'));
+    expect(debugRect.top, greaterThan(customizeRect.bottom), reason: '竖屏应保持单列');
+    expect(sheetRect.height, lessThan(260), reason: '仅 2 项时不应拉满屏幕高度');
+
+    Get.back();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('打开长列表'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getRect(find.byType(BottomSheet)).height,
+      lessThanOrEqualTo(844 * 9 / 16 + 0.5),
+      reason: '竖屏非 shrinkWrap 列表应维持 9/16 上限，避免被拉高到 78%',
+    );
+
+    Get.back();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('横屏底部抽屉突破 9/16 高度上限并避让键盘', (tester) async {
+    tester.view.physicalSize = const Size(851, 393);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.view.resetViewInsets();
+    });
+
+    await tester.pumpWidget(
+      GetMaterialApp(
+        theme: AppStyle.light(),
+        scrollBehavior: const AppScrollBehavior(),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Scaffold(
+          body: TextButton(
+            onPressed: () => Utils.showBottomSheet(
+              title: '播放信息',
+              child: ListView.builder(
+                itemCount: 12,
+                itemBuilder: (_, i) => ListTile(title: Text('项目 $i')),
+              ),
+            ),
+            child: const Text('打开列表'),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('打开列表'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final sheetRect = tester.getRect(find.byType(BottomSheet));
+    // 旧上限为 393 * 9 / 16 = 221dp；新上限为 393 * 0.88 ≈ 346dp。
+    expect(sheetRect.height, greaterThan(320));
+    expect(find.text('项目 5').hitTestable(), findsOneWidget);
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 140);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getRect(find.byType(ListView)).bottom,
+      lessThanOrEqualTo(393 - 140),
+      reason: '内容区必须位于键盘上方',
+    );
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 220);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getRect(find.byType(ListView)).bottom,
+      lessThanOrEqualTo(393 - 220),
+      reason: '大键盘抬起时内容区仍应位于键盘上方且不溢出',
+    );
+
+    Get.back();
+    await tester.pumpAndSettle();
   });
 }

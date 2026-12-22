@@ -228,6 +228,30 @@ class Utils {
     SmartDialog.dismiss(status: SmartStatus.allCustom);
   }
 
+  /// 底部抽屉切换为紧凑横屏布局的高度阈值。
+  static const double kCompactBottomSheetHeight = 520;
+
+  /// 紧凑横屏底部抽屉最大高度占比（无键盘时）。
+  static const double kCompactBottomSheetMaxHeightRatio = 0.88;
+
+  /// 常规竖屏底部抽屉最大高度占比（保持与默认 9/16 一致，避免非 shrinkWrap 列表被拉高）。
+  static const double kDefaultBottomSheetMaxHeightRatio = 9 / 16;
+
+  /// 紧凑底部抽屉内单行列表项的最小高度。
+  static const double kCompactBottomSheetTileHeight = 44;
+
+  /// 读取当前上下文是否处于紧凑模式的底部抽屉中。
+  ///
+  /// 优先复用 [showBottomSheet] 算出的结果，避免与外层 `constraints.maxHeight` 判据错配；
+  /// 在抽屉外调用时回退到屏幕高度阈值判断。
+  static bool isCompactBottomSheetOf(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<_BottomSheetCompactScope>();
+    if (scope != null) {
+      return scope.compact;
+    }
+    return MediaQuery.sizeOf(context).height < kCompactBottomSheetHeight;
+  }
+
   static Future showBottomSheet({
     required String title,
     required Widget child,
@@ -236,44 +260,138 @@ class Utils {
     FocusManager.instance.primaryFocus?.unfocus();
     var result = await showModalBottomSheet(
       context: Get.context!,
-      showDragHandle: true,
+      showDragHandle: false,
+      isScrollControlled: true,
       useSafeArea: true,
       constraints: BoxConstraints(
         maxWidth: maxWidth,
       ),
       builder: (sheetContext) {
-        final scheme = Theme.of(sheetContext).colorScheme;
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 8, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
+        final theme = Theme.of(sheetContext);
+        final scheme = theme.colorScheme;
+        final dragHandleColor =
+            theme.bottomSheetTheme.dragHandleColor ?? scheme.onSurfaceVariant.withValues(alpha: 0.38);
+        final dragHandleSize = theme.bottomSheetTheme.dragHandleSize ?? const Size(36, 4);
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final mediaQuery = MediaQuery.of(context);
+            final viewInsetsBottom = mediaQuery.viewInsets.bottom;
+            final baseHeight = constraints.hasBoundedHeight ? constraints.maxHeight : mediaQuery.size.height;
+            final availableHeight = (baseHeight - viewInsetsBottom).clamp(0.0, baseHeight);
+            final compact = baseHeight < kCompactBottomSheetHeight;
+            final maxHeight = viewInsetsBottom > 0
+                ? availableHeight
+                : availableHeight * (compact ? kCompactBottomSheetMaxHeightRatio : kDefaultBottomSheetMaxHeightRatio);
+            final dragHandle = ExcludeSemantics(
+              child: Container(
+                width: dragHandleSize.width,
+                height: dragHandleSize.height,
+                decoration: BoxDecoration(
+                  color: dragHandleColor,
+                  borderRadius: BorderRadius.circular(dragHandleSize.height / 2),
+                ),
+              ),
+            );
+            final closeButton = IconButton(
+              style: AppStyle.iconButtonStyle(scheme),
+              iconSize: compact ? 20 : 24,
+              tooltip: "关闭",
+              onPressed: Get.back,
+              icon: const Icon(Remix.close_line),
+            );
+            final header = compact
+                ? Stack(
+                    alignment: Alignment.topCenter,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 5),
+                        child: dragHandle,
+                      ),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 9, bottom: 2),
+                                  child: Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              closeButton,
+                            ],
                           ),
+                        ),
+                      ),
+                    ],
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8, bottom: 2),
+                        child: dragHandle,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 8, 4),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            closeButton,
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+            final body = Padding(
+              padding: EdgeInsets.only(
+                bottom: viewInsetsBottom > 0 ? 8 : BottomPadding.of(context, minimum: 0),
+              ),
+              child: child,
+            );
+            return Padding(
+              padding: EdgeInsets.only(bottom: viewInsetsBottom),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxHeight),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    header,
+                    const Divider(height: 1),
+                    Flexible(
+                      child: _BottomSheetCompactScope(
+                        compact: compact,
+                        child: compact
+                            ? ListTileTheme.merge(
+                                visualDensity: VisualDensity.compact,
+                                minTileHeight: kCompactBottomSheetTileHeight,
+                                child: body,
+                              )
+                            : body,
+                      ),
                     ),
-                  ),
-                  IconButton(
-                    style: AppStyle.iconButtonStyle(scheme),
-                    tooltip: "关闭",
-                    onPressed: Get.back,
-                    icon: const Icon(Remix.close_line),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: Padding(
-                padding: EdgeInsets.only(bottom: BottomPadding.of(sheetContext, minimum: 0)),
-                child: child,
-              ),
-            ),
-          ],
+            );
+          },
         );
       },
     );
@@ -794,4 +912,16 @@ class TextEditItem {
     this.enableIMEPersonalizedLearning = true,
     this.keyboardType,
   });
+}
+
+class _BottomSheetCompactScope extends InheritedWidget {
+  const _BottomSheetCompactScope({
+    required this.compact,
+    required super.child,
+  });
+
+  final bool compact;
+
+  @override
+  bool updateShouldNotify(_BottomSheetCompactScope oldWidget) => compact != oldWidget.compact;
 }
