@@ -104,17 +104,17 @@ dependencies:
   media_kit:
     git:
       url: https://github.com/gaoxing64/media-kit.git
-      ref: e254e8e46b4ec553e67c8938ee6376d95bd405d6
+      ref: 98f429ec2c8d8e74e962857e164dd35cddc40642
       path: ./media_kit
   media_kit_video:
     git:
       url: https://github.com/gaoxing64/media-kit.git
-      ref: e254e8e46b4ec553e67c8938ee6376d95bd405d6
+      ref: 98f429ec2c8d8e74e962857e164dd35cddc40642
       path: ./media_kit_video
   media_kit_libs_video:
     git:
       url: https://github.com/gaoxing64/media-kit.git
-      ref: e254e8e46b4ec553e67c8938ee6376d95bd405d6
+      ref: 98f429ec2c8d8e74e962857e164dd35cddc40642
       path: ./libs/universal/media_kit_libs_video
 
   # 系统媒体控制（锁定版本：依赖 AudioHandler 运行在主 isolate 且不自动管理 AudioSession）
@@ -143,27 +143,27 @@ dependency_overrides:
   media_kit_libs_linux:
     git:
       url: https://github.com/gaoxing64/media-kit.git
-      ref: e254e8e46b4ec553e67c8938ee6376d95bd405d6
+      ref: 98f429ec2c8d8e74e962857e164dd35cddc40642
       path: ./libs/linux/media_kit_libs_linux
   media_kit_libs_ios_video:
     git:
       url: https://github.com/gaoxing64/media-kit.git
-      ref: e254e8e46b4ec553e67c8938ee6376d95bd405d6
+      ref: 98f429ec2c8d8e74e962857e164dd35cddc40642
       path: ./libs/ios/media_kit_libs_ios_video
   media_kit_libs_android_video:
     git:
       url: https://github.com/gaoxing64/media-kit.git
-      ref: e254e8e46b4ec553e67c8938ee6376d95bd405d6
+      ref: 98f429ec2c8d8e74e962857e164dd35cddc40642
       path: ./libs/android/media_kit_libs_android_video
   media_kit_libs_windows_video:
     git:
       url: https://github.com/gaoxing64/media-kit.git
-      ref: e254e8e46b4ec553e67c8938ee6376d95bd405d6
+      ref: 98f429ec2c8d8e74e962857e164dd35cddc40642
       path: ./libs/windows/media_kit_libs_windows_video
   media_kit_libs_macos_video:
     git:
       url: https://github.com/gaoxing64/media-kit.git
-      ref: e254e8e46b4ec553e67c8938ee6376d95bd405d6
+      ref: 98f429ec2c8d8e74e962857e164dd35cddc40642
       path: ./libs/macos/media_kit_libs_macos_video
 
 dev_dependencies:
