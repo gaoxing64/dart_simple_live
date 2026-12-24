@@ -6,6 +6,15 @@ Format: Each version section starts with `## x.x.x`, followed by change lines st
 
 ---
 
+## 2.0.3
+
+- feat: 抖音新增跨五端一致的扫码登录
+- feat: 加固敏感凭证加密与日志脱敏，完善 WebDAV 与设置同步鉴权
+- feat: 开放 Twitch 平台直播入口，下调缓冲至 4 秒并修复解析判空
+- fix: 退出或切换账号时清空站点内存凭证与预取缓存
+- fix: 修复抖音刷新缓存失效并为播放请求附加禁缓存头
+- fix: 优化移动端底部抽屉顶栏高度与横屏操作效率，收紧播放器 OSC 控制条高度
+
 ## 2.0.2
 
 - feat: 直播间可开启时移，拖动进度条回看本次播放的内容，随时回到直播

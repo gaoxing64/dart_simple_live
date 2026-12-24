@@ -7,6 +7,13 @@ import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
 
 const Map<String, List<String>> kChangelog = {
+  '2.0.3': [
+    '新增抖音扫码登录，五个客户端保持一致的登录体验。',
+    '开放 Twitch 平台直播入口，并改进解析判空与缓冲策略。',
+    '加固敏感凭证加密与日志脱敏，完善 WebDAV 与设置同步鉴权。',
+    '退出或切换账号时清空内存凭证与预取缓存，修复抖音刷新缓存失效问题。',
+    '优化移动端底部抽屉、横屏操作与窄窗口下播放器控制条布局。',
+  ],
   '2.0.2': [
     '窗口化、全屏、小窗和多开使用同一套 OSC 骨架，并可在播放中直接编辑。',
     'Android 车机与 iOS 外接显示会避开系统播放 HUD，减少两套控制层重叠。',
