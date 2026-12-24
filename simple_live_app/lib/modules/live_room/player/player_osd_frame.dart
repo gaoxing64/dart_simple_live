@@ -11,7 +11,7 @@ import 'player_layout.dart';
 
 class PlayerOsdMetrics {
   PlayerOsdMetrics(Size size, PlayerHost host, bool touch, double scale)
-      : compact = playerHostSpec(host).compact || size.width < 480 || size.height < 220,
+      : compact = playerHostSpec(host).compact || size.width < 480 || size.height < 300,
         tiny = size.width < 300 || size.height < 160,
         textScale = scale,
         isTouch = touch,
@@ -29,13 +29,13 @@ class PlayerOsdMetrics {
           ? 20
           : 24;
   double get button => isTouch
-      ? (tiny ? 40 : 48)
+      ? (compact || tiny ? 40 : 48)
       : (tiny
           ? 30
           : compact
               ? 36
               : 40);
-  double get row => math.min(height / 2, math.max(button, tiny ? 36.0 : 48.0));
+  double get row => math.min(height / 2, (tiny || compact) ? 36.0 : math.max(button, 48.0));
   double get label => math.max(button, (compact ? 62 : 80) * textScale.clamp(1, 1.6));
 }
 
@@ -199,6 +199,7 @@ class PlayerOsdFrame extends StatelessWidget {
             : LiveTimeShiftBar(
                 controller: timeShift!,
                 host: host,
+                dense: metrics.compact,
                 padding: EdgeInsets.symmetric(horizontal: edge),
                 child: bottomStrip(),
               );

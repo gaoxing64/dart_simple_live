@@ -15,12 +15,18 @@ String _clock(double seconds) {
 
 class LiveTimeShiftBar extends StatelessWidget {
   const LiveTimeShiftBar(
-      {super.key, required this.controller, required this.host, required this.child, this.padding = EdgeInsets.zero});
+      {super.key,
+      required this.controller,
+      required this.host,
+      required this.child,
+      this.padding = EdgeInsets.zero,
+      this.dense = false});
 
   final LiveTimeShiftController controller;
   final PlayerHost host;
   final Widget child;
   final EdgeInsets padding;
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
@@ -30,8 +36,9 @@ class LiveTimeShiftBar extends StatelessWidget {
       builder: (context, _) {
         final range = controller.window;
         if (range == null && !controller.behind) return _bottomBar(null);
+        final timelineHeight = dense ? 28.0 : 48.0;
         return _bottomBar(SizedBox(
-          height: 48,
+          height: timelineHeight,
           child: LayoutBuilder(builder: (context, constraints) {
             final width = constraints.maxWidth;
             final compact = width < 400;
@@ -47,7 +54,7 @@ class LiveTimeShiftBar extends StatelessWidget {
                 : compact
                     ? 76.0
                     : 104.0;
-            final action = _LiveAction(controller: controller, compact: compact, iconOnly: iconOnly);
+            final action = _LiveAction(controller: controller, compact: compact, iconOnly: iconOnly, dense: dense);
             if (range == null || width < 104) {
               return Align(alignment: Alignment.centerRight, child: action);
             }
@@ -73,6 +80,7 @@ class LiveTimeShiftBar extends StatelessWidget {
                       child: showTime
                           ? _TimeReadout(
                               compact: compact,
+                              dense: dense,
                               behind: controller.behind,
                               time: _clock(controller.behind ? range.end - current : duration),
                             )
@@ -84,6 +92,7 @@ class LiveTimeShiftBar extends StatelessWidget {
                         value: value,
                         controller: controller,
                         dragging: controller.dragging,
+                        dense: dense,
                       ),
                     ),
                     SizedBox(width: actionWidth, child: Align(alignment: Alignment.centerRight, child: action)),
@@ -92,7 +101,7 @@ class LiveTimeShiftBar extends StatelessWidget {
                 if (controller.dragging)
                   Positioned(
                     left: bubbleLeft,
-                    bottom: 46,
+                    bottom: timelineHeight - 2,
                     width: bubbleWidth,
                     child: IgnorePointer(
                       child: _PreviewBubble(time: '−${_clock(range.end - value)}', tip: handle - bubbleLeft),
@@ -115,8 +124,10 @@ class LiveTimeShiftBar extends StatelessWidget {
           end: Alignment.bottomCenter,
           colors: timeline == null
               ? const [Colors.transparent, Colors.black87]
-              : const [Colors.transparent, Color(0xA0060E21), Colors.black87],
-          stops: timeline == null ? null : const [0, 0.24, 1],
+              : dense
+                  ? const [Colors.transparent, Color(0x88060E21), Color(0xD9060E21)]
+                  : const [Colors.transparent, Color(0xA0060E21), Colors.black87],
+          stops: timeline == null ? null : (dense ? const [0, 0.42, 1] : const [0, 0.24, 1]),
         ),
       ),
       child: Column(
@@ -128,15 +139,19 @@ class LiveTimeShiftBar extends StatelessWidget {
 }
 
 class _TimeReadout extends StatelessWidget {
-  const _TimeReadout({required this.compact, required this.behind, required this.time});
+  const _TimeReadout({required this.compact, required this.behind, required this.time, this.dense = false});
 
   final bool compact;
   final bool behind;
   final String time;
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final labelSize = dense ? (compact ? 10.0 : 12.0) : (compact ? 11.0 : 13.0);
+    final timeSize = dense ? (compact ? 11.5 : 12.0) : text.labelLarge?.fontSize;
+    final lineHeight = dense ? (compact ? 1.1 : 1.2) : 1.3;
     return FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
@@ -148,12 +163,12 @@ class _TimeReadout extends StatelessWidget {
           crossAxisAlignment: compact ? CrossAxisAlignment.start : CrossAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(behind ? '落后' : '可回看', style: TextStyle(fontSize: compact ? 11 : 13, height: 1.3)),
+            Text(behind ? '落后' : '可回看', style: TextStyle(fontSize: labelSize, height: lineHeight)),
             if (!compact) const SizedBox(width: 8),
             Text(time,
                 style: TextStyle(
-                  fontSize: text.labelLarge?.fontSize,
-                  height: 1.3,
+                  fontSize: timeSize,
+                  height: lineHeight,
                   fontWeight: FontWeight.w600,
                   fontFeatures: kTabularFigures,
                 )),
@@ -165,12 +180,19 @@ class _TimeReadout extends StatelessWidget {
 }
 
 class _SeekSlider extends StatefulWidget {
-  const _SeekSlider({required this.range, required this.value, required this.controller, required this.dragging});
+  const _SeekSlider({
+    required this.range,
+    required this.value,
+    required this.controller,
+    required this.dragging,
+    this.dense = false,
+  });
 
   final SeekRange range;
   final double value;
   final LiveTimeShiftController controller;
   final bool dragging;
+  final bool dense;
 
   @override
   State<_SeekSlider> createState() => _SeekSliderState();
@@ -218,15 +240,16 @@ class _SeekSliderState extends State<_SeekSlider> with SingleTickerProviderState
           builder: (context, child) => SliderTheme(
             data: SliderTheme.of(context).copyWith(
               trackShape: const GappedSliderTrackShape(),
-              trackHeight: 6 + 2 * _press.value,
+              trackHeight: (widget.dense ? 4 : 6) + 2 * _press.value,
               trackGap: 6,
               thumbShape: const HandleThumbShape(),
-              thumbSize: WidgetStatePropertyAll(Size(4, 24 + 5 * _press.value)),
+              thumbSize:
+                  WidgetStatePropertyAll(Size(4, (widget.dense ? 18 : 24) + (widget.dense ? 4 : 5) * _press.value)),
               activeTrackColor: colors.tertiaryFixedDim,
               inactiveTrackColor: colors.tertiaryFixed.withValues(alpha: 0.42),
               thumbColor: colors.tertiaryFixed,
               overlayColor: colors.tertiaryFixed.withValues(alpha: 0.12),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+              overlayShape: RoundSliderOverlayShape(overlayRadius: widget.dense ? 14 : 16),
             ),
             child: child!,
           ),
@@ -291,23 +314,27 @@ class _PreviewBubble extends StatelessWidget {
 }
 
 class _LiveAction extends StatelessWidget {
-  const _LiveAction({required this.controller, required this.compact, required this.iconOnly});
+  const _LiveAction({required this.controller, required this.compact, required this.iconOnly, this.dense = false});
 
   final LiveTimeShiftController controller;
   final bool compact;
   final bool iconOnly;
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final label = Theme.of(context).textTheme.labelLarge!.copyWith(fontSize: 13, fontWeight: FontWeight.w600);
+    final label = Theme.of(context).textTheme.labelLarge!.copyWith(
+          fontSize: dense ? 12 : 13,
+          fontWeight: FontWeight.w600,
+        );
     if (!controller.behind) {
       return Semantics(
         label: '直播',
         excludeSemantics: true,
         child: Container(
-          height: compact ? 28 : 32,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          height: dense ? 24 : (compact ? 28 : 32),
+          padding: EdgeInsets.symmetric(horizontal: dense ? 8 : 10),
           decoration: const BoxDecoration(color: Color(0xD9161C2B), borderRadius: M3EShape.radiusFull),
           child: FittedBox(
             fit: BoxFit.scaleDown,
@@ -328,9 +355,9 @@ class _LiveAction extends StatelessWidget {
         style: FilledButton.styleFrom(
           backgroundColor: colors.tertiaryFixed,
           foregroundColor: colors.onTertiaryFixed,
-          minimumSize: Size(iconOnly ? 40 : 0, compact ? 32 : 36),
-          padding: EdgeInsets.symmetric(horizontal: iconOnly ? 8 : 10),
-          tapTargetSize: MaterialTapTargetSize.padded,
+          minimumSize: Size(iconOnly ? (dense ? 36 : 40) : 0, dense ? 24 : (compact ? 32 : 36)),
+          padding: EdgeInsets.symmetric(horizontal: iconOnly ? 8 : (dense ? 8 : 10)),
+          tapTargetSize: dense ? MaterialTapTargetSize.shrinkWrap : MaterialTapTargetSize.padded,
           shape: const StadiumBorder(),
           textStyle: label,
         ),

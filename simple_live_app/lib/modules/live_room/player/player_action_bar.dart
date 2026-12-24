@@ -225,7 +225,7 @@ Widget buildPlayerActionItem({
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                minimumSize: const Size(0, 36),
+                minimumSize: Size(0, compact ? 30 : 36),
               ),
               onPressed: () {
                 onInteract?.call();

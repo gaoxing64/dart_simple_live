@@ -11,6 +11,8 @@ import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
+import 'package:simple_live_app/modules/live_room/player/live_time_shift.dart';
+import 'package:simple_live_app/modules/live_room/player/live_time_shift_bar.dart';
 import 'package:simple_live_app/modules/live_room/player/player_osd_frame.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_bar.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_views.dart';
@@ -853,5 +855,101 @@ void main() {
 
     Get.back();
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('紧凑与矮视口收紧顶底栏和时移栏高度，宽屏与横屏全屏保持 48dp', (tester) async {
+    LiveTimeShiftController makeTimeShift() => LiveTimeShiftController(
+          read: () => (position: 100.0, ranges: [(start: 40.0, end: 100.0)]),
+          seek: (_) async {},
+          reopen: () async {},
+          play: () async {},
+          tip: (_) {},
+          onDrag: (_) {},
+          clearDanmaku: () {},
+        );
+
+    final compactCases = [
+      (size: const Size(360, 202.5), touch: true, host: PlayerHost.windowed),
+      (size: const Size(360, 202.5), touch: false, host: PlayerHost.windowed),
+      (size: const Size(390, 219), touch: true, host: PlayerHost.windowed),
+      (size: const Size(420, 236), touch: false, host: PlayerHost.windowed),
+      (size: const Size(480, 270), touch: false, host: PlayerHost.windowed),
+    ];
+
+    for (final testCase in compactCases) {
+      final ts = makeTimeShift()
+        ..start(60)
+        ..sample();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox.fromSize(
+                size: testCase.size,
+                child: PlayerOsdFrame(
+                  host: testCase.host,
+                  layout: null,
+                  touchInput: testCase.touch,
+                  timeShift: ts,
+                  itemBuilder: (a, s, m, l) => SizedBox(key: ValueKey(a.id)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull, reason: '${testCase.size} touch=${testCase.touch}');
+      final topHeight = tester.getSize(find.byKey(const ValueKey(PlayerActionId.back))).height;
+      final bottomBtnHeight = tester.getSize(find.byKey(const ValueKey(PlayerActionId.volume))).height;
+      final timeShiftBar = tester.widget<LiveTimeShiftBar>(find.byType(LiveTimeShiftBar));
+      final bottomTotalHeight = tester.getSize(find.byType(LiveTimeShiftBar)).height;
+      expect(topHeight, 36, reason: '${testCase.size} touch=${testCase.touch} 顶栏');
+      expect(bottomBtnHeight, 36, reason: '${testCase.size} touch=${testCase.touch} 底栏');
+      expect(timeShiftBar.dense, isTrue, reason: '${testCase.size} 时移栏应进入紧凑档');
+      expect(bottomTotalHeight, 64, reason: '${testCase.size} 时移栏(28)+底栏(36)');
+      expect(topHeight + bottomTotalHeight, 100);
+      expect((topHeight + bottomTotalHeight) / testCase.size.height, lessThan(0.5));
+      await tester.pumpWidget(const SizedBox.shrink());
+      ts.dispose();
+    }
+
+    final regularCases = [
+      (size: const Size(844, 390), touch: true, host: PlayerHost.fullscreen),
+      (size: const Size(1280, 720), touch: false, host: PlayerHost.windowed),
+    ];
+
+    for (final testCase in regularCases) {
+      final ts = makeTimeShift()
+        ..start(60)
+        ..sample();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox.fromSize(
+                size: testCase.size,
+                child: PlayerOsdFrame(
+                  host: testCase.host,
+                  layout: null,
+                  touchInput: testCase.touch,
+                  timeShift: ts,
+                  itemBuilder: (a, s, m, l) => SizedBox(key: ValueKey(a.id)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull, reason: '${testCase.size}');
+      final timeShiftBar = tester.widget<LiveTimeShiftBar>(find.byType(LiveTimeShiftBar));
+      expect(tester.getSize(find.byKey(const ValueKey(PlayerActionId.back))).height, 48);
+      expect(tester.getSize(find.byKey(const ValueKey(PlayerActionId.volume))).height, 48);
+      expect(timeShiftBar.dense, isFalse);
+      expect(tester.getSize(find.byType(LiveTimeShiftBar)).height, 96);
+      await tester.pumpWidget(const SizedBox.shrink());
+      ts.dispose();
+    }
   });
 }

@@ -351,4 +351,64 @@ void main() {
     expect(find.byType(Slider), findsNothing);
     c.reset();
   });
+
+  testWidgets('dense 模式压缩行高至 28dp，兼容回看按钮、气泡定位和大字号', (tester) async {
+    for (final width in [320.0, 420.0]) {
+      data = (position: 100.0, ranges: [(start: 40.0, end: 100.0)]);
+      c.start(60);
+      c.sample();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
+            child: Scaffold(
+              body: SizedBox(
+                width: width,
+                child: LiveTimeShiftBar(
+                  key: ValueKey(width),
+                  controller: c,
+                  host: PlayerHost.windowed,
+                  dense: true,
+                  child: const SizedBox(height: 36, child: Text('底栏')),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull, reason: 'width=$width');
+      final barRect = tester.getRect(find.byType(LiveTimeShiftBar));
+      final slider = find.byType(Slider);
+      final sliderRect = tester.getRect(slider);
+      expect(barRect.height, 64, reason: 'width=$width 应为时移 28 + 底栏 36');
+      expect(sliderRect.height, 28, reason: 'width=$width');
+      SliderThemeData currentTheme() => SliderTheme.of(tester.element(slider));
+      expect(currentTheme().trackHeight, 4, reason: 'width=$width 静止轨高');
+
+      c.beginDrag(40);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(currentTheme().trackHeight, closeTo(6, 0.01), reason: 'width=$width 拖动轨高');
+      for (final target in [40.0, 70.0, 100.0]) {
+        c.preview(target);
+        await tester.pump();
+        final bubble = tester.getRect(find.textContaining(RegExp(r'^−\d{2}:\d{2}$')));
+        expect(bubble.bottom, lessThan(sliderRect.center.dy), reason: 'width=$width target=$target');
+        expect(bubble.left, greaterThanOrEqualTo(barRect.left), reason: 'width=$width target=$target');
+        expect(bubble.right, lessThanOrEqualTo(barRect.right), reason: 'width=$width target=$target');
+      }
+
+      await c.endDrag(80);
+      data = (position: 80.0, ranges: [(start: 40.0, end: 100.0)]);
+      await tester.pump();
+      expect(find.text('回到直播'), findsOneWidget);
+      final goLiveRect = tester.getRect(find.byType(FilledButton));
+      expect(goLiveRect.height, lessThanOrEqualTo(28), reason: 'width=$width 回到直播按钮不可撑高行高');
+      expect(tester.getRect(find.byType(LiveTimeShiftBar)).height, 64, reason: 'width=$width 回看态总高');
+      expect(tester.takeException(), isNull, reason: 'width=$width 回看态');
+      controls.hideControlsTimer?.cancel();
+      c.reset();
+    }
+  });
 }
