@@ -245,6 +245,10 @@ class AppSettingsController extends GetxController {
     timeShiftSeconds.value = timeShiftDurations.contains(seconds) ? seconds : 60;
     timeShiftMiB.value = timeShiftBudgets.contains(budget) ? budget : 64;
 
+    final rawRecMode = storage.getNullValue<int>(LocalStorageService.kRecordingContentMode, null);
+    recordingContentMode.value = (rawRecMode == 0 || rawRecMode == 1) ? rawRecMode : null;
+    recordingDirectory.value = storage.getValue(LocalStorageService.kRecordingDirectory, '');
+
     logEnable.value = LocalStorageService.instance.getValue(LocalStorageService.kLogEnable, false);
     if (logEnable.value) {
       Log.initWriter();
@@ -673,6 +677,28 @@ class AppSettingsController extends GetxController {
     if (!timeShiftBudgets.contains(value)) return;
     timeShiftMiB.value = value;
     LocalStorageService.instance.setValue(LocalStorageService.kTimeShiftMiB, value);
+  }
+
+  /// 直播录制内容偏好：null = 首次询问，0 = 视频和弹幕，1 = 仅视频。
+  final RxnInt recordingContentMode = RxnInt();
+
+  /// 直播录制自定义保存目录（空串表示使用平台默认目录）。
+  final RxString recordingDirectory = ''.obs;
+
+  void setRecordingContentMode(int? mode) {
+    final normalized = (mode == 0 || mode == 1) ? mode : null;
+    recordingContentMode.value = normalized;
+    if (normalized == null) {
+      LocalStorageService.instance.removeValue(LocalStorageService.kRecordingContentMode);
+    } else {
+      LocalStorageService.instance.setValue(LocalStorageService.kRecordingContentMode, normalized);
+    }
+  }
+
+  void setRecordingDirectory(String path) {
+    final normalized = path.trim();
+    recordingDirectory.value = normalized;
+    LocalStorageService.instance.setValue(LocalStorageService.kRecordingDirectory, normalized);
   }
 
   void setPlayerBufferSize(int e) {

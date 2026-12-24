@@ -36,6 +36,7 @@ import 'package:simple_live_app/modules/live_room/player/playback_http_headers.d
 import 'package:simple_live_app/modules/live_room/player/mpv_time_shift.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_quality_line_view.dart';
+import 'package:simple_live_app/modules/live_room/player/recording_ui.dart';
 import 'package:simple_live_app/modules/live_room/player/recovery_coalescer.dart';
 import 'package:simple_live_app/modules/live_room/player/player_shortcut_dismiss.dart';
 import 'package:simple_live_app/modules/live_room/multi_play/multi_play_session.dart';
@@ -55,6 +56,9 @@ import 'package:simple_live_app/services/live_room_prefetch.dart';
 import 'package:simple_live_app/services/playback/live_playback_audio_handler.dart';
 import 'package:simple_live_app/services/playback/live_playback_target.dart';
 import 'package:simple_live_app/services/playback/system_playback_hud.dart';
+import 'package:simple_live_app/services/recording/recording_backend.dart';
+import 'package:simple_live_app/services/recording/recording_models.dart';
+import 'package:simple_live_app/services/recording/recording_service.dart';
 import 'package:simple_live_app/services/screen_awake_service.dart';
 import 'package:simple_live_app/services/stream_relay/stream_relay_service.dart';
 import 'package:simple_live_app/widgets/desktop_refresh_button.dart';
@@ -154,13 +158,230 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     tip: showCenterTip,
     onDrag: setDraggingTimeShift,
     clearDanmaku: () => danmakuController?.clear(),
+    isSeekBlocked: () => _blocksPauseOrSeekForRecording,
+    onSeekBlocked: () => showCenterTip('录制期间无法回看，请先停止并保存'),
   );
 
   @override
   bool get hideLiveDanmaku => timeShift.behind;
 
   @override
-  void onPlayingChanged(bool playing) => timeShift.playingChanged(playing);
+  void onPlayingChanged(bool playing) {
+    timeShift.playingChanged(playing);
+    _handleRecordingPlayingChanged(playing);
+  }
+
+  // ------------------------------------------------------------------ 直播录制
+
+  bool _superChatHistoryLoaded = false;
+
+  RecordingService? get _recordingService => Get.isRegistered<RecordingService>() ? RecordingService.instance : null;
+
+  bool get _isRecordingThisTile => _recordingService?.isRecordingTile(tileId) ?? false;
+
+  bool get _blocksPauseOrSeekForRecording => _recordingService?.blocksPauseOrSeekForTile(tileId) ?? false;
+
+  RecordingStreamKind get _currentStreamKind {
+    final idx = currentLineIndex;
+    final url = (idx >= 0 && idx < playUrls.length) ? playUrls[idx] : null;
+    final label = (idx >= 0 && idx < playUrls.length) ? lineKindLabel(idx) : null;
+    return RecordingStreamKind.infer(url: url, kindLabel: label);
+  }
+
+  /// 点击「录制」动作入口：互斥检测 → 首次询问 → 开始或打开当前录制控制面板。
+  Future<void> toggleRecording() async {
+    final service = _recordingService;
+    if (service == null || _mediaReleased) return;
+
+    if (service.isActive) {
+      if (service.isRecordingTile(tileId)) {
+        showRecordingControlSheet();
+        return;
+      }
+      final active = service.activeTarget;
+      if (active != null) {
+        final slotIdx = multiPlay.slots.indexWhere((t) => t.tileId == active.tileId);
+        final shouldLocate = await showRecordingBusyDialog(
+          target: active,
+          elapsed: service.snapshot.value.elapsed,
+          canLocate: slotIdx >= 0,
+        );
+        if (shouldLocate && slotIdx >= 0) {
+          multiPlay.focusSlot(slotIdx);
+        }
+      }
+      return;
+    }
+
+    final d = detail.value;
+    final isRealLive = d != null && d.status && !d.isRecord;
+    if (!isRealLive) {
+      SmartDialog.showToast('仅支持在真实开播的直播间开始录制（轮播录像暂不支持）');
+      return;
+    }
+    if (!playbackPlaying) {
+      SmartDialog.showToast('当前未在实时播放，请先恢复播放后再开始录制');
+      return;
+    }
+    if (timeShift.behind || timeShift.interacting) {
+      SmartDialog.showToast('当前正在回看或拖动进度，请先回到直播点后再开始录制');
+      return;
+    }
+
+    final settings = AppSettingsController.instance;
+    var mode = RecordingContentMode.fromStorageValue(settings.recordingContentMode.value);
+    if (mode == null) {
+      final ctx = Get.context;
+      if (ctx == null) return;
+      final targetDir = await service.storage.resolveBaseDirectory(settings.recordingDirectory.value);
+      if (!ctx.mounted) return;
+      mode = await showRecordingStartChoiceDialog(
+        context: ctx,
+        roomTitle: d.title,
+        anchorName: d.userName.isNotEmpty ? d.userName : roomId,
+        qualityLabel: currentQualityInfo.value,
+        targetDirectory: targetDir,
+      );
+      if (mode == null) {
+        // 取消：不创建文件，不记住选择。
+        return;
+      }
+      if (_mediaReleased) {
+        return;
+      }
+      settings.setRecordingContentMode(mode.storageValue);
+    }
+
+    showCenterTip('正在准备录制…');
+    final result = await service.startRecording(
+      RecordingStartRequest(
+        tileId: tileId,
+        siteId: site.id,
+        siteName: site.name,
+        roomId: roomId,
+        roomTitle: d.title,
+        anchorName: d.userName,
+        qualityLabel: currentQualityInfo.value,
+        streamKind: _currentStreamKind,
+        isLive: d.status,
+        isRecord: d.isRecord,
+        isPaused: !playbackPlaying,
+        isBehindLive: timeShift.behind,
+        isSeekingOrDragging: timeShift.interacting,
+        contentMode: mode,
+        customOutputDirectory: settings.recordingDirectory.value,
+        createBackend: () => MpvRecordingBackend(player),
+      ),
+    );
+    if (result.ok) {
+      showCenterTip('已开始录制（${result.container?.label ?? "MKV"}）');
+    } else if (result.outcome != RecordingStartOutcome.cancelled) {
+      SmartDialog.showToast(result.message ?? '无法开始录制');
+    }
+  }
+
+  /// 退出、关闭或换台前的统一确认：取消返回 false，保留原状。
+  Future<bool> confirmStopRecordingIfActive({
+    String reasonHint = '离开或切换前需要停止录制并保存当前分段。',
+    RecordingStopReason stopReason = RecordingStopReason.userStopped,
+  }) async {
+    final service = _recordingService;
+    if (service == null || !service.isActive) return true;
+    final snap = service.snapshot.value;
+    final anchor = snap.target?.displayAnchor ?? detail.value?.userName ?? roomId;
+    final confirmed = await showRecordingStopConfirmDialog(
+      anchorName: anchor,
+      elapsed: snap.elapsed,
+      reasonHint: reasonHint,
+    );
+    if (!confirmed) return false;
+    await service.stopRecording(reason: stopReason);
+    return true;
+  }
+
+  /// 带录制确认的换台入口。
+  Future<void> confirmAndResetRoom(Site site, String roomId) async {
+    if (this.site == site && this.roomId == roomId) return;
+    if (_isRecordingThisTile) {
+      final ok = await confirmStopRecordingIfActive(
+        reasonHint: '切换房间前需要停止录制并保存当前分段。',
+        stopReason: RecordingStopReason.roomSwitched,
+      );
+      if (!ok || _mediaReleased) return;
+    }
+    resetRoom(site, roomId);
+  }
+
+  void _handleRecordingPlayingChanged(bool playing) {
+    final service = _recordingService;
+    if (service == null || !service.isRecordingTile(tileId)) return;
+    final d = detail.value;
+    if (playing && !player.state.completed) {
+      unawaited(
+        service.onPlaybackReady(
+          tileId: tileId,
+          siteId: site.id,
+          roomId: roomId,
+          isLive: d?.status ?? liveStatus.value,
+          isRecord: d?.isRecord ?? false,
+          isPaused: false,
+          streamKind: _currentStreamKind,
+          qualityLabel: currentQualityInfo.value,
+        ),
+      );
+    } else if (!playing && service.state == RecordingState.recording) {
+      // 播放因自动暂停或系统中断停止：先尽力封存当前段，恢复实时播放后再续段。
+      unawaited(
+        service.onStreamInterrupted(
+          tileId: tileId,
+          confirmedOffline: false,
+        ),
+      );
+    }
+  }
+
+  bool _passesDanmakuShield(String text, {String? userName}) {
+    for (final keyword in AppSettingsController.instance.shieldList) {
+      Pattern? pattern;
+      if (Utils.isRegexFormat(keyword)) {
+        try {
+          pattern = RegExp(Utils.removeRegexFormat(keyword));
+        } catch (e) {
+          Log.d("关键词：$keyword 正则格式错误");
+        }
+      } else {
+        pattern = keyword;
+      }
+      if (pattern != null && text.contains(pattern)) {
+        Log.d("关键词屏蔽命中（全局）");
+        return false;
+      }
+    }
+
+    final block = followUserBlock.value;
+    if (block != null) {
+      for (final keyword in block.blockWords) {
+        Pattern? pattern;
+        if (Utils.isRegexFormat(keyword)) {
+          try {
+            pattern = RegExp(Utils.removeRegexFormat(keyword));
+          } catch (e) {
+            Log.d("关键词：$keyword 正则格式错误");
+          }
+        } else {
+          pattern = keyword;
+        }
+        if (pattern != null && text.contains(pattern)) {
+          Log.d("关键词屏蔽命中（${site.id}_$roomId）");
+          return false;
+        }
+      }
+      if (userName != null && block.blockAccounts.any((item) => item.name == userName)) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   void _startTimeShift(int generation) {
     final options = appliedTimeShift;
@@ -827,6 +1048,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       countdown.value -= 1;
       if (countdown.value <= 0) {
         timer = Timer(const Duration(seconds: 10), () async {
+          await _recordingService?.stopRecording(reason: RecordingStopReason.timerExit);
           await ScreenAwakeService.instance.releaseAll();
           exit(0);
         });
@@ -842,8 +1064,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
           setAutoExit();
         } else {
           delayAutoExit.value = false;
-          // 到点直接退 app：先把会话收干净，否则 exit(0) 之前那几路解码器
-          // 还占着资源，也会让「关掉之后播放器仍在响」这种观测混进崩溃日志。
+          // 到点直接退 app：先收尾录制再清理会话，避免截断录像或误录。
+          await _recordingService?.stopRecording(reason: RecordingStopReason.timerExit);
           multiPlay.dispose();
           await ScreenAwakeService.instance.releaseAll();
           exit(0);
@@ -931,50 +1153,17 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   /// 接收到WebSocket信息
   void onWSMessage(LiveMessage msg) async {
     if (msg.type == LiveMessageType.chat) {
-      // 关键词屏蔽检查
-      for (var keyword in AppSettingsController.instance.shieldList) {
-        Pattern? pattern;
-        if (Utils.isRegexFormat(keyword)) {
-          String removedSlash = Utils.removeRegexFormat(keyword);
-          try {
-            pattern = RegExp(removedSlash);
-          } catch (e) {
-            // should avoid this during add keyword
-            Log.d("关键词：$keyword 正则格式错误");
-          }
-        } else {
-          pattern = keyword;
-        }
-        if (pattern != null && msg.message.contains(pattern)) {
-          Log.d("关键词屏蔽命中（全局）");
-          return;
-        }
-      }
-
-      // 当前直播间关键词屏蔽检查
-      for (var keyword in followUserBlock.value!.blockWords) {
-        Pattern? pattern;
-        if (Utils.isRegexFormat(keyword)) {
-          String removedSlash = Utils.removeRegexFormat(keyword);
-          try {
-            pattern = RegExp(removedSlash);
-          } catch (e) {
-            Log.d("关键词：$keyword 正则格式错误");
-          }
-        } else {
-          pattern = keyword;
-        }
-        if (pattern != null && msg.message.contains(pattern)) {
-          Log.d("关键词屏蔽命中（${site.id}_$roomId）");
-          return;
-        }
-      }
-      // 当前直播间发言用户屏蔽
-      // todo: 更精细化的uid匹配
-      var accountInBlock = followUserBlock.value!.blockAccounts.any((item) => item.name == msg.userName);
-      if (accountInBlock) {
+      if (!_passesDanmakuShield(msg.message, userName: msg.userName)) {
         return;
       }
+
+      // 录制取样：位于屏蔽检查之后、去重/合并/屏幕渲染之前，保留每条重复普通弹幕。
+      _recordingService?.onFilteredChatDanmaku(
+        tileId: tileId,
+        text: msg.message,
+        colorRgb: ((msg.color.r & 0xFF) << 16) | ((msg.color.g & 0xFF) << 8) | (msg.color.b & 0xFF),
+        mode: 1,
+      );
 
       // 弹幕去重（Rust DanmakuMask，每 500ms 批量判定）：开启即全量生效。
       // 早期的"前 50 条跳过去重"热身门槛是 Dart 逐条同步实现防开屏卡 UI 的遗留，
@@ -1014,6 +1203,15 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
         superChats.insert(0, msg.data);
         if (superChats.length > 20) {
           superChats.removeRange(20, superChats.length);
+        }
+        // 仅收录进房历史回填完成后的实时醒目留言，且复用屏蔽规则。
+        if (_superChatHistoryLoaded && _passesDanmakuShield(scData.message, userName: scData.userName)) {
+          _recordingService?.onFilteredChatDanmaku(
+            tileId: tileId,
+            text: '[SC] ${scData.message}',
+            colorRgb: 0xFFFFFF,
+            mode: 5,
+          );
         }
       }
     }
@@ -1077,11 +1275,13 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   /// 接收到WebSocket关闭信息
   void onWSClose(String msg) {
     addSysMsg(msg);
+    _recordingService?.onDanmakuDisconnected(tileId);
   }
 
   /// WebSocket准备就绪
   void onWSReady() {
     addSysMsg("弹幕服务器连接正常");
+    _recordingService?.onDanmakuReconnected(tileId);
   }
 
   /// 加载直播间信息
@@ -1141,6 +1341,15 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       online.value = detail.value!.online;
       liveStatus.value = detail.value!.status || detail.value!.isRecord;
       followUserBlock.value = FollowBlockService.instance.getBlock(siteId: site.id, roomId: roomId);
+      _recordingService?.updateResolvedRoomIdentity(
+        tileId: tileId,
+        siteId: site.id,
+        roomId: roomId,
+        roomTitle: detail.value!.title,
+        anchorName: detail.value!.userName,
+        qualityLabel: currentQualityInfo.value,
+        streamKind: _currentStreamKind,
+      );
       // 标题/封面/主播名刚就位，马上刷一次通知：直播流稳定时 playing/buffering
       // 可以很久不跳，等事件的话用户看到的会一直是上一路的元数据。
       syncMediaControls();
@@ -2052,6 +2261,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     currentLineInfo.value = "线路${currentLineIndex + 1}";
     errorMsg.value = "";
 
+    // 媒体真正替换前先封存旧分段并清空内核录制目标。
+    await _recordingService?.onBeforeMediaReplace(tileId, willResume: true);
+    if (_mediaReleased || generation != _playbackSelectionGeneration) return;
+
     // 斗鱼等平台的直链带硬性寿命（300 秒后 CDN 主动断开），先包一层本地
     // 续流中转，把「每 5 分钟断一次」变成一条对播放器不中断的流。
     await buildPlayerUrls();
@@ -2066,6 +2279,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     } else {
       await player.open(Playlist(playerUrls.map(_mediaForUrl).toList()));
       _startTimeShift(generation);
+      _scheduleRecordingResumeAfterSwitch(generation);
     }
     if (_mediaReleased || generation != _playbackSelectionGeneration) return;
     // 换台抑制位在这里解开（流的起点 = 新房间元数据的起点），并把通知重新挂上。
@@ -2152,6 +2366,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     if (_mediaReleased || currentLineIndex < 0 || currentLineIndex >= playerUrls.length) return;
     timeShift.reset();
     final generation = _playbackSelectionGeneration;
+    await _recordingService?.onBeforeMediaReplace(tileId, willResume: true);
+    if (_mediaReleased || generation != _playbackSelectionGeneration) return;
     if (appliedTimeShift != timeShiftOptions) {
       await applyLiveCache();
       if (_mediaReleased || generation != _playbackSelectionGeneration) return;
@@ -2175,6 +2391,20 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       }
     }
     _startTimeShift(generation);
+    _scheduleRecordingResumeAfterSwitch(generation);
+  }
+
+  /// 换线/切清晰度/重开流时 `playing` 状态可能保持 `true` 而不触发边沿事件，
+  /// 这里主动在短暂稳定后通知录制服务开启新分段（仅在仍希望录制且同房间时生效）。
+  void _scheduleRecordingResumeAfterSwitch(int generation) {
+    final service = _recordingService;
+    if (service == null || !service.isRecordingTile(tileId)) return;
+    Future<void>.delayed(const Duration(milliseconds: 400), () {
+      if (_mediaReleased || generation != _playbackSelectionGeneration) return;
+      if (playbackPlaying && !player.state.completed) {
+        _handleRecordingPlayingChanged(true);
+      }
+    });
   }
 
   /// 恢复（重拉/换线）合并闸门：一次坏分片会同时产生解码噪音、tcp 错误与 EOS，
@@ -2247,9 +2477,17 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       if (playbackEnded) {
         // 遍历线路，如果全部链接都断开就是直播结束了。
         liveStatus.value = false;
+        unawaited(_recordingService?.onStreamInterrupted(tileId: tileId, confirmedOffline: true));
       } else {
         errorMsg.value = "播放失败";
         SmartDialog.showToast(reason);
+        unawaited(
+          _recordingService?.onStreamInterrupted(
+            tileId: tileId,
+            confirmedOffline: false,
+            terminalReason: RecordingStopReason.streamEnded,
+          ),
+        );
       }
       Log.d("播放失败（所有线路均已尝试）");
       // 重试与换线都穷尽：这一路不会再有声画，释放常亮。
@@ -2339,12 +2577,15 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
 
   /// 读取SC
   void getSuperChatMessage() async {
+    _superChatHistoryLoaded = false;
     try {
       var sc = await site.liveSite.getSuperChatMessage(roomId: detail.value!.roomId);
       superChats.addAll(sc);
     } catch (e) {
       Log.logPrint(e);
       addSysMsg("SC读取失败");
+    } finally {
+      _superChatHistoryLoaded = true;
     }
   }
 
@@ -2967,6 +3208,11 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     if (this.site == site && this.roomId == roomId) {
       return;
     }
+    _superChatHistoryLoaded = false;
+    // 防御兜底：即使直接调用 resetRoom，也先撤销录制意图并收尾，防止延写新房间。
+    if (_isRecordingThisTile) {
+      await _recordingService?.stopRecording(reason: RecordingStopReason.roomSwitched);
+    }
     timeShift.reset();
     // 离开的房间停止计时：观看时长现在按房间各记一份，不显式停掉它会一直累加。
     HistoryService.instance.stop(roomId: historyId);
@@ -3206,6 +3452,20 @@ ${error?.stackTrace}''');
     if (_mediaReleased) {
       return;
     }
+    if (_blocksPauseOrSeekForRecording) {
+      final ctx = Get.context;
+      if (ctx != null) {
+        final shouldStop = await confirmStopRecordingIfActive(
+          reasonHint: '录制期间限制暂停，请先停止并保存后再暂停观看。',
+        );
+        if (!shouldStop || _mediaReleased) {
+          return;
+        }
+      } else {
+        showCenterTip('录制期间无法暂停，请先停止并保存');
+        return;
+      }
+    }
     await player.pause();
     // 用户/系统明确暂停：这一路不再需要常亮（多开时其余路各自持有，不受影响）。
     ScreenAwakeService.instance.release(this);
@@ -3219,6 +3479,43 @@ ${error?.stackTrace}''');
   Future<void> playbackStop() async {
     if (_mediaReleased) {
       return;
+    }
+    if (_blocksPauseOrSeekForRecording) {
+      final shouldStop = await confirmStopRecordingIfActive(
+        reasonHint: '停止播放前需要停止录制并保存当前分段。',
+      );
+      if (!shouldStop || _mediaReleased) {
+        return;
+      }
+    }
+    await player.pause();
+    ScreenAwakeService.instance.release(this);
+  }
+
+  @override
+  Future<void> playbackPauseFromSystem() async {
+    if (_mediaReleased) {
+      return;
+    }
+    // 系统强制中断（来电、抢焦点、拔耳机）：无法拦截，先尽力封存当前段再暂停。
+    if (_isRecordingThisTile) {
+      await _recordingService?.onStreamInterrupted(
+        tileId: tileId,
+        confirmedOffline: false,
+      );
+    }
+    await player.pause();
+    ScreenAwakeService.instance.release(this);
+  }
+
+  @override
+  Future<void> playbackStopFromSystem() async {
+    if (_mediaReleased) {
+      return;
+    }
+    // 系统明确停止（通知停止键、任务划掉）：撤销续录意图并完成收尾。
+    if (_isRecordingThisTile) {
+      await _recordingService?.stopRecording(reason: RecordingStopReason.systemStop);
     }
     await player.pause();
     ScreenAwakeService.instance.release(this);
@@ -3257,6 +3554,9 @@ ${error?.stackTrace}''');
 
   @override
   void onClose() {
+    if (_isRecordingThisTile) {
+      unawaited(_recordingService?.stopRecording(reason: RecordingStopReason.targetClosed));
+    }
     timeShift.dispose();
     WidgetsBinding.instance.removeObserver(this);
     // 这一路的常亮持有随房间一起释放；多开时其余路的常亮由服务里的计数保住。

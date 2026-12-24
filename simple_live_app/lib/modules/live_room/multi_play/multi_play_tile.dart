@@ -8,6 +8,7 @@ import 'package:simple_live_app/modules/live_room/player/player_action_views.dar
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controls.dart';
 import 'package:simple_live_app/modules/live_room/player/player_fit.dart';
+import 'package:simple_live_app/modules/live_room/player/recording_ui.dart';
 
 /// 每个窗格仅提供视频、手势和宿主信息，控件由共享骨架布局。
 class MultiPlayTile extends StatelessWidget {
@@ -102,6 +103,11 @@ class MultiPlayTile extends StatelessWidget {
             visible: chromeVisible,
             onInteract: onInteract,
           )),
+          Positioned(
+            top: 6,
+            left: 8,
+            child: RecordingStatusBadge(tileId: tile.tileId, compact: true),
+          ),
         ],
       ),
     );

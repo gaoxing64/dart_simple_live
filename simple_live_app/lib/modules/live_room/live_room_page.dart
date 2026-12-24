@@ -23,8 +23,10 @@ import 'package:simple_live_app/modules/live_room/player/player_action_bar.dart'
 import 'package:simple_live_app/modules/live_room/player/player_controls.dart';
 import 'package:simple_live_app/modules/live_room/player/player_fit.dart';
 import 'package:simple_live_app/modules/live_room/player/player_shortcuts.dart';
+import 'package:simple_live_app/modules/live_room/player/recording_ui.dart';
 import 'package:simple_live_app/models/layout/sidebar_layout.dart';
 import 'package:simple_live_app/services/follow_service.dart';
+import 'package:simple_live_app/services/recording/recording_service.dart';
 import 'package:simple_live_app/widgets/desktop_refresh_button.dart';
 import 'package:simple_live_app/widgets/follow_user_item.dart';
 import 'package:simple_live_app/widgets/keep_alive_wrapper.dart';
@@ -208,21 +210,39 @@ class LiveRoomPage extends GetView<LiveRoomController> {
         },
       ),
     );
-    // 多开时返回键的第一段只关掉其余几路，再按一次才离开直播间：
-    // 一次 ESC 就把四路连播放器一起毁掉，代价比单画面大得多。
-    return Obx(
-      () => controller.multiPlay.isActive
-          ? PopScope(
-              canPop: false,
-              onPopInvokedWithResult: (didPop, result) {
-                if (didPop) {
-                  return;
+    // 多开时返回键的第一段只关掉其余几路（若含录制格先确认）；
+    // 单画面录制中返回也需先确认是否停止并保存。
+    return Builder(
+      builder: (context) => Obx(() {
+        final multiActive = controller.multiPlay.isActive;
+        final rec = Get.isRegistered<RecordingService>() ? RecordingService.instance : null;
+        final singleRecording = !multiActive && rec != null && rec.isRecordingTile(controller.tileId);
+        if (!multiActive && !singleRecording) {
+          return page;
+        }
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, result) {
+            if (didPop) {
+              return;
+            }
+            if (multiActive) {
+              controller.multiPlay.confirmAndCloseAllTiles();
+            } else {
+              controller
+                  .confirmStopRecordingIfActive(
+                reasonHint: '退出直播间前需要停止录制并保存当前分段。',
+              )
+                  .then((ok) {
+                if (ok && context.mounted) {
+                  Navigator.of(context).pop();
                 }
-                controller.multiPlay.closeAllTiles();
-              },
-              child: page,
-            )
-          : page,
+              });
+            }
+          },
+          child: page,
+        );
+      }),
     );
   }
 
@@ -551,6 +571,15 @@ class LiveRoomPage extends GetView<LiveRoomController> {
           }
           return const SizedBox.shrink();
         }),
+        Positioned(
+          top: 10,
+          left: 12,
+          child: SafeArea(
+            bottom: false,
+            right: false,
+            child: RecordingStatusBadge(tileId: controller.tileId),
+          ),
+        ),
       ],
     );
   }
@@ -1336,7 +1365,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
         }
         // 「替换当前房间」在多开里也要落到聚焦格：这个页签与聊天/设置一样
         // 跟随聚焦格，替换主格会让面板切走的那一路不动、看不见的一路悄悄换台。
-        room.resetRoom(site, item.roomId);
+        room.confirmAndResetRoom(site, item.roomId);
       },
       trailing: _buildMultiPlayAddAction(site, item, slot),
     );

@@ -33,6 +33,8 @@ class LiveTimeShiftController extends ChangeNotifier {
     required this.tip,
     required this.onDrag,
     required this.clearDanmaku,
+    this.isSeekBlocked,
+    this.onSeekBlocked,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
@@ -43,6 +45,8 @@ class LiveTimeShiftController extends ChangeNotifier {
   final ValueChanged<String> tip;
   final ValueChanged<bool> onDrag;
   final VoidCallback clearDanmaku;
+  final bool Function()? isSeekBlocked;
+  final VoidCallback? onSeekBlocked;
   final DateTime Function() _now;
 
   Timer? _timer;
@@ -161,6 +165,10 @@ class LiveTimeShiftController extends ChangeNotifier {
 
   void beginDrag(double target) {
     if (dragging || _busy || _window == null) return;
+    if (isSeekBlocked?.call() ?? false) {
+      onSeekBlocked?.call();
+      return;
+    }
     onDrag(true);
     _preview = target;
     notifyListeners();
@@ -191,6 +199,11 @@ class LiveTimeShiftController extends ChangeNotifier {
 
   Future<void> _jump(double? target, {bool reload = false}) async {
     if (!active || _busy) return;
+    if (isSeekBlocked?.call() ?? false) {
+      cancelDrag();
+      onSeekBlocked?.call();
+      return;
+    }
     final session = _session;
     _busy = true;
     cancelDrag();

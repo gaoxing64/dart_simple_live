@@ -7,6 +7,7 @@ import 'package:simple_live_app/modules/live_room/player/player_action_views.dar
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_tooltip.dart';
 import 'package:simple_live_app/modules/live_room/player/player_volume_action.dart';
+import 'package:simple_live_app/services/recording/recording_service.dart';
 import 'package:simple_live_app/models/shortcut_binding.dart';
 import 'package:simple_live_app/modules/settings/appstyle_settings/appstyle_setting_controller.dart';
 
@@ -391,6 +392,43 @@ Widget buildPlayerActionItem({
           );
         },
       );
+    case PlayerActionId.record:
+      return Obx(() {
+        final rec = Get.isRegistered<RecordingService>() ? RecordingService.instance : null;
+        final snap = rec?.snapshot.value;
+        final isThisRecording = snap != null && snap.isRecordingTile(target.tileId);
+        final isOtherRecording = snap != null && snap.isActive && !isThisRecording;
+        final icon = isThisRecording
+            ? Icons.stop_circle_rounded
+            : isOtherRecording
+                ? Icons.fiber_manual_record_outlined
+                : Icons.fiber_manual_record_rounded;
+        final color = isThisRecording
+            ? const Color(0xFFFF4D4F)
+            : isOtherRecording
+                ? Colors.white54
+                : Colors.white;
+        final tooltip = isThisRecording
+            ? '停止并保存（${snap.badgeLabel}）'
+            : isOtherRecording
+                ? '正在录制「${snap.target?.displayAnchor ?? ""}」'
+                : '录制直播';
+        return IconButton(
+          tooltip: tooltip,
+          iconSize: iconSize,
+          style: buttonStyle,
+          icon: Icon(icon, color: color),
+          onPressed: () {
+            onInteract?.call();
+            invokePlayerAction(
+              host: host,
+              target: target,
+              page: page,
+              id: action.id,
+            );
+          },
+        );
+      });
     default:
       return shortcutTooltip(
         label: action.title,

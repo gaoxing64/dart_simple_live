@@ -30,6 +30,7 @@ enum PlayerActionId {
   /// 旧版线路入口，仅用于旧配置迁移。
   line,
   screenshot,
+  record,
   pick,
   scale,
   smallWindow,
@@ -147,6 +148,11 @@ const List<PlayerAction> _kAllActions = [
   PlayerAction(
     id: PlayerActionId.screenshot,
     title: "截图",
+    placeInTopBar: true,
+  ),
+  PlayerAction(
+    id: PlayerActionId.record,
+    title: "录制",
     placeInTopBar: true,
   ),
   PlayerAction(
@@ -312,6 +318,7 @@ PlayerHostSpec playerHostSpec(PlayerHost host) => kPlayerHostSpecs[host]!;
 /// 有顶栏的宿主才有的 whenFits 档；紧凑宿主不看这份名单。
 const Set<PlayerActionId> kPlayerWhenFitsActions = {
   PlayerActionId.screenshot,
+  PlayerActionId.record,
   PlayerActionId.quality,
   PlayerActionId.scale,
   PlayerActionId.smallWindow,

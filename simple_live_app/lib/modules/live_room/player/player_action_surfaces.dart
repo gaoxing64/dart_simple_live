@@ -157,7 +157,7 @@ void showFollowUser(LiveRoomController controller) {
                     playing: controller.rxSite.value.id == item.siteId && controller.rxRoomId.value == item.roomId,
                     onTap: () {
                       Utils.hideRightDialog();
-                      controller.resetRoom(
+                      controller.confirmAndResetRoom(
                         Sites.allSites[item.siteId]!,
                         item.roomId,
                       );

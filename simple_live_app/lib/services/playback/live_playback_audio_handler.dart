@@ -192,7 +192,7 @@ class LivePlaybackAudioHandler extends BaseAudioHandler {
       _publishIdle();
       return;
     }
-    await t.playbackStop();
+    await t.playbackStopFromSystem();
     await detach(t);
   }
 
@@ -266,7 +266,7 @@ class LivePlaybackAudioHandler extends BaseAudioHandler {
     if (t == null) {
       return;
     }
-    unawaited(t.playbackPause().then((_) => refresh()));
+    unawaited(t.playbackPauseFromSystem().then((_) => refresh()));
   }
 }
 

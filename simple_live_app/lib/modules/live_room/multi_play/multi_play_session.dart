@@ -15,6 +15,8 @@ import 'package:simple_live_app/modules/live_room/multi_play/multi_play_selectio
 import 'package:simple_live_app/models/layout/pip_aspect.dart';
 import 'package:simple_live_app/routes/live_room_route_args.dart';
 import 'package:simple_live_app/services/follow_service.dart';
+import 'package:simple_live_app/services/recording/recording_models.dart';
+import 'package:simple_live_app/services/recording/recording_service.dart';
 import 'package:simple_live_app/services/window_service.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -74,14 +76,10 @@ class MultiPlaySession {
 
   /// 关注列表点选：多画面模式下占一个空格，否则维持原来的「替换当前房间」。
   void onFollowItemTap(Site site, String roomId) {
-    // 原来这里还叠了一道「桌面才有渲染」的判据，防的是 enabled 被同步带成 true
-    // 而界面根本不画网格 → 建出一个永不渲染却照旧出声解码的幽灵格子。
-    // 移动端适配后视频区的平台门已拆（`live_room_page.buildLiveRoomVideoArea`），
-    // enabled 为真就一定有渲染，那道保险成了多余的第二份平台知识。
     if (enabled.value) {
       addRoom(site, roomId);
     } else {
-      page.resetRoom(site, roomId);
+      page.confirmAndResetRoom(site, roomId);
     }
   }
 
@@ -241,6 +239,28 @@ class MultiPlaySession {
     tile.resetRoom(site, roomId);
   }
 
+  /// 带录制保护的换台：仅在目标房间确实会被替换（且正在录制）时弹出确认；
+  /// 命中已打开的其他格只会切焦点，无需确认。
+  Future<void> confirmAndReplaceTileRoom(LiveRoomController tile, Site site, String roomId) async {
+    final index = slots.indexOf(tile);
+    if (index < 0 || (tile.site.id == site.id && tile.roomId == roomId)) {
+      return;
+    }
+    final other = slots.indexWhere((t) => t.site.id == site.id && t.roomId == roomId);
+    if (other >= 0 && other != index) {
+      focusSlot(other);
+      SmartDialog.showToast("该直播间已在第${other + 1}路播放");
+      return;
+    }
+    final ok = await tile.confirmStopRecordingIfActive(
+      reasonHint: '切换房间前需要停止录制并保存当前分段。',
+    );
+    if (!ok || _disposed || !slots.contains(tile)) {
+      return;
+    }
+    replaceTileRoom(tile, site, roomId);
+  }
+
   /// 换台下拉的数据源：关注列表里**正在直播**的那些，并标出已在本会话某格播的。
   ///
   /// 与直播间页「关注」页签同一个列表（`FollowService.liveList`），所见即所得。
@@ -266,12 +286,51 @@ class MultiPlaySession {
     _dropTile(index);
   }
 
+  /// 带录制保护的移除单格：取消后原画面集合保持不变。
+  Future<bool> confirmAndRemoveTile(LiveRoomController tile) async {
+    final index = slots.indexOf(tile);
+    if (_disposed || index < 0 || slots.length <= 1) {
+      return false;
+    }
+    final rec = Get.isRegistered<RecordingService>() ? RecordingService.instance : null;
+    if (rec != null && rec.isRecordingTile(tile.tileId)) {
+      final ok = await tile.confirmStopRecordingIfActive(
+        reasonHint: '关闭该路画面前需要停止录制并保存当前分段。',
+        stopReason: RecordingStopReason.targetClosed,
+      );
+      if (!ok || _disposed || !slots.contains(tile) || slots.length <= 1) {
+        return false;
+      }
+    }
+    removeTile(tile);
+    return true;
+  }
+
   /// 摘掉全部副格，回到只剩主格（返回键第一段用）。
   void closeAllTiles() {
     final tiles = slots.where((t) => t != page).toList();
     for (final tile in tiles) {
       removeTile(tile);
     }
+  }
+
+  /// 带录制保护的批量关闭全部副格：在移除**第一格之前**先确认，取消则保留全部画面。
+  Future<bool> confirmAndCloseAllTiles() async {
+    final tiles = slots.where((t) => t != page).toList();
+    if (tiles.isEmpty) return true;
+    final rec = Get.isRegistered<RecordingService>() ? RecordingService.instance : null;
+    if (rec != null && rec.affectsAnyTile(tiles.map((t) => t.tileId))) {
+      final targetTile = tiles.firstWhereOrNull((t) => rec.isRecordingTile(t.tileId));
+      final ok = await (targetTile ?? page).confirmStopRecordingIfActive(
+        reasonHint: '关闭全部副格将停止正在录制的房间，请确认是否先保存并退出。',
+        stopReason: RecordingStopReason.targetClosed,
+      );
+      if (!ok || _disposed) {
+        return false;
+      }
+    }
+    closeAllTiles();
+    return true;
   }
 
   void _dropTile(int index) {

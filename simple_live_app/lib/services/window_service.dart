@@ -8,6 +8,8 @@ import 'package:screen_brightness_platform_interface/screen_brightness_platform_
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
+import 'package:simple_live_app/services/recording/recording_models.dart';
+import 'package:simple_live_app/services/recording/recording_service.dart';
 import 'package:win32/win32.dart' as win32;
 import 'package:window_manager/window_manager.dart';
 import 'package:simple_live_app/models/layout/pip_aspect.dart';
@@ -270,6 +272,11 @@ class WindowService extends GetxService implements WindowListener {
   @override
   void onWindowClose() {
     if (Platform.isLinux) {
+      final rec = Get.isRegistered<RecordingService>() ? RecordingService.instance : null;
+      if (rec != null && rec.isActive) {
+        rec.stopRecording(reason: RecordingStopReason.targetClosed).whenComplete(() => exit(0));
+        return;
+      }
       exit(0);
     }
   }

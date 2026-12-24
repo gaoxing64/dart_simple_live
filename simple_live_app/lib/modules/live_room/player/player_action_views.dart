@@ -10,6 +10,7 @@ import 'package:simple_live_app/modules/live_room/multi_play/multi_play_session.
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.dart';
 import 'package:simple_live_app/modules/live_room/player/player_volume_action.dart';
+import 'package:simple_live_app/services/recording/recording_service.dart';
 import 'package:simple_live_app/widgets/app_popup_menu_item.dart';
 
 /// 动作 id → 真实调用。
@@ -54,6 +55,8 @@ void invokePlayerAction({
       );
     case PlayerActionId.screenshot:
       target.saveScreenshot();
+    case PlayerActionId.record:
+      target.toggleRecording();
     case PlayerActionId.quality:
       showQualitesInfo(target, rightPanel: rightPanel);
     case PlayerActionId.line:
@@ -301,6 +304,7 @@ IconData playerActionIcon(PlayerActionId id) {
     PlayerActionId.danmakuToggle => Icons.chat_bubble_outline,
     PlayerActionId.danmakuSettings => Icons.tune,
     PlayerActionId.screenshot => Icons.camera_alt_outlined,
+    PlayerActionId.record => Icons.fiber_manual_record_outlined,
     PlayerActionId.pick => Icons.playlist_play,
     PlayerActionId.quality => Icons.high_quality,
     PlayerActionId.line => Icons.switch_video_outlined,
@@ -444,7 +448,7 @@ void pickFollowUser(LiveRoomController target, FollowUser user) {
   if (site == null) {
     return;
   }
-  target.multiPlay.replaceTileRoom(target, site, user.roomId);
+  target.multiPlay.confirmAndReplaceTileRoom(target, site, user.roomId);
 }
 
 abstract final class PlayerActionDispatcher {
@@ -458,13 +462,20 @@ abstract final class PlayerActionDispatcher {
   static void back(PlayerHost host, LiveRoomController page, LiveRoomController target) {
     switch (host) {
       case PlayerHost.windowed:
+        final rec = Get.isRegistered<RecordingService>() ? RecordingService.instance : null;
+        if (rec != null && rec.affectsAnyTile(page.multiPlay.slots.map((s) => s.tileId))) {
+          page.confirmStopRecordingIfActive(reasonHint: '退出直播间前需要停止录制并保存当前分段。').then((ok) {
+            if (ok) Utils.appBack();
+          });
+          return;
+        }
         Utils.appBack();
       case PlayerHost.fullscreen:
         page.exitFull();
       case PlayerHost.smallWindow:
         page.exitSmallWindow();
       case PlayerHost.tile:
-        page.multiPlay.removeTile(target);
+        page.multiPlay.confirmAndRemoveTile(target);
     }
   }
 }

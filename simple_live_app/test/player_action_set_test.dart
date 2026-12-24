@@ -86,14 +86,14 @@ void main() {
       }
     });
 
-    // 顶栏右上簇：窗口化为截图/小窗，全屏额外包含换台，共有项顺序一致。
-    test('右上那一簇：窗口化＝截图／小窗，全屏再多一颗换台', () {
+    // 顶栏右上簇：窗口化为截图/录制/小窗，全屏额外包含换台，共有项顺序一致。
+    test('右上那一簇：窗口化＝截图／录制／小窗，全屏再多一颗换台', () {
       expect(
         resolvePlayerActions(
           host: PlayerHost.windowed,
           availableWidth: 1200,
         ).topBar.map((e) => e.id).toList(),
-        [PlayerActionId.screenshot, PlayerActionId.smallWindow],
+        [PlayerActionId.screenshot, PlayerActionId.record, PlayerActionId.smallWindow],
       );
       expect(
         resolvePlayerActions(
@@ -102,6 +102,7 @@ void main() {
         ).topBar.map((e) => e.id).toList(),
         [
           PlayerActionId.screenshot,
+          PlayerActionId.record,
           PlayerActionId.pick,
           PlayerActionId.smallWindow,
         ],
@@ -355,6 +356,7 @@ void main() {
         PlayerActionId.refresh,
         PlayerActionId.danmakuSettings,
         PlayerActionId.screenshot,
+        PlayerActionId.record,
         PlayerActionId.quality,
         PlayerActionId.scale,
         PlayerActionId.smallWindow,
@@ -386,6 +388,7 @@ void main() {
         "刷新",
         "弹幕设置",
         "截图",
+        "录制",
         "清晰度与线路",
         "画面尺寸",
         "小窗播放",

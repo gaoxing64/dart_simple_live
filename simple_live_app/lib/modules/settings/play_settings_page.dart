@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -7,7 +8,9 @@ import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/utils/permission_handler.dart';
+import 'package:simple_live_app/modules/live_room/player/recording_ui.dart';
 import 'package:simple_live_app/routes/route_path.dart';
+import 'package:simple_live_app/services/recording/recording_storage.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
 import 'package:simple_live_app/widgets/settings/settings_action.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
@@ -313,6 +316,74 @@ class PlaySettingsPage extends GetView<AppSettingsController> {
                       controller.setQualityLevelCellular(e);
                     },
                   ),
+                ),
+              ],
+            ),
+          ),
+          const SettingsSectionHeader("直播录制"),
+          SettingsCard(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Obx(
+                  () => SettingsMenu<int>(
+                    title: "录制内容",
+                    subtitle: "下一次开始录制时生效，进行中的任务保持启动时的选择",
+                    value: controller.recordingContentMode.value ?? -1,
+                    valueMap: const {
+                      -1: "每次询问",
+                      0: "视频和弹幕（同名 XML）",
+                      1: "仅视频",
+                    },
+                    onChanged: (e) {
+                      controller.setRecordingContentMode(e == -1 ? null : e);
+                    },
+                  ),
+                ),
+                AppStyle.divider,
+                Obx(
+                  () {
+                    final customDir = controller.recordingDirectory.value;
+                    return SettingsAction(
+                      title: "保存位置",
+                      subtitle: customDir.isEmpty ? "默认目录（点此修改）" : customDir,
+                      onTap: () async {
+                        final picked = await FilePicker.getDirectoryPath(dialogTitle: "选择录像保存目录");
+                        if (picked == null || picked.isEmpty) return;
+                        final check = await RecordingStorage().ensureDirectoryWritable(picked);
+                        if (!check.ok) {
+                          SmartDialog.showToast(check.error ?? "所选目录不可写");
+                          return;
+                        }
+                        controller.setRecordingDirectory(picked);
+                        SmartDialog.showToast("已更新录像保存位置");
+                      },
+                    );
+                  },
+                ),
+                Obx(
+                  () => Visibility(
+                    visible: controller.recordingDirectory.value.isNotEmpty,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AppStyle.divider,
+                        SettingsAction(
+                          title: "恢复默认保存位置",
+                          onTap: () {
+                            controller.setRecordingDirectory("");
+                            SmartDialog.showToast("已恢复默认保存位置");
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                AppStyle.divider,
+                SettingsAction(
+                  title: "已保存录像",
+                  subtitle: Platform.isAndroid || Platform.isIOS ? "导出或分享已保存的视频与 XML" : "打开录像目录或用外部播放器观看",
+                  onTap: () => showRecordingsSheet(),
                 ),
               ],
             ),

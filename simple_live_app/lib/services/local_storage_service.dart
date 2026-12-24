@@ -295,6 +295,12 @@ class LocalStorageService extends GetxService {
   static const String kTimeShiftSeconds = "TimeShiftSeconds";
   static const String kTimeShiftMiB = "TimeShiftMiB";
 
+  /// 直播录制内容偏好：null=首次询问，0=视频和弹幕，1=仅视频。
+  static const String kRecordingContentMode = "RecordingContentMode";
+
+  /// 直播录制自定义保存目录；空串=使用平台默认目录（不进入配置导出/云同步）。
+  static const String kRecordingDirectory = "RecordingDirectory";
+
   /// NVIDIA RTX Video Super Resolution
   static const String kEnableRtxVsr = "EnableRtxVsr";
 
