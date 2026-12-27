@@ -8,7 +8,7 @@ on:
 
 jobs:
   build-mac-ios-android:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - name: Checkout PR code
         uses: actions/checkout@v4
@@ -52,11 +52,6 @@ jobs:
         with:
           xcode-version: latest-stable
 
-      - name: Build APK
-        run: |
-          cd simple_live_app
-          flutter build apk --debug
-
       - name: Build IPA
         run: |
           cd simple_live_app
@@ -66,6 +61,11 @@ jobs:
         run: |
           cd simple_live_app
           fastforge package --platform macos --targets dmg,zip --skip-clean
+
+      - name: Build APK
+        run: |
+          cd simple_live_app
+          flutter build apk --debug
 
   build-linux:
     strategy:
