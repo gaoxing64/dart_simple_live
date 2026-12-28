@@ -473,6 +473,7 @@ void showRecordingsSheet() {
                             final res = await service.storage.exportSegment(
                               segment: seg,
                               includeDanmaku: seg.hasPairedDanmaku,
+                              requestPermission: Platform.isAndroid ? Utils.checkStorgePermission : null,
                             );
                             SmartDialog.showToast(res.message ?? (res.allOk ? '导出成功' : '导出失败'));
                           },

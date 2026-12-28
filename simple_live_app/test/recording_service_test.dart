@@ -708,4 +708,71 @@ void main() {
       expect(second, isEmpty);
     });
   });
+
+  group('RecordingStorage 目录权限探测', () {
+    test('首次探测成功时不触发权限申请', () async {
+      final storage = RecordingStorage();
+      var reqCount = 0;
+      final res = await storage.ensureDirectoryWritableWithPermission(
+        '/tmp/ok',
+        probe: (_) async => (ok: true, error: null),
+        requestPermission: () async {
+          reqCount++;
+          return true;
+        },
+      );
+      expect(res.ok, isTrue);
+      expect(res.permissionDenied, isFalse);
+      expect(reqCount, 0);
+    });
+
+    test('首次探测失败且用户拒绝权限时标记 permissionDenied 且不重试', () async {
+      final storage = RecordingStorage();
+      var probeCount = 0;
+      var reqCount = 0;
+      final res = await storage.ensureDirectoryWritableWithPermission(
+        '/storage/emulated/0/Download/Golive',
+        probe: (_) async {
+          probeCount++;
+          return (ok: false, error: '保存目录不可写：Operation not permitted');
+        },
+        requestPermission: () async {
+          reqCount++;
+          return false;
+        },
+      );
+      expect(res.ok, isFalse);
+      expect(res.permissionDenied, isTrue);
+      expect(probeCount, 1);
+      expect(reqCount, 1);
+    });
+
+    test('授权后自动重试一次，成功则返回 ok', () async {
+      final storage = RecordingStorage();
+      var probeCount = 0;
+      final res = await storage.ensureDirectoryWritableWithPermission(
+        '/storage/emulated/0/Download/Golive',
+        probe: (_) async {
+          probeCount++;
+          return probeCount == 1 ? (ok: false, error: '保存目录不可写：Operation not permitted') : (ok: true, error: null);
+        },
+        requestPermission: () async => true,
+      );
+      expect(res.ok, isTrue);
+      expect(res.permissionDenied, isFalse);
+      expect(probeCount, 2);
+    });
+
+    test('授权后重试仍不可写时返回 permissionDenied=false 与具体错误', () async {
+      final storage = RecordingStorage();
+      final res = await storage.ensureDirectoryWritableWithPermission(
+        '/storage/emulated/0/Android/data/other.app',
+        probe: (_) async => (ok: false, error: '保存目录不可写：Permission denied'),
+        requestPermission: () async => true,
+      );
+      expect(res.ok, isFalse);
+      expect(res.permissionDenied, isFalse);
+      expect(res.error, contains('Permission denied'));
+    });
+  });
 }

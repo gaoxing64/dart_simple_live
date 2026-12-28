@@ -252,6 +252,23 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       settings.setRecordingContentMode(mode.storageValue);
     }
 
+    final customDir = settings.recordingDirectory.value.trim();
+    if (Platform.isAndroid && customDir.isNotEmpty) {
+      final check = await service.storage.ensureDirectoryWritableWithPermission(
+        customDir,
+        requestPermission: Utils.checkStorgePermission,
+      );
+      if (_mediaReleased) {
+        return;
+      }
+      if (!check.ok) {
+        if (!check.permissionDenied) {
+          SmartDialog.showToast(check.error ?? '保存目录不可写');
+        }
+        return;
+      }
+    }
+
     showCenterTip('正在准备录制…');
     final result = await service.startRecording(
       RecordingStartRequest(

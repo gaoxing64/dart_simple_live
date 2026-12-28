@@ -214,10 +214,40 @@ class RecordingStorage {
       }
       return (ok: true, error: null);
     } on FileSystemException catch (e) {
-      return (ok: false, error: '保存目录不可写：${e.osError?.message ?? e.message}');
+      final msg = e.osError?.message ?? e.message;
+      final code = e.osError?.errorCode;
+      if (Platform.isAndroid && (code == 1 || code == 13)) {
+        return (
+          ok: false,
+          error: '保存目录不可写：$msg（请授予「所有文件访问权限」，或选择 Download / Movies 下的子目录）',
+        );
+      }
+      return (ok: false, error: '保存目录不可写：$msg');
     } catch (e) {
       return (ok: false, error: '保存目录不可用：$e');
     }
+  }
+
+  /// 检查目录可写；首次探测失败且提供了 [requestPermission] 时，申请权限后自动重试一次。
+  Future<({bool ok, String? error, bool permissionDenied})> ensureDirectoryWritableWithPermission(
+    String baseDirectory, {
+    Future<bool> Function()? requestPermission,
+    Future<({bool ok, String? error})> Function(String path)? probe,
+  }) async {
+    final runProbe = probe ?? ensureDirectoryWritable;
+    final first = await runProbe(baseDirectory);
+    if (first.ok) {
+      return (ok: true, error: null, permissionDenied: false);
+    }
+    if (requestPermission == null) {
+      return (ok: false, error: first.error, permissionDenied: false);
+    }
+    final granted = await requestPermission();
+    if (!granted) {
+      return (ok: false, error: first.error, permissionDenied: true);
+    }
+    final retry = await runProbe(baseDirectory);
+    return (ok: retry.ok, error: retry.error, permissionDenied: false);
   }
 
   /// 查询目录所在卷的可用空间（字节）；无法准确读取时返回 null，降级为写入错误监测。
@@ -409,6 +439,7 @@ class RecordingStorage {
   Future<RecordingExportResult> exportSegment({
     required RecordingSegmentResult segment,
     bool includeDanmaku = true,
+    Future<bool> Function()? requestPermission,
   }) async {
     final videoFile = File(segment.videoPath);
     if (!await videoFile.exists()) {
@@ -432,6 +463,19 @@ class RecordingStorage {
           danmakuExported: false,
           cancelled: true,
           message: '已取消导出',
+        );
+      }
+
+      final writable = await ensureDirectoryWritableWithPermission(
+        dirPath,
+        requestPermission: requestPermission,
+      );
+      if (!writable.ok) {
+        return RecordingExportResult(
+          videoExported: false,
+          danmakuExported: false,
+          cancelled: false,
+          message: writable.permissionDenied ? '请授予文件访问权限后重试（原文件已保留）' : '${writable.error ?? "目标目录不可写"}（原文件已保留）',
         );
       }
 

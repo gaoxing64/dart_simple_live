@@ -766,7 +766,7 @@ class Utils {
       }
       Permission permission = Permission.storage;
       var androidIndo = await deviceInfo.androidInfo;
-      if (androidIndo.version.sdkInt >= 33) {
+      if (androidIndo.version.sdkInt >= 30) {
         permission = Permission.manageExternalStorage;
       }
 

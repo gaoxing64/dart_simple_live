@@ -7,6 +7,7 @@ import 'package:get/get.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/permission_handler.dart';
 import 'package:simple_live_app/modules/live_room/player/recording_ui.dart';
 import 'package:simple_live_app/routes/route_path.dart';
@@ -350,9 +351,14 @@ class PlaySettingsPage extends GetView<AppSettingsController> {
                       onTap: () async {
                         final picked = await FilePicker.getDirectoryPath(dialogTitle: "选择录像保存目录");
                         if (picked == null || picked.isEmpty) return;
-                        final check = await RecordingStorage().ensureDirectoryWritable(picked);
+                        final check = await RecordingStorage().ensureDirectoryWritableWithPermission(
+                          picked,
+                          requestPermission: Platform.isAndroid ? Utils.checkStorgePermission : null,
+                        );
                         if (!check.ok) {
-                          SmartDialog.showToast(check.error ?? "所选目录不可写");
+                          if (!check.permissionDenied) {
+                            SmartDialog.showToast(check.error ?? "所选目录不可写");
+                          }
                           return;
                         }
                         controller.setRecordingDirectory(picked);
