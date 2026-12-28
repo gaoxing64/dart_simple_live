@@ -1,7 +1,7 @@
 {
-    "version": "2.0.3",
-    "version_num": 20003,
-    "version_desc": "- feat: 抖音新增跨五端一致的扫码登录\n- feat: 加固敏感凭证加密与日志脱敏，完善 WebDAV 与设置同步鉴权\n- feat: 开放 Twitch 平台直播入口，下调缓冲至 4 秒并修复解析判空\n- fix: 退出或切换账号时清空站点内存凭证与预取缓存\n- fix: 修复抖音刷新缓存失效并为播放请求附加禁缓存头\n- fix: 优化移动端底部抽屉顶栏高度与横屏操作效率，收紧播放器 OSC 控制条高度",
+    "version": "2.0.4",
+    "version_num": 20004,
+    "version_desc": "- feat: 新增直播录制（保留原始音视频）、同名 XML 弹幕保存与导出/分享\n- feat: 全平台统一接入 r31 libmpv（mpv 0.42.0 / FFmpeg 9.0.3），Windows 迁移至 render_d3d11.h，Linux 静态链入 libXpresent，Apple 接入单动态 xcframework（iOS 15+ / macOS 12+）\n- fix: 修复 Android 自定义录像保存位置与导出时未申请文件访问权限导致不可写的问题\n- ci: 恢复发布工作流的 iOS 未签名 IPA 与 macOS DMG/ZIP 并行构建（macos-15-intel）",
     "prerelease": true,
     "download_url": "https://github.com/gaoxing64/dart_simple_live/releases"
 }
