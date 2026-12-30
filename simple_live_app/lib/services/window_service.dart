@@ -274,7 +274,10 @@ class WindowService extends GetxService implements WindowListener {
     if (Platform.isLinux) {
       final rec = Get.isRegistered<RecordingService>() ? RecordingService.instance : null;
       if (rec != null && rec.isActive) {
-        rec.stopRecording(reason: RecordingStopReason.targetClosed).whenComplete(() => exit(0));
+        rec.stopRecording(reason: RecordingStopReason.targetClosed).then(
+              (_) => exit(0),
+              onError: (_) => exit(0),
+            );
         return;
       }
       exit(0);

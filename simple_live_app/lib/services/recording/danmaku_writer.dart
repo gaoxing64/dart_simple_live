@@ -115,7 +115,11 @@ abstract class DanmakuWriter {
     // 即使队列恰好被整批取空，也必须等待最后一次异步写入。
     final pending = flush();
     _closed = true;
-    await pending;
+    try {
+      await pending.timeout(const Duration(seconds: 5));
+    } catch (e) {
+      _markError('弹幕文件刷盘超时或失败: $e');
+    }
 
     final sink = _sink;
     _sink = null;

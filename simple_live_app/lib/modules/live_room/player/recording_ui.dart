@@ -30,18 +30,21 @@ class RecordingContentDropdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final items = <DropdownMenuItem<int>>[
+      if (allowReset) const DropdownMenuItem(value: -1, child: Text('下次录制时询问')),
+      for (final mode in RecordingContentMode.values)
+        DropdownMenuItem(
+          value: mode.storageValue,
+          child: Text(mode.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+    ];
+    final candidate = value?.storageValue ?? (allowReset ? -1 : null);
+    final selectedValue = items.any((item) => item.value == candidate) ? candidate : null;
     return DropdownButton<int>(
       isExpanded: true,
-      value: value?.storageValue ?? -1,
+      value: selectedValue,
       borderRadius: M3EShape.radiusMedium,
-      items: [
-        if (allowReset) const DropdownMenuItem(value: -1, child: Text('下次录制时询问')),
-        for (final mode in RecordingContentMode.values)
-          DropdownMenuItem(
-            value: mode.storageValue,
-            child: Text(mode.label, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
-      ],
+      items: items,
       onChanged: (id) {
         if (id != null) onChanged(RecordingContentMode.fromStorageValue(id));
       },

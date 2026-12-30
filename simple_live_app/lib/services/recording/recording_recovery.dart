@@ -113,13 +113,24 @@ class RecordingRecovery {
       var failed = 0;
 
       for (final seg in manifest.segments) {
-        final outcome = await _recoverSegment(manifest, seg);
-        updatedSegments.add(outcome.segment);
-        if (outcome.result != null) {
-          recoveredResults.add(outcome.result!);
+        try {
+          final outcome = await _recoverSegment(manifest, seg);
+          updatedSegments.add(outcome.segment);
+          if (outcome.result != null) {
+            recoveredResults.add(outcome.result!);
+          }
+          if (outcome.partial) partial++;
+          if (outcome.failed) failed++;
+        } catch (e) {
+          failed++;
+          updatedSegments.add(
+            seg.copyWith(
+              videoOk: false,
+              danmakuOk: false,
+              errorMessage: '恢复扫描失败：$e',
+            ),
+          );
         }
-        if (outcome.partial) partial++;
-        if (outcome.failed) failed++;
       }
 
       final status = failed > 0
@@ -148,18 +159,39 @@ class RecordingRecovery {
     return reports;
   }
 
+  String? _safeResolvePath(String baseDir, String relativePath) {
+    final normalizedBase = p.normalize(p.absolute(baseDir));
+    final normalizedRel = p.normalize(relativePath);
+    if (p.isAbsolute(normalizedRel) || normalizedRel == '..' || normalizedRel.startsWith('..${p.separator}')) {
+      return null;
+    }
+    final resolved = p.normalize(p.join(normalizedBase, normalizedRel));
+    if (!p.isWithin(normalizedBase, resolved) && resolved != normalizedBase) {
+      return null;
+    }
+    return resolved;
+  }
+
   Future<({RecordingManifestSegment segment, RecordingSegmentResult? result, bool partial, bool failed})>
       _recoverSegment(
     RecordingTaskManifest manifest,
     RecordingManifestSegment seg,
   ) async {
     final container = RecordingContainer.fromExtension(seg.containerExtension) ?? RecordingContainer.mkv;
-    final videoTempPath = p.join(manifest.baseDirectory, seg.videoTempRelativePath);
-    final videoFinalPath = p.join(manifest.baseDirectory, seg.videoFinalRelativePath);
+    final videoTempPath = _safeResolvePath(manifest.baseDirectory, seg.videoTempRelativePath);
+    final videoFinalPath = _safeResolvePath(manifest.baseDirectory, seg.videoFinalRelativePath);
+    if (videoTempPath == null || videoFinalPath == null) {
+      return (
+        segment: seg.copyWith(videoOk: false, danmakuOk: false, errorMessage: '恢复清单路径非法，已拒绝访问'),
+        result: null,
+        partial: false,
+        failed: true,
+      );
+    }
     final danmakuTempPath =
-        seg.danmakuTempRelativePath != null ? p.join(manifest.baseDirectory, seg.danmakuTempRelativePath!) : null;
+        seg.danmakuTempRelativePath != null ? _safeResolvePath(manifest.baseDirectory, seg.danmakuTempRelativePath!) : null;
     final danmakuFinalPath =
-        seg.danmakuFinalRelativePath != null ? p.join(manifest.baseDirectory, seg.danmakuFinalRelativePath!) : null;
+        seg.danmakuFinalRelativePath != null ? _safeResolvePath(manifest.baseDirectory, seg.danmakuFinalRelativePath!) : null;
 
     var videoFinalized = seg.videoFinalized || await File(videoFinalPath).exists();
     var videoBytes = seg.videoBytes;
@@ -203,7 +235,7 @@ class RecordingRecovery {
       final marker = isAss ? RegExp(r'^Dialogue: ', multiLine: true) : RegExp(r'<d p="');
       String? content;
       if (await File(danmakuFinalPath).exists()) {
-        content = await File(danmakuFinalPath).readAsString(encoding: utf8);
+        content = utf8.decode(await File(danmakuFinalPath).readAsBytes(), allowMalformed: true);
       } else if (danmakuTempPath != null && await File(danmakuTempPath).exists()) {
         // 异常退出可能截断多字节字符。恢复副本只取完整的弹幕，保留原始 .part。
         final raw = utf8.decode(await File(danmakuTempPath).readAsBytes(), allowMalformed: true);

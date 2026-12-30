@@ -72,6 +72,7 @@ class _ActiveSegment {
     required this.timeline,
     required this.startedWallClock,
     this.danmakuWriter,
+    this.danmakuExpected = false,
   });
 
   final int index;
@@ -79,6 +80,7 @@ class _ActiveSegment {
   final SegmentTimeline timeline;
   final DateTime startedWallClock;
   final DanmakuWriter? danmakuWriter;
+  final bool danmakuExpected;
   int lastObservedBytes = 0;
   int stalledTicks = 0;
   bool finalized = false;
@@ -580,6 +582,7 @@ class RecordingService extends GetxService {
         timeline: timeline,
         startedWallClock: _wallClock(),
         danmakuWriter: danmakuWriter,
+        danmakuExpected: expectDanmaku,
       );
       session.currentSegment = activeSeg;
 
@@ -687,7 +690,7 @@ class RecordingService extends GetxService {
     } catch (_) {}
     final candidates = <String>[
       seg.paths.videoTempPath,
-      if (seg.danmakuWriter != null) seg.paths.danmakuTempPath,
+      if (seg.danmakuExpected || seg.danmakuWriter != null) seg.paths.danmakuTempPath,
     ];
     for (final path in candidates) {
       try {
@@ -874,6 +877,7 @@ class RecordingService extends GetxService {
 
   void _startMonitor() {
     _monitorTimer?.cancel();
+    _monitorTickCount = 0;
     _monitorTimer = Timer.periodic(monitorInterval, (_) {
       unawaited(_monitorTick());
     });
@@ -884,7 +888,9 @@ class RecordingService extends GetxService {
     _monitorTimer = null;
   }
 
-  /// 定时刷新有效时长、当前文件大小与剩余磁盘空间。
+  int _monitorTickCount = 0;
+
+  /// 定时刷新有效时长、当前文件大小与剩余磁盘空间（磁盘空间每 15 tick 探测一次，避免每秒 fork `df`）。
   Future<void> _monitorTick() async {
     final s = _session;
     if (s == null || !s.userWantsRecording) return;
@@ -892,23 +898,30 @@ class RecordingService extends GetxService {
     final seg = s.currentSegment;
     if (seg != null && !seg.finalized && snapshot.value.state == RecordingState.recording) {
       final bytes = await s.backend.probeFileSize(seg.paths.videoTempPath);
+      if (!identical(_session, s) || !s.userWantsRecording) return;
       if (bytes > seg.lastObservedBytes) {
         seg.lastObservedBytes = bytes;
         seg.stalledTicks = 0;
       } else {
         seg.stalledTicks += 1;
       }
-      final freeBytes = await _storage.getFreeSpaceBytes(s.baseDirectory);
-      if (freeBytes != null) {
-        if (freeBytes <= spaceStopBytes) {
-          await stopRecording(reason: RecordingStopReason.storageLow);
-          return;
-        }
-        if (freeBytes <= spaceWarnBytes && s.storageWarning == null) {
-          s.storageWarning = '可用空间较低（${formatRecordingBytes(freeBytes)}）';
-          onSpaceWarning?.call(s.storageWarning!);
+      final shouldProbeSpace = _monitorTickCount % 15 == 0;
+      _monitorTickCount += 1;
+      if (shouldProbeSpace) {
+        final freeBytes = await _storage.getFreeSpaceBytes(s.baseDirectory);
+        if (!identical(_session, s) || !s.userWantsRecording) return;
+        if (freeBytes != null) {
+          if (freeBytes <= spaceStopBytes) {
+            await stopRecording(reason: RecordingStopReason.storageLow);
+            return;
+          }
+          if (freeBytes <= spaceWarnBytes && s.storageWarning == null) {
+            s.storageWarning = '可用空间较低（${formatRecordingBytes(freeBytes)}）';
+            onSpaceWarning?.call(s.storageWarning!);
+          }
         }
       }
+      if (!identical(_session, s) || !s.userWantsRecording) return;
       _emit(s, RecordingState.recording);
     } else if (snapshot.value.state == RecordingState.waitingRecovery) {
       _emit(s, RecordingState.waitingRecovery);
