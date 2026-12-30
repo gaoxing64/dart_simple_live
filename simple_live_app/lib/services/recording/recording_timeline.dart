@@ -36,7 +36,7 @@ class RecordedDanmakuSnapshot {
   final Duration receivedMonotonic;
 }
 
-/// 已经完成时间基准换算、准备写入 XML 的一条弹幕。
+/// 已经完成时间基准换算、准备写入弹幕文件 的一条弹幕。
 class TimedDanmakuEntry {
   const TimedDanmakuEntry({
     required this.relativeSeconds,

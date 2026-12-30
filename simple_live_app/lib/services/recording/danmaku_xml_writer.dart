@@ -13,10 +13,7 @@
 /// `p` 字段顺序：相对秒数(三位小数),模式(1/5),字号(25),RGB十进制颜色,Unix秒,池(0),匿名发送者(0),本段序号(从1递增)。
 library;
 
-import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
-
+import 'package:simple_live_app/services/recording/danmaku_writer.dart';
 import 'package:simple_live_app/services/recording/recording_timeline.dart';
 
 /// 剔除 XML 1.0 非法控制字符，保留合法 Unicode（含 emoji / 增补平面字符）及 `\t\n\r`。
@@ -150,173 +147,28 @@ String? salvageDanmakuXmlContent(String raw, {String fallbackChatId = '0'}) {
   return result;
 }
 
-/// 增量弹幕 XML 写入器：有界队列 + 批量刷新 + 故障隔离（不抛出拖垮视频录制）。
-class DanmakuXmlWriter {
+class DanmakuXmlWriter extends DanmakuWriter {
   DanmakuXmlWriter({
-    required this.tempPath,
-    required this.finalPath,
+    required super.tempPath,
+    required super.finalPath,
     required this.chatId,
-    this.maxQueueSize = 2000,
-    this.flushBatchSize = 32,
-    this.flushInterval = const Duration(milliseconds: 500),
-    this.onError,
+    super.maxQueueSize,
+    super.flushBatchSize,
+    super.flushInterval,
+    super.onError,
   });
 
-  final String tempPath;
-  final String finalPath;
   final String chatId;
-  final int maxQueueSize;
-  final int flushBatchSize;
-  final Duration flushInterval;
-  final void Function(String message)? onError;
 
-  final List<TimedDanmakuEntry> _queue = [];
-  IOSink? _sink;
-  Timer? _flushTimer;
-  Future<void> _writeChain = Future<void>.value();
-  bool _opened = false;
-  bool _closed = false;
-  bool _hasError = false;
-  int _writtenCount = 0;
-  int _droppedCount = 0;
-  String? _errorMessage;
+  @override
+  String get header => buildDanmakuXmlHeader(chatId: chatId);
 
-  bool get isOpened => _opened;
-  bool get isClosed => _closed;
-  bool get hasError => _hasError;
-  int get writtenCount => _writtenCount;
-  int get droppedCount => _droppedCount;
-  String? get errorMessage => _errorMessage;
+  @override
+  String get footer => kDanmakuXmlFooter;
 
-  /// 打开 `.xml.part` 并写入 XML 声明与根节点头。
-  Future<bool> open() async {
-    if (_opened || _closed) return _opened && !_hasError;
-    try {
-      final file = File(tempPath);
-      await file.parent.create(recursive: true);
-      final sink = file.openWrite(mode: FileMode.write, encoding: utf8);
-      sink.write(buildDanmakuXmlHeader(chatId: chatId));
-      await sink.flush();
-      _sink = sink;
-      _opened = true;
-      _flushTimer = Timer.periodic(flushInterval, (_) {
-        unawaited(flush());
-      });
-      return true;
-    } catch (e) {
-      _markError('无法创建弹幕 XML: $e');
-      return false;
-    }
-  }
+  @override
+  String formatEntry(TimedDanmakuEntry entry) => formatDanmakuXmlNode(entry);
 
-  /// 入队一条已定时的弹幕（非阻塞，有界队列保护内存与播放性能）。
-  void enqueue(TimedDanmakuEntry entry) {
-    if (_closed || _hasError) return;
-    if (_queue.length >= maxQueueSize) {
-      _droppedCount += 1;
-      _markError('弹幕写入队列已满，部分消息未保存');
-      return;
-    }
-    _queue.add(entry);
-    if (_queue.length >= flushBatchSize) {
-      unawaited(flush());
-    }
-  }
-
-  /// 批量追加写入磁盘。
-  Future<void> flush() {
-    if (_closed || !_opened || _hasError || _queue.isEmpty) {
-      return _writeChain;
-    }
-    final batch = List<TimedDanmakuEntry>.from(_queue);
-    _queue.clear();
-    _writeChain = _writeChain.then((_) async {
-      final sink = _sink;
-      if (sink == null || _hasError) return;
-      try {
-        final buffer = StringBuffer();
-        for (final entry in batch) {
-          buffer.write(formatDanmakuXmlNode(entry));
-        }
-        sink.write(buffer.toString());
-        await sink.flush();
-        _writtenCount += batch.length;
-      } catch (e) {
-        _markError('弹幕 XML 写入失败: $e');
-      }
-    });
-    return _writeChain;
-  }
-
-  /// 收尾：刷新剩余队列、补全 `</i>`、关闭句柄、校验并原子改名至 [finalPath]。
-  ///
-  /// 返回 true 表示最终 `.xml` 已合法就绪；失败时保留 `.xml.part` 供恢复逻辑处理。
-  Future<bool> finalize({bool renameToFinal = true}) async {
-    if (_closed) {
-      return !_hasError && await File(finalPath).exists();
-    }
-    _flushTimer?.cancel();
-    _flushTimer = null;
-
-    if (!_hasError && _queue.isNotEmpty) {
-      await flush();
-    }
-    _closed = true;
-
-    final sink = _sink;
-    _sink = null;
-    if (sink == null) {
-      return false;
-    }
-
-    try {
-      if (!_hasError) {
-        sink.write(kDanmakuXmlFooter);
-        await sink.flush();
-      }
-      await sink.close();
-    } catch (e) {
-      _markError('弹幕 XML 关闭失败: $e');
-      return false;
-    }
-
-    if (_hasError) {
-      return false;
-    }
-
-    try {
-      final partFile = File(tempPath);
-      if (!await partFile.exists()) {
-        _markError('弹幕临时文件丢失');
-        return false;
-      }
-      final content = await partFile.readAsString(encoding: utf8);
-      if (!validateDanmakuXmlContent(content)) {
-        _markError('弹幕 XML 结构校验未通过');
-        return false;
-      }
-      if (renameToFinal) {
-        // 绝不覆盖已有文件：调用方已预留无冲突路径；如仍存在则失败并保留 part。
-        final target = File(finalPath);
-        if (await target.exists()) {
-          _markError('目标弹幕文件已存在，已保留临时文件');
-          return false;
-        }
-        await partFile.rename(finalPath);
-      }
-      return true;
-    } catch (e) {
-      _markError('弹幕 XML 收尾改名失败: $e');
-      return false;
-    }
-  }
-
-  void _markError(String message) {
-    final first = !_hasError;
-    _hasError = true;
-    _errorMessage ??= message;
-    if (first) {
-      onError?.call(message);
-    }
-  }
+  @override
+  bool validate(String content) => validateDanmakuXmlContent(content);
 }

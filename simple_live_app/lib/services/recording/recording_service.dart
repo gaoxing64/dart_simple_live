@@ -6,8 +6,8 @@
 /// 3. 严格区分 `userWantsRecording` 与 `isWritingFile`：
 ///    停止时先撤销 `userWantsRecording` 并递增 `taskGeneration`，再异步收尾，
 ///    确保迟到的重连/恢复回调绝不能复活已停止任务或延写到下一房间。
-/// 4. 弹幕与 XML 异常仅降级 `danmakuHealth`，不中断正在写入的视频。
-/// 5. 仅视频模式完全跳过 XML 文件创建与弹幕队列。
+/// 4. 弹幕连接与文件异常仅降级 `danmakuHealth`，不中断正在写入的视频。
+/// 5. 仅视频模式完全跳过弹幕文件创建与弹幕队列。
 library;
 
 import 'dart:async';
@@ -15,6 +15,8 @@ import 'dart:io';
 
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/services/recording/danmaku_ass_writer.dart';
+import 'package:simple_live_app/services/recording/danmaku_writer.dart';
 import 'package:simple_live_app/services/recording/danmaku_xml_writer.dart';
 import 'package:simple_live_app/services/recording/recording_backend.dart';
 import 'package:simple_live_app/services/recording/recording_models.dart';
@@ -69,14 +71,14 @@ class _ActiveSegment {
     required this.paths,
     required this.timeline,
     required this.startedWallClock,
-    this.xmlWriter,
+    this.danmakuWriter,
   });
 
   final int index;
   final ReservedSegmentPaths paths;
   final SegmentTimeline timeline;
   final DateTime startedWallClock;
-  DanmakuXmlWriter? xmlWriter;
+  final DanmakuWriter? danmakuWriter;
   int lastObservedBytes = 0;
   int stalledTicks = 0;
   bool finalized = false;
@@ -363,7 +365,7 @@ class RecordingService extends GetxService {
   }) {
     final s = _session;
     if (s == null || !s.userWantsRecording || s.target.tileId != tileId) return;
-    if (s.contentMode != RecordingContentMode.videoAndDanmaku) return;
+    if (s.contentMode.danmakuFormat == null) return;
     final seg = s.currentSegment;
     if (seg == null || seg.finalized) return;
 
@@ -385,7 +387,7 @@ class RecordingService extends GetxService {
     }
     final timed = seg.timeline.accept(snap);
     if (timed != null) {
-      seg.xmlWriter?.enqueue(timed);
+      seg.danmakuWriter?.enqueue(timed);
       s.totalDanmakuCount += 1;
     }
   }
@@ -394,7 +396,7 @@ class RecordingService extends GetxService {
   void onDanmakuDisconnected(int tileId) {
     final s = _session;
     if (s == null || !s.userWantsRecording || s.target.tileId != tileId) return;
-    if (s.contentMode != RecordingContentMode.videoAndDanmaku) return;
+    if (s.contentMode.danmakuFormat == null) return;
     s.danmakuConnected = false;
     _emit(s, snapshot.value.state);
   }
@@ -403,7 +405,7 @@ class RecordingService extends GetxService {
   void onDanmakuReconnected(int tileId) {
     final s = _session;
     if (s == null || !s.userWantsRecording || s.target.tileId != tileId) return;
-    if (s.contentMode != RecordingContentMode.videoAndDanmaku) return;
+    if (s.contentMode.danmakuFormat == null) return;
     s.danmakuConnected = true;
     _emit(s, snapshot.value.state);
   }
@@ -513,7 +515,8 @@ class RecordingService extends GetxService {
   Future<RecordingStartResult> _startNextSegmentLocked(_ActiveSession session) async {
     final segIndex = session.nextSegmentIndex;
     final candidates = session.target.streamKind.candidateContainers;
-    final expectDanmaku = session.contentMode == RecordingContentMode.videoAndDanmaku;
+    final format = session.contentMode.danmakuFormat;
+    final expectDanmaku = format != null;
 
     RecordingStartResult? lastFailure;
     for (var attempt = 0; attempt < candidates.length; attempt++) {
@@ -532,6 +535,7 @@ class RecordingService extends GetxService {
           segmentIndex: segIndex,
           container: container,
           attemptSuffix: attempt,
+          danmakuFormat: format,
         );
       } catch (e) {
         return RecordingStartResult(
@@ -541,23 +545,32 @@ class RecordingService extends GetxService {
       }
 
       final timeline = session.clock.startNewSegment();
-      DanmakuXmlWriter? xmlWriter;
-      if (expectDanmaku) {
-        xmlWriter = DanmakuXmlWriter(
-          tempPath: paths.danmakuTempPath,
-          finalPath: paths.danmakuFinalPath,
-          chatId: session.target.roomId,
-          onError: (msg) {
-            if (!identical(_session, session)) return;
-            session.danmakuWriteFailed = true;
-            _emit(session, snapshot.value.state);
-            Log.w('录制弹幕 XML 异常: $msg');
-          },
-        );
-        final opened = await xmlWriter.open();
+      DanmakuWriter? danmakuWriter;
+      if (format != null) {
+        void onError(String message) {
+          if (!identical(_session, session)) return;
+          session.danmakuWriteFailed = true;
+          _emit(session, snapshot.value.state);
+          Log.w('录制弹幕 ${format.label} 异常: $message');
+        }
+
+        danmakuWriter = switch (format) {
+          DanmakuFormat.xml => DanmakuXmlWriter(
+              tempPath: paths.danmakuTempPath,
+              finalPath: paths.danmakuFinalPath,
+              chatId: session.target.roomId,
+              onError: onError,
+            ),
+          DanmakuFormat.ass => DanmakuAssWriter(
+              tempPath: paths.danmakuTempPath,
+              finalPath: paths.danmakuFinalPath,
+              onError: onError,
+            ),
+        };
+        final opened = await danmakuWriter.open();
         if (!opened) {
           session.danmakuWriteFailed = true;
-          xmlWriter = null;
+          danmakuWriter = null;
         }
       }
 
@@ -566,7 +579,7 @@ class RecordingService extends GetxService {
         paths: paths,
         timeline: timeline,
         startedWallClock: _wallClock(),
-        xmlWriter: xmlWriter,
+        danmakuWriter: danmakuWriter,
       );
       session.currentSegment = activeSeg;
 
@@ -610,7 +623,7 @@ class RecordingService extends GetxService {
           source: result.anchorSource,
         );
         for (final entry in buffered) {
-          activeSeg.xmlWriter?.enqueue(entry);
+          activeSeg.danmakuWriter?.enqueue(entry);
           session.totalDanmakuCount += 1;
         }
         session.nextSegmentIndex = segIndex + 1;
@@ -670,11 +683,11 @@ class RecordingService extends GetxService {
 
   Future<void> _cleanupUnusedAttemptFiles(_ActiveSegment seg) async {
     try {
-      await seg.xmlWriter?.finalize(renameToFinal: false);
+      await seg.danmakuWriter?.finalize(renameToFinal: false);
     } catch (_) {}
     final candidates = <String>[
       seg.paths.videoTempPath,
-      if (seg.xmlWriter != null) seg.paths.danmakuTempPath,
+      if (seg.danmakuWriter != null) seg.paths.danmakuTempPath,
     ];
     for (final path in candidates) {
       try {
@@ -748,7 +761,7 @@ class RecordingService extends GetxService {
     if (seg == null || seg.finalized) return;
     seg.finalized = true;
 
-    // 先冻结弹幕时间轴，再停内核写入，确保停止后不再向本段 XML 追加任何消息。
+    // 先冻结弹幕时间轴，再停内核写入，确保停止后不再向本段弹幕文件追加任何消息。
     final segDuration = session.clock.finishActiveSegment();
     await session.backend.stopSegment();
 
@@ -771,20 +784,17 @@ class RecordingService extends GetxService {
       errorMsg = videoCheck.reason;
     }
 
-    // 收尾弹幕 XML（仅在选择了「视频和弹幕」时存在）。
-    final expectDanmaku = session.contentMode == RecordingContentMode.videoAndDanmaku;
-    var xmlOk = false;
-    var xmlCount = 0;
-    String? finalXmlPath;
-    if (expectDanmaku && seg.xmlWriter != null) {
-      xmlCount = seg.xmlWriter!.writtenCount;
-      xmlOk = await seg.xmlWriter!.finalize(renameToFinal: true);
-      finalXmlPath = xmlOk ? seg.paths.danmakuFinalPath : seg.paths.danmakuTempPath;
-      if (xmlOk) {
-        xmlCount = seg.xmlWriter!.writtenCount;
-      } else {
-        session.danmakuWriteFailed = true;
-      }
+    // 收尾弹幕文件（仅在选择了「视频和弹幕」时存在）。
+    final expectDanmaku = session.contentMode.danmakuFormat != null;
+    var danmakuOk = false;
+    var danmakuCount = 0;
+    String? finalDanmakuPath;
+    final writer = seg.danmakuWriter;
+    if (writer != null) {
+      danmakuOk = await writer.finalize();
+      danmakuCount = writer.writtenCount;
+      finalDanmakuPath = danmakuOk ? seg.paths.danmakuFinalPath : seg.paths.danmakuTempPath;
+      if (!danmakuOk) session.danmakuWriteFailed = true;
     }
 
     final result = RecordingSegmentResult(
@@ -796,11 +806,11 @@ class RecordingService extends GetxService {
       container: seg.paths.container,
       videoPath: finalVideoPath,
       videoTempPath: videoFinalized ? null : seg.paths.videoTempPath,
-      danmakuPath: expectDanmaku ? finalXmlPath : null,
-      danmakuTempPath: expectDanmaku && !xmlOk ? seg.paths.danmakuTempPath : null,
-      danmakuCount: xmlCount,
+      danmakuPath: expectDanmaku ? finalDanmakuPath : null,
+      danmakuTempPath: expectDanmaku && !danmakuOk ? seg.paths.danmakuTempPath : null,
+      danmakuCount: danmakuCount,
       danmakuExpected: expectDanmaku,
-      danmakuOk: xmlOk,
+      danmakuOk: danmakuOk,
       startedAt: seg.startedWallClock,
       endedAt: _wallClock(),
       duration: segDuration,
@@ -819,9 +829,9 @@ class RecordingService extends GetxService {
     if (idx >= 0) {
       session.manifestSegments[idx] = session.manifestSegments[idx].copyWith(
         videoFinalized: videoFinalized,
-        danmakuFinalized: xmlOk,
+        danmakuFinalized: danmakuOk,
         videoBytes: videoCheck.bytes,
-        danmakuCount: xmlCount,
+        danmakuCount: danmakuCount,
         durationMs: segDuration.inMilliseconds,
       );
     }

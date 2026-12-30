@@ -15,7 +15,7 @@ void main() {
     Get.reset();
   });
 
-  testWidgets('首次录制弹窗支持取消、选择仅视频与视频和弹幕', (tester) async {
+  testWidgets('首次录制通过下拉选择 XML、ASS 或仅视频，取消不记忆', (tester) async {
     RecordingContentMode? chosen;
     await tester.pumpWidget(
       GetMaterialApp(
@@ -42,20 +42,52 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(find.text('开始录制直播'), findsOneWidget);
-    expect(find.text('视频和弹幕'), findsOneWidget);
-    expect(find.text('仅视频'), findsOneWidget);
+    expect(find.byType(DropdownButton<int>), findsOneWidget);
+    expect(find.text('视频和弹幕（XML）'), findsOneWidget);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(chosen, isNull);
 
-    // 选择仅视频
-    await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('仅视频'));
-    await tester.pump();
-    await tester.tap(find.text('开始录制'));
-    await tester.pumpAndSettle();
-    expect(chosen, RecordingContentMode.videoOnly);
+    for (final mode in RecordingContentMode.values) {
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButton<int>));
+      await tester.pumpAndSettle();
+      expect(find.text('下次录制时询问'), findsNothing);
+      await tester.tap(find.text(mode.label).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('开始录制'));
+      await tester.pumpAndSettle();
+      expect(chosen, mode);
+    }
+  });
+
+  testWidgets('设置下拉菜单可从旧版仅视频切换到 ASS 并重置为下次询问', (tester) async {
+    int? stored = 1;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: StatefulBuilder(
+          builder: (context, setState) => SizedBox(
+            width: 220,
+            child: RecordingContentDropdown(
+              value: RecordingContentMode.fromStorageValue(stored),
+              allowReset: true,
+              onChanged: (mode) => setState(() => stored = mode?.storageValue),
+            ),
+          ),
+        ),
+      ),
+    ));
+
+    expect(find.text('仅视频'), findsOneWidget);
+    for (final (label, expected) in [('视频和弹幕（ASS）', 2), ('视频和弹幕（XML）', 0), ('下次录制时询问', null)]) {
+      await tester.tap(find.byType(DropdownButton<int>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+      expect(stored, expected);
+      expect(find.text(label), findsOneWidget);
+    }
   });
 
   testWidgets('停止确认框区分继续录制与停止并保存', (tester) async {

@@ -1,24 +1,35 @@
 /// 直播录制与独立弹幕保存的纯数据模型与枚举定义。
 library;
 
-/// 用户选择的录制内容模式。
+enum DanmakuFormat {
+  xml,
+  ass;
+
+  String get label => name.toUpperCase();
+
+  // 历史录制与异常恢复按原始文件名识别，不依赖用户当前偏好。
+  static DanmakuFormat fromPath(String path) =>
+      path.toLowerCase().endsWith('.ass') || path.toLowerCase().endsWith('.ass.part') ? ass : xml;
+}
+
+/// 持久化使用固定值，旧版的 0 和 1 分别保留 XML 与仅视频。
 enum RecordingContentMode {
-  /// 同时保存原始音视频与同名弹幕 XML。
-  videoAndDanmaku(0, '视频和弹幕'),
+  videoAndDanmaku(0, DanmakuFormat.xml),
+  videoAndAss(2, DanmakuFormat.ass),
+  videoOnly(1, null);
 
-  /// 仅保存原始音视频，不创建 XML 也不入队弹幕。
-  videoOnly(1, '仅视频');
-
-  const RecordingContentMode(this.storageValue, this.label);
+  const RecordingContentMode(this.storageValue, this.danmakuFormat);
 
   final int storageValue;
-  final String label;
+  final DanmakuFormat? danmakuFormat;
+  String get label => danmakuFormat == null ? '仅视频' : '视频和弹幕（${danmakuFormat!.label}）';
 
-  static RecordingContentMode? fromStorageValue(int? value) => switch (value) {
-        0 => RecordingContentMode.videoAndDanmaku,
-        1 => RecordingContentMode.videoOnly,
-        _ => null,
-      };
+  static RecordingContentMode? fromStorageValue(int? value) {
+    for (final mode in values) {
+      if (mode.storageValue == value) return mode;
+    }
+    return null;
+  }
 }
 
 /// 录制输出容器（按首选与有限回退顺序定义）。
@@ -113,7 +124,7 @@ enum RecordingState {
       };
 }
 
-/// 弹幕 XML 保存健康状态（与视频状态解耦：弹幕异常不终止视频录制）。
+/// 弹幕文件保存健康状态（与视频状态解耦：弹幕异常不终止视频录制）。
 enum DanmakuRecordingHealth {
   disabled,
   healthy,
@@ -281,6 +292,8 @@ class RecordingSegmentResult {
   final RecordingAnchorSource anchorSource;
   final bool recovered;
   final String? errorMessage;
+
+  DanmakuFormat? get danmakuFormat => danmakuPath == null ? null : DanmakuFormat.fromPath(danmakuPath!);
 
   bool get hasPairedDanmaku => danmakuExpected && danmakuPath != null && danmakuOk;
 

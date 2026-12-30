@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:path/path.dart' as p;
+import 'package:simple_live_app/services/recording/danmaku_ass_writer.dart';
 import 'package:simple_live_app/services/recording/danmaku_xml_writer.dart';
 import 'package:simple_live_app/services/recording/recording_backend.dart';
 import 'package:simple_live_app/services/recording/recording_models.dart';
@@ -440,6 +441,67 @@ void main() {
       expect(seg.danmakuPath, isNull);
       expect(await File(seg.videoPath).exists(), isTrue);
       expect(await File(p.setExtension(seg.videoPath, '.xml')).exists(), isFalse);
+      expect(await File(p.setExtension(seg.videoPath, '.ass')).exists(), isFalse);
+    });
+
+    test('ASS 在断流后保留格式、重置时钟，成对导出时避开已有字幕', () async {
+      final service = RecordingService(
+        storage: storage,
+        recovery: recovery,
+        wallClock: () => wallNow,
+        monotonicNow: () => monoNow,
+        monitorInterval: const Duration(hours: 1),
+      );
+      final result = await service.startRecording(_makeRequest(
+        tileId: 2,
+        roomId: '222',
+        anchor: '主播B',
+        contentMode: RecordingContentMode.videoAndAss,
+        createBackend: () => _FakeBackend(),
+      ));
+      expect(result.ok, isTrue);
+      monoNow += const Duration(seconds: 10);
+      service.onFilteredChatDanmaku(tileId: 2, text: '第一段', colorRgb: 0xffffff);
+      await service.onBeforeMediaReplace(2);
+      monoNow += const Duration(seconds: 30);
+      service.onFilteredChatDanmaku(tileId: 2, text: '中断期间', colorRgb: 0xffffff);
+      await service.onPlaybackReady(
+        tileId: 2,
+        siteId: 'bilibili',
+        roomId: '222',
+        isLive: true,
+        isRecord: false,
+        isPaused: false,
+      );
+      monoNow += const Duration(milliseconds: 1234);
+      service.onFilteredChatDanmaku(tileId: 2, text: '第二段', colorRgb: 0xff0000, mode: 5);
+      await service.stopRecording();
+      final segments = service.snapshot.value.completedSegments;
+      expect(segments, hasLength(2));
+      for (final seg in segments) {
+        expect(seg.hasPairedDanmaku, isTrue);
+        expect(seg.danmakuFormat, DanmakuFormat.ass);
+        expect(seg.danmakuPath, p.setExtension(seg.videoPath, '.ass'));
+        expect(seg.danmakuCount, 1);
+        expect(await File(p.setExtension(seg.videoPath, '.xml')).exists(), isFalse);
+        final content = await File(seg.danmakuPath!).readAsString();
+        expect(validateDanmakuAssContent(content), isTrue);
+        expect(content, isNot(contains('中断期间')));
+      }
+      final seg = segments.last;
+      final ass = await File(seg.danmakuPath!).readAsString();
+      expect(ass, contains('Dialogue: 0,0:00:01.23,0:00:06.23'));
+      expect(ass, contains('第二段'));
+      final output = Directory(p.join(tempRoot.path, 'export'))..createSync();
+      final stem = p.join(output.path, p.basenameWithoutExtension(seg.videoPath));
+      final original = await File('$stem.ass').writeAsString('existing');
+      final export = await storage.exportSegment(segment: seg, pickDirectory: () async => output.path);
+      expect(export.allOk, isTrue);
+      expect(export.danmakuExported, isTrue);
+      expect(export.message, contains('ASS'));
+      expect(await original.readAsString(), 'existing');
+      expect(await File('${stem}_2.mkv').exists(), isTrue);
+      expect(await File('${stem}_2.ass').readAsString(), ass);
     });
 
     test('切流分段、断流空档不计入有效时长、等待中停止后迟到恢复不得复活任务', () async {
@@ -636,17 +698,59 @@ void main() {
         anchor: '运行中满盘',
         createBackend: () => backend,
       ));
+      // 等待文件与恢复清单实际关闭，避免并行测试时固定延迟不足。
+      final completed = Completer<RecordingSessionSnapshot>();
+      service.onTaskCompleted = completed.complete;
       backend.emitEvent(const RecordingBackendEvent(
         kind: RecordingFailureKind.diskFull,
         message: 'No space left on device',
       ));
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await completed.future.timeout(const Duration(seconds: 5));
       expect(service.isActive, isFalse);
       expect(service.snapshot.value.lastStopReason, RecordingStopReason.storageLow);
     });
   });
 
   group('崩溃恢复与幂等扫描', () {
+    test('ASS 只恢复完整行，截断的 UTF-8 字符不影响其他弹幕，保留临时文件', () async {
+      final video = File(p.join(recDir.path, 'sample.mkv'));
+      await video.writeAsBytes(fakeMediaBytes(RecordingContainer.mkv));
+      final part = File(p.join(recDir.path, 'sample.ass.part'));
+      const line = r'Dialogue: 0,0:00:01.00,0:00:06.00,Default,,0,0,0,,{\an8\pos(640,8)\1c&HFFFFFF&}完整消息';
+      await part.writeAsBytes([...utf8.encode('$kDanmakuAssHeader$line\n$line'), 0xe4]);
+      await recovery.saveManifest(RecordingTaskManifest(
+        taskId: 'ass-recovery',
+        baseDirectory: recDir.path,
+        siteName: '哔哩哔哩',
+        anchorName: '主播',
+        roomTitle: '恢复',
+        closedCleanly: false,
+        recoveryScanned: false,
+        segments: [
+          RecordingManifestSegment(
+            segmentIndex: 1,
+            containerExtension: 'mkv',
+            videoTempRelativePath: 'sample.recording.mkv',
+            videoFinalRelativePath: 'sample.mkv',
+            danmakuTempRelativePath: 'sample.ass.part',
+            danmakuFinalRelativePath: 'sample.ass',
+            danmakuExpected: true,
+            videoFinalized: true,
+            danmakuFinalized: false,
+            startedAtIso: wallNow.toIso8601String(),
+          ),
+        ],
+      ));
+      final reports = await recovery.scanIncompleteTasks();
+      final recovered = reports.single.recoveredSegments.single;
+      expect(recovered.danmakuCount, 1);
+      expect(recovered.hasPairedDanmaku, isTrue);
+      expect(recovered.danmakuFormat, DanmakuFormat.ass);
+      expect(await File(recovered.danmakuPath!).readAsString(), '$kDanmakuAssHeader$line\n');
+      expect(await part.exists(), isTrue);
+      expect(await recovery.scanIncompleteTasks(), isEmpty);
+    });
+
     test('双改名中断与损坏 XML 在副本上恢复，原件不删，重复扫描不重复生成', () async {
       final segDir = Directory(p.join(recDir.path, '哔哩哔哩', '主播R'))..createSync(recursive: true);
       final vFinal = File(p.join(segDir.path, 'task_001.mkv'));

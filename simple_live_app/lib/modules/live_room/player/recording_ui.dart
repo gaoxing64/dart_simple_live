@@ -15,7 +15,41 @@ import 'package:simple_live_app/services/recording/recording_models.dart';
 import 'package:simple_live_app/services/recording/recording_service.dart';
 import 'package:simple_live_app/services/recording/recording_storage.dart';
 
-/// 首次录制弹窗：显示房间、当前清晰度、目标目录与两种录制内容。
+/// 首次录制和设置页共用同一份录制内容与弹幕格式选项。
+class RecordingContentDropdown extends StatelessWidget {
+  const RecordingContentDropdown({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.allowReset = false,
+  });
+
+  final RecordingContentMode? value;
+  final ValueChanged<RecordingContentMode?> onChanged;
+  final bool allowReset;
+
+  @override
+  Widget build(BuildContext context) {
+    return DropdownButton<int>(
+      isExpanded: true,
+      value: value?.storageValue ?? -1,
+      borderRadius: M3EShape.radiusMedium,
+      items: [
+        if (allowReset) const DropdownMenuItem(value: -1, child: Text('下次录制时询问')),
+        for (final mode in RecordingContentMode.values)
+          DropdownMenuItem(
+            value: mode.storageValue,
+            child: Text(mode.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (id) {
+        if (id != null) onChanged(RecordingContentMode.fromStorageValue(id));
+      },
+    );
+  }
+}
+
+/// 首次录制弹窗：显示房间、当前清晰度、目标目录与录制内容。
 /// 取消返回 null（不创建文件、不保存偏好）。
 Future<RecordingContentMode?> showRecordingStartChoiceDialog({
   required BuildContext context,
@@ -53,32 +87,20 @@ Future<RecordingContentMode?> showRecordingStartChoiceDialog({
                     ),
                   ),
                   AppStyle.vGap12,
-                  RadioGroup<RecordingContentMode>(
-                    groupValue: selected,
-                    onChanged: (value) {
-                      if (value != null) {
-                        setState(() => selected = value);
-                      }
+                  Text('录制内容', style: Theme.of(context).textTheme.labelMedium),
+                  RecordingContentDropdown(
+                    value: selected,
+                    onChanged: (mode) {
+                      if (mode != null) setState(() => selected = mode);
                     },
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: const [
-                        RadioListTile<RecordingContentMode>(
-                          value: RecordingContentMode.videoAndDanmaku,
-                          title: Text('视频和弹幕'),
-                          subtitle: Text('保留原始音视频，并另存同名 XML 弹幕文件'),
-                          contentPadding: EdgeInsets.zero,
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        RadioListTile<RecordingContentMode>(
-                          value: RecordingContentMode.videoOnly,
-                          title: Text('仅视频'),
-                          subtitle: Text('仅保留原始音视频，不生成 XML 文件'),
-                          contentPadding: EdgeInsets.zero,
-                          visualDensity: VisualDensity.compact,
-                        ),
-                      ],
-                    ),
+                  ),
+                  Text(
+                    switch (selected) {
+                      RecordingContentMode.videoAndDanmaku => '另存同名 XML，供支持弹幕的播放器使用',
+                      RecordingContentMode.videoAndAss => '另存同名 ASS 字幕，可在支持 ASS 的播放器中加载',
+                      RecordingContentMode.videoOnly => '仅保留原始音视频，不保存弹幕',
+                    },
+                    style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
                   ),
                   AppStyle.vGap8,
                   Container(
@@ -175,9 +197,11 @@ Future<bool> showRecordingBusyDialog({
 void showRecordingCompletedNotice(RecordingSessionSnapshot snapshot) {
   final segs = snapshot.completedSegments;
   final okCount = segs.where((s) => s.videoOk).length;
-  final xmlCount = segs.where((s) => s.hasPairedDanmaku).length;
+  final paired = segs.where((s) => s.hasPairedDanmaku);
   final reason = snapshot.lastStopReason?.label ?? '录制已结束';
-  final summary = xmlCount > 0 ? '$reason（已保存 $okCount 段视频、$xmlCount 份 XML）' : '$reason（已保存 $okCount 段视频）';
+  final summary = paired.isNotEmpty
+      ? '$reason（已保存 $okCount 段视频、${paired.length} 份 ${paired.first.danmakuFormat!.label}）'
+      : '$reason（已保存 $okCount 段视频）';
 
   if (segs.isEmpty) {
     SmartDialog.showToast(snapshot.lastError ?? reason);
@@ -354,8 +378,8 @@ void showRecordingControlSheet({
         _infoRow(
           '弹幕保存',
           snap.contentMode == RecordingContentMode.videoOnly
-              ? '仅视频（不生成 XML）'
-              : '${snap.danmakuHealth.displayLabel}（已录 ${snap.danmakuCount} 条）',
+              ? '仅视频'
+              : '${snap.contentMode?.danmakuFormat?.label ?? ''} ${snap.danmakuHealth.displayLabel}（已录 ${snap.danmakuCount} 条）',
         ),
         if (snap.storageWarning != null) ...[
           AppStyle.vGap8,
@@ -471,7 +495,7 @@ void showRecordingsSheet({
           seg.container.label,
           formatRecordingDuration(seg.duration),
           formatRecordingBytes(seg.videoBytes),
-          if (seg.hasPairedDanmaku) '含 XML(${seg.danmakuCount}条)',
+          if (seg.hasPairedDanmaku) '含 ${seg.danmakuFormat!.label}(${seg.danmakuCount}条)',
           if (seg.danmakuExpected && !seg.danmakuOk) '弹幕异常',
           if (seg.recovered) '已恢复',
           if (!seg.videoOk) '待处理',

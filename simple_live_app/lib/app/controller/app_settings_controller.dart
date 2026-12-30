@@ -15,6 +15,7 @@ import 'package:simple_live_app/models/shortcut_binding.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_layout.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
+import 'package:simple_live_app/services/recording/recording_models.dart';
 import 'package:simple_live_app/services/translation/chat_translation_models.dart';
 
 class AppSettingsController extends GetxController {
@@ -278,7 +279,7 @@ class AppSettingsController extends GetxController {
     timeShiftMiB.value = timeShiftBudgets.contains(budget) ? budget : 64;
 
     final rawRecMode = storage.getNullValue<int>(LocalStorageService.kRecordingContentMode, null);
-    recordingContentMode.value = (rawRecMode == 0 || rawRecMode == 1) ? rawRecMode : null;
+    recordingContentMode.value = RecordingContentMode.fromStorageValue(rawRecMode)?.storageValue;
     recordingDirectory.value = storage.getValue(LocalStorageService.kRecordingDirectory, '');
 
     logEnable.value = LocalStorageService.instance.getValue(LocalStorageService.kLogEnable, false);
@@ -755,14 +756,14 @@ class AppSettingsController extends GetxController {
     LocalStorageService.instance.setValue(LocalStorageService.kTimeShiftMiB, value);
   }
 
-  /// 直播录制内容偏好：null = 首次询问，0 = 视频和弹幕，1 = 仅视频。
+  /// 直播录制内容偏好：null 表示首次询问，其余值见 [RecordingContentMode]。
   final RxnInt recordingContentMode = RxnInt();
 
   /// 直播录制自定义保存目录（空串表示使用平台默认目录）。
   final RxString recordingDirectory = ''.obs;
 
   void setRecordingContentMode(int? mode) {
-    final normalized = (mode == 0 || mode == 1) ? mode : null;
+    final normalized = RecordingContentMode.fromStorageValue(mode)?.storageValue;
     recordingContentMode.value = normalized;
     if (normalized == null) {
       LocalStorageService.instance.removeValue(LocalStorageService.kRecordingContentMode);

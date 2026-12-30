@@ -12,6 +12,7 @@ import 'package:simple_live_app/app/utils/permission_handler.dart';
 import 'package:simple_live_app/modules/live_room/player/recording_ui.dart';
 import 'package:simple_live_app/routes/route_path.dart';
 import 'package:simple_live_app/services/translation/chat_translation_models.dart';
+import 'package:simple_live_app/services/recording/recording_models.dart';
 import 'package:simple_live_app/services/recording/recording_storage.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
 import 'package:simple_live_app/widgets/settings/settings_action.dart';
@@ -327,19 +328,27 @@ class PlaySettingsPage extends GetView<AppSettingsController> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Obx(
-                  () => SettingsMenu<int>(
-                    title: "录制内容",
-                    subtitle: "下一次开始录制时生效，进行中的任务保持启动时的选择",
-                    value: controller.recordingContentMode.value ?? -1,
-                    valueMap: const {
-                      -1: "每次询问",
-                      0: "视频和弹幕（同名 XML）",
-                      1: "仅视频",
-                    },
-                    onChanged: (e) {
-                      controller.setRecordingContentMode(e == -1 ? null : e);
-                    },
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text("录制内容", style: Theme.of(context).textTheme.bodyLarge),
+                      Obx(
+                        () => RecordingContentDropdown(
+                          value: RecordingContentMode.fromStorageValue(controller.recordingContentMode.value),
+                          allowReset: true,
+                          onChanged: (mode) => controller.setRecordingContentMode(mode?.storageValue),
+                        ),
+                      ),
+                      Text(
+                        "下次录制生效，当前任务的弹幕格式保持不变",
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodySmall
+                            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      ),
+                    ],
                   ),
                 ),
                 AppStyle.divider,

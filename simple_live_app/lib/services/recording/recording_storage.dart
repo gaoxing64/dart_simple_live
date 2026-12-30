@@ -117,7 +117,7 @@ class ReservedSegmentPaths {
   final String danmakuFinalRelative;
 }
 
-/// 导出结果（移动端支持单文件或视频+XML 成对导出）。
+/// 导出结果（移动端支持单文件或视频与弹幕成对导出）。
 class RecordingExportResult {
   const RecordingExportResult({
     required this.videoExported,
@@ -302,6 +302,7 @@ class RecordingStorage {
     required int segmentIndex,
     required RecordingContainer container,
     int attemptSuffix = 0,
+    DanmakuFormat? danmakuFormat,
   }) async {
     final safeRoom = sanitizeRecordingPathSegment(roomId, fallback: 'room', maxRunes: 24);
     final safeSite = sanitizeRecordingPathSegment(siteName, fallback: 'live', maxRunes: 24);
@@ -321,12 +322,12 @@ class RecordingStorage {
     for (var retry = 0; retry < 100; retry++) {
       final vTemp = p.join(segDir.path, '$finalStem.recording.$ext');
       final vFinal = p.join(segDir.path, '$finalStem.$ext');
-      final xTemp = p.join(segDir.path, '$finalStem.xml.part');
-      final xFinal = p.join(segDir.path, '$finalStem.xml');
+      final danmakuFinal = p.join(segDir.path, '$finalStem.${(danmakuFormat ?? DanmakuFormat.xml).name}');
+      final danmakuTemp = '$danmakuFinal.part';
       final exists = await File(vTemp).exists() ||
           await File(vFinal).exists() ||
-          await File(xTemp).exists() ||
-          await File(xFinal).exists();
+          await File(danmakuTemp).exists() ||
+          await File(danmakuFinal).exists();
       if (!exists) {
         return ReservedSegmentPaths(
           baseDirectory: baseDirectory,
@@ -335,12 +336,12 @@ class RecordingStorage {
           container: container,
           videoTempPath: vTemp,
           videoFinalPath: vFinal,
-          danmakuTempPath: xTemp,
-          danmakuFinalPath: xFinal,
+          danmakuTempPath: danmakuTemp,
+          danmakuFinalPath: danmakuFinal,
           videoTempRelative: p.relative(vTemp, from: baseDirectory),
           videoFinalRelative: p.relative(vFinal, from: baseDirectory),
-          danmakuTempRelative: p.relative(xTemp, from: baseDirectory),
-          danmakuFinalRelative: p.relative(xFinal, from: baseDirectory),
+          danmakuTempRelative: p.relative(danmakuTemp, from: baseDirectory),
+          danmakuFinalRelative: p.relative(danmakuFinal, from: baseDirectory),
         );
       }
       finalStem = '${stem}_${retry + 2}';
@@ -435,10 +436,11 @@ class RecordingStorage {
     }
   }
 
-  /// 移动端或桌面导出单个文件（或成对导出视频 + 同名 XML），取消或失败不删原件。
+  /// 移动端或桌面导出单个文件（或成对导出视频和同名弹幕），取消或失败不删原件。
   Future<RecordingExportResult> exportSegment({
     required RecordingSegmentResult segment,
     bool includeDanmaku = true,
+    Future<String?> Function()? pickDirectory,
     Future<bool> Function()? requestPermission,
   }) async {
     final videoFile = File(segment.videoPath);
@@ -452,11 +454,12 @@ class RecordingStorage {
     }
 
     final wantDanmaku = includeDanmaku && segment.hasPairedDanmaku && segment.danmakuPath != null;
-    final xmlFile = wantDanmaku ? File(segment.danmakuPath!) : null;
-    final xmlExists = xmlFile != null && await xmlFile.exists();
+    final format = segment.danmakuFormat;
+    final danmakuFile = wantDanmaku ? File(segment.danmakuPath!) : null;
+    final danmakuExists = danmakuFile != null && await danmakuFile.exists();
 
     try {
-      final dirPath = await FilePicker.getDirectoryPath(dialogTitle: '选择导出目录');
+      final dirPath = await (pickDirectory?.call() ?? FilePicker.getDirectoryPath(dialogTitle: '选择导出目录'));
       if (dirPath == null || dirPath.isEmpty) {
         return const RecordingExportResult(
           videoExported: false,
@@ -482,23 +485,21 @@ class RecordingStorage {
       final baseStem = p.basenameWithoutExtension(segment.videoPath);
       final ext = segment.container.extension;
       var targetStem = baseStem;
-      for (var i = 0; i < 1000; i++) {
-        final vDest = p.join(dirPath, '$targetStem.$ext');
-        final xDest = p.join(dirPath, '$targetStem.xml');
-        final vExists = await File(vDest).exists();
-        final xExists = xmlExists && await File(xDest).exists();
-        if (!vExists && !xExists) {
+      String videoDest;
+      String? danmakuDest;
+      for (var i = 0;; i++) {
+        if (i >= 1000) throw FileSystemException('无法预留无冲突导出路径', dirPath);
+        videoDest = p.join(dirPath, '$targetStem.$ext');
+        danmakuDest = danmakuExists ? p.join(dirPath, '$targetStem.${format!.name}') : null;
+        if (!await File(videoDest).exists() && (danmakuDest == null || !await File(danmakuDest).exists())) {
           break;
         }
         targetStem = '${baseStem}_${i + 2}';
       }
 
-      final videoDest = p.join(dirPath, '$targetStem.$ext');
-      final xmlDest = p.join(dirPath, '$targetStem.xml');
-
       // 空间预估检查（目标卷可用空间小于文件总大小则提前提示）。
       final freeBytes = await getFreeSpaceBytes(dirPath);
-      final requiredBytes = await videoFile.length() + (xmlExists ? await xmlFile.length() : 0);
+      final requiredBytes = await videoFile.length() + (danmakuExists ? await danmakuFile.length() : 0);
       if (freeBytes != null && freeBytes < requiredBytes) {
         return RecordingExportResult(
           videoExported: false,
@@ -509,7 +510,7 @@ class RecordingStorage {
       }
 
       var videoOk = false;
-      var xmlOk = false;
+      var danmakuOk = false;
       String? missingLabel;
       try {
         await videoFile.copy(videoDest);
@@ -523,27 +524,27 @@ class RecordingStorage {
         );
       }
 
-      if (xmlExists) {
+      if (danmakuExists) {
         try {
-          await xmlFile.copy(xmlDest);
-          xmlOk = true;
+          await danmakuFile.copy(danmakuDest!);
+          danmakuOk = true;
         } catch (e) {
-          missingLabel = '弹幕 XML';
+          missingLabel = '弹幕 ${format!.label}';
           return RecordingExportResult(
             videoExported: videoOk,
             danmakuExported: false,
             cancelled: false,
             missingLabel: missingLabel,
-            message: '视频已导出，但弹幕 XML 导出失败：$e（原文件已保留，可重试）',
+            message: '视频已导出，但 $missingLabel 导出失败：$e（原文件已保留，可重试）',
           );
         }
       }
 
       return RecordingExportResult(
         videoExported: videoOk,
-        danmakuExported: xmlOk,
+        danmakuExported: danmakuOk,
         cancelled: false,
-        message: xmlOk ? '已成对导出视频与同名 XML' : '已导出视频',
+        message: danmakuOk ? '已成对导出视频与同名 ${format!.label}' : '已导出视频',
       );
     } catch (e) {
       return RecordingExportResult(

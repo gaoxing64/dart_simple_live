@@ -4,8 +4,8 @@
 /// - 只在本地保存恢复所需最小元数据（任务 ID、相对路径、段号、完成状态），
 ///   绝不保存直播直链、请求头、Cookie、登录凭据或弹幕正文。
 /// - 下次启动只扫描本功能创建的未完成任务清单。
-/// - 损坏 XML 在**副本**上恢复（保留原件不删除），重新校验通过后才标为已恢复。
-/// - 视频与 XML 两次改名之间中断时，能识别已完成的一半并仅补全另一半。
+/// - 损坏的弹幕文件 在**副本**上恢复（保留原件不删除），重新校验通过后才标为已恢复。
+/// - 视频与弹幕文件 两次改名之间中断时，能识别已完成的一半并仅补全另一半。
 /// - 重复扫描幂等：不会重复创建恢复文件。
 library;
 
@@ -14,6 +14,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:simple_live_app/services/recording/danmaku_ass_writer.dart';
 import 'package:simple_live_app/services/recording/danmaku_xml_writer.dart';
 import 'package:simple_live_app/services/recording/recording_models.dart';
 import 'package:simple_live_app/services/recording/recording_storage.dart';
@@ -155,9 +156,9 @@ class RecordingRecovery {
     final container = RecordingContainer.fromExtension(seg.containerExtension) ?? RecordingContainer.mkv;
     final videoTempPath = p.join(manifest.baseDirectory, seg.videoTempRelativePath);
     final videoFinalPath = p.join(manifest.baseDirectory, seg.videoFinalRelativePath);
-    final xmlTempPath =
+    final danmakuTempPath =
         seg.danmakuTempRelativePath != null ? p.join(manifest.baseDirectory, seg.danmakuTempRelativePath!) : null;
-    final xmlFinalPath =
+    final danmakuFinalPath =
         seg.danmakuFinalRelativePath != null ? p.join(manifest.baseDirectory, seg.danmakuFinalRelativePath!) : null;
 
     var videoFinalized = seg.videoFinalized || await File(videoFinalPath).exists();
@@ -192,50 +193,48 @@ class RecordingRecovery {
       errorMsg = '录像文件已丢失';
     }
 
-    var xmlFinalized = seg.danmakuFinalized || (xmlFinalPath != null && await File(xmlFinalPath).exists());
-    var xmlOk = false;
-    String? resolvedXmlPath = xmlFinalPath;
-    var xmlCount = seg.danmakuCount;
+    var danmakuOk = false;
+    String? resolvedDanmakuPath = danmakuFinalPath;
+    var danmakuCount = seg.danmakuCount;
 
-    if (seg.danmakuExpected && xmlFinalPath != null) {
-      if (xmlFinalized && await File(xmlFinalPath).exists()) {
-        final raw = await File(xmlFinalPath).readAsString(encoding: utf8);
-        xmlOk = validateDanmakuXmlContent(raw);
-        if (xmlOk) {
-          xmlCount = RegExp(r'<d p="').allMatches(raw).length;
-        }
-      } else if (xmlTempPath != null && await File(xmlTempPath).exists()) {
-        final raw = await File(xmlTempPath).readAsString(encoding: utf8);
-        final salvaged = salvageDanmakuXmlContent(raw, fallbackChatId: manifest.taskId);
+    if (seg.danmakuExpected && danmakuFinalPath != null) {
+      final isAss = DanmakuFormat.fromPath(danmakuFinalPath) == DanmakuFormat.ass;
+      final validate = isAss ? validateDanmakuAssContent : validateDanmakuXmlContent;
+      final marker = isAss ? RegExp(r'^Dialogue: ', multiLine: true) : RegExp(r'<d p="');
+      String? content;
+      if (await File(danmakuFinalPath).exists()) {
+        content = await File(danmakuFinalPath).readAsString(encoding: utf8);
+      } else if (danmakuTempPath != null && await File(danmakuTempPath).exists()) {
+        // 异常退出可能截断多字节字符。恢复副本只取完整的弹幕，保留原始 .part。
+        final raw = utf8.decode(await File(danmakuTempPath).readAsBytes(), allowMalformed: true);
+        final salvaged =
+            isAss ? salvageDanmakuAssContent(raw) : salvageDanmakuXmlContent(raw, fallbackChatId: manifest.taskId);
+        resolvedDanmakuPath = danmakuTempPath;
         if (salvaged != null) {
-          // 损坏 XML 在**副本**上恢复：保留原始 `.xml.part` 不删除，也不覆盖已有文件。
-          final targetPath = await _nonConflictingPath(xmlFinalPath, recoveredSuffix: '_recovered');
+          final targetPath = await _nonConflictingPath(danmakuFinalPath, recoveredSuffix: '_recovered');
           await File(targetPath).writeAsString(salvaged, encoding: utf8, flush: true);
-          final verify = await File(targetPath).readAsString(encoding: utf8);
-          if (validateDanmakuXmlContent(verify)) {
-            resolvedXmlPath = targetPath;
-            xmlFinalized = true;
-            xmlOk = true;
-            xmlCount = RegExp(r'<d p="').allMatches(verify).length;
-          }
-        } else {
-          resolvedXmlPath = xmlTempPath;
+          content = await File(targetPath).readAsString(encoding: utf8);
+          resolvedDanmakuPath = targetPath;
         }
+      }
+      if (content != null && validate(content)) {
+        danmakuOk = true;
+        danmakuCount = marker.allMatches(content).length;
       }
     }
 
     final startedAt = DateTime.tryParse(seg.startedAtIso) ?? DateTime.now();
-    final isPartial = (videoOk && seg.danmakuExpected && !xmlOk) || (!videoOk && xmlOk);
-    final isFailed = !videoOk && (!seg.danmakuExpected || !xmlOk);
+    final isPartial = (videoOk && seg.danmakuExpected && !danmakuOk) || (!videoOk && danmakuOk);
+    final isFailed = !videoOk && (!seg.danmakuExpected || !danmakuOk);
 
     final updated = seg.copyWith(
       videoFinalized: videoFinalized,
-      danmakuFinalized: xmlFinalized,
+      danmakuFinalized: danmakuOk,
       videoBytes: videoBytes,
-      danmakuCount: xmlCount,
+      danmakuCount: danmakuCount,
     );
 
-    final result = (videoBytes > 0 || xmlOk)
+    final result = (videoBytes > 0 || danmakuOk)
         ? RecordingSegmentResult(
             taskId: manifest.taskId,
             segmentIndex: seg.segmentIndex,
@@ -245,11 +244,11 @@ class RecordingRecovery {
             container: container,
             videoPath: finalVideoPath,
             videoTempPath: videoFinalized ? null : videoTempPath,
-            danmakuPath: seg.danmakuExpected ? resolvedXmlPath : null,
-            danmakuTempPath: seg.danmakuExpected ? xmlTempPath : null,
-            danmakuCount: xmlCount,
+            danmakuPath: seg.danmakuExpected ? resolvedDanmakuPath : null,
+            danmakuTempPath: seg.danmakuExpected ? danmakuTempPath : null,
+            danmakuCount: danmakuCount,
             danmakuExpected: seg.danmakuExpected,
-            danmakuOk: xmlOk,
+            danmakuOk: danmakuOk,
             startedAt: startedAt,
             endedAt: startedAt,
             duration: Duration(milliseconds: seg.durationMs),
