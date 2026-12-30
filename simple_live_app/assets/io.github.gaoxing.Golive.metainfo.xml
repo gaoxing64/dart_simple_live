@@ -39,12 +39,16 @@
     </screenshot>
   </screenshots>
   <releases>
-    <release version="2.0.4" date="2026-12-28">
+    <release version="2.0.4" date="2026-12-30">
       <description>
-        <p>feat: 新增直播录制（保留原始音视频）、同名 XML 弹幕保存与导出/分享</p>
+        <p>feat: 新增直播录制（保留原始音视频）、下拉选择同名 XML 或 ASS 弹幕文件，支持导出与分享</p>
+        <p>feat: 新增聊天区翻译功能（接入哔哩哔哩 Index-Translate）</p>
         <p>feat: 全平台统一接入 r31 libmpv（mpv 0.42.0 / FFmpeg 9.0.3），Windows 迁移至 render_d3d11.h，Linux 静态链入 libXpresent，Apple 接入单动态 xcframework（iOS 15+ / macOS 12+）</p>
+        <p>refactor: 统一直播间弹出面板为右侧优先，减少对播放画面的遮挡</p>
         <p>fix: 修复 Android 自定义录像保存位置与导出时未申请文件访问权限导致不可写的问题</p>
+        <p>fix: 完成全量 OCR 代码审查并集中修复同步覆盖校验、日志脱敏、录制回收、时移与多端兼容缺陷</p>
         <p>ci: 恢复发布工作流的 iOS 未签名 IPA 与 macOS DMG/ZIP 并行构建（macos-15-intel）</p>
+        <p>chore: 升级 Flutter SDK 至 3.50.4</p>
       </description>
     </release>
     <release version="2.0.3" date="2026-12-24">
