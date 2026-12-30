@@ -48,6 +48,7 @@ import 'package:simple_live_app/services/screen_awake_service.dart';
 import 'package:simple_live_app/modules/live_room/player/recording_ui.dart';
 import 'package:simple_live_app/services/secure_vault_service.dart';
 import 'package:simple_live_app/services/stream_relay/stream_relay_service.dart';
+import 'package:simple_live_app/services/translation/chat_translation_service.dart';
 import 'package:simple_live_app/services/sync_service.dart';
 import 'package:simple_live_app/services/window_service.dart';
 import 'package:simple_live_app/widgets/status/app_loadding_widget.dart';
@@ -275,6 +276,9 @@ Future initServices({required String storageDir, required bool isPortable}) asyn
 
   // 屏幕常亮：多开按路引用计数，最后一路释放才熄灭（见类注释）。
   Get.put(ScreenAwakeService());
+
+  // 聊天区翻译：惰性使用，启动零网络开销。
+  Get.put(ChatTranslationService());
 
   // 直播录制：全局唯一会话协调，启动后后台幂等扫描未完成任务。
   final recordingService = Get.put(

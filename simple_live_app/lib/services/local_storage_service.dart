@@ -141,6 +141,21 @@ class LocalStorageService extends GetxService {
   /// 聊天区间隔
   static const String kChatTextGap = "ChatTextGap";
 
+  /// 聊天区自动翻译总开关（默认关闭）
+  static const String kChatTranslateEnabled = "ChatTranslateEnabled";
+
+  /// 聊天区自动翻译平台范围（0=仅海外平台，1=所有平台）
+  static const String kChatTranslateScope = "ChatTranslateScope";
+
+  /// 聊天区翻译目标语言代码（如 zh / en / ja）
+  static const String kChatTranslateTargetLang = "ChatTranslateTargetLang";
+
+  /// 聊天区译文展示模式（0=双语对照，1=仅显示译文）
+  static const String kChatTranslateDisplayMode = "ChatTranslateDisplayMode";
+
+  /// 聊天区翻译模型（哔哩哔哩 Index-Translate）
+  static const String kChatTranslateModel = "ChatTranslateModel";
+
   /// 直播间横屏聊天侧栏宽度（逻辑像素）
   static const String kLiveRoomSidebarWidth = "LiveRoomSidebarWidth";
 

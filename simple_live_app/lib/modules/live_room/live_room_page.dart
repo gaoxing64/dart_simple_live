@@ -2,6 +2,7 @@ import 'package:simple_live_app/modules/live_room/multi_play/multi_play_session.
 import 'dart:io';
 
 import 'package:floating/floating.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:lottie/lottie.dart';
@@ -27,6 +28,11 @@ import 'package:simple_live_app/modules/live_room/player/recording_ui.dart';
 import 'package:simple_live_app/models/layout/sidebar_layout.dart';
 import 'package:simple_live_app/services/follow_service.dart';
 import 'package:simple_live_app/services/recording/recording_service.dart';
+import 'package:simple_live_app/services/translation/chat_translation_filter.dart';
+import 'package:simple_live_app/services/translation/chat_translation_models.dart';
+import 'package:simple_live_app/services/translation/chat_translation_service.dart';
+import 'package:simple_live_app/widgets/bottom_padding.dart';
+import 'package:simple_live_app/widgets/context_menu.dart';
 import 'package:simple_live_app/widgets/desktop_refresh_button.dart';
 import 'package:simple_live_app/widgets/follow_user_item.dart';
 import 'package:simple_live_app/widgets/keep_alive_wrapper.dart';
@@ -35,6 +41,7 @@ import 'package:simple_live_app/widgets/net_image.dart';
 import 'package:simple_live_app/widgets/settings/m3e_segmented_group.dart';
 import 'package:simple_live_app/widgets/settings/settings_action.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
+import 'package:simple_live_app/widgets/settings/settings_menu.dart';
 import 'package:simple_live_app/widgets/settings/settings_number.dart';
 import 'package:simple_live_app/widgets/settings/settings_section_header.dart';
 import 'package:simple_live_app/widgets/settings/settings_switch.dart';
@@ -896,7 +903,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                           height: AppSettingsController.instance.chatTextGap.value * 2,
                         ),
                       ),
-                      padding: AppStyle.edgeInsetsA12,
+                      padding: AppStyle.edgeInsetsA12.copyWith(bottom: 56),
                       itemCount: room.messages.length,
                       // 到上限后头部会裁掉旧消息、所有下标整体前移。没有这个回调，
                       // 每个可见项都会因 key 对不上被销毁重建（入场动画状态、文字
@@ -920,16 +927,23 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                         );
                       },
                     ),
-                    Visibility(
-                      visible: room.disableAutoScroll.value,
-                      child: Positioned(
-                        right: 12,
-                        bottom: 12,
-                        child: FilledButton.tonalIcon(
-                          onPressed: () => room.resumeChatFollow(),
-                          icon: const Icon(Icons.expand_more_rounded, size: 18),
-                          label: const Text("最新", maxLines: 1, softWrap: false),
-                        ),
+                    Positioned(
+                      right: 12,
+                      bottom: 12,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          if (room.disableAutoScroll.value) ...[
+                            FilledButton.tonalIcon(
+                              onPressed: () => room.resumeChatFollow(),
+                              icon: const Icon(Icons.expand_more_rounded, size: 18),
+                              label: const Text("最新", maxLines: 1, softWrap: false),
+                            ),
+                            AppStyle.vGap8,
+                          ],
+                          _ChatTranslateQuickButton(room: room),
+                        ],
                       ),
                     ),
                   ],
@@ -960,52 +974,12 @@ class LiveRoomPage extends GetView<LiveRoomController> {
       );
     }
 
-    return Obx(
-      () => Row(
-        mainAxisAlignment: MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Flexible(
-            child: Container(
-              decoration: BoxDecoration(
-                color: theme.brightness == Brightness.dark ? scheme.surfaceContainerHigh : scheme.surfaceContainerLow,
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(M3EShape.extraSmall),
-                  topRight: Radius.circular(M3EShape.large),
-                  bottomLeft: Radius.circular(M3EShape.large),
-                  bottomRight: Radius.circular(M3EShape.large),
-                ),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: SelectableText.rich(
-                TextSpan(
-                  text: "${message.userName}：",
-                  style: TextStyle(
-                    color: scheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
-                    fontSize: AppSettingsController.instance.chatTextSize.value,
-                  ),
-                  children: [
-                    ...buildChatMessageSpans(
-                      context,
-                      message,
-                      TextStyle(
-                        color: scheme.onSurface,
-                        fontSize: AppSettingsController.instance.chatTextSize.value,
-                      ),
-                    ),
-                    ..._repeatCountSpans(message),
-                  ],
-                ),
-                contextMenuBuilder: _contextMenuBuilderFor(
-                  message,
-                  fallback: _defaultContextMenu,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+    return _ChatMessageBubble(
+      room: room,
+      message: message,
+      repeatCountSpans: _repeatCountSpans,
+      contextMenuBuilderFactory: _contextMenuBuilderFor,
+      defaultContextMenu: _defaultContextMenu,
     );
   }
 
@@ -1038,18 +1012,35 @@ class LiveRoomPage extends GetView<LiveRoomController> {
   Widget Function(BuildContext, EditableTextState) _contextMenuBuilderFor(
     LiveMessage message, {
     required Widget Function(BuildContext, EditableTextState) fallback,
+    ChatTranslationEntry? entry,
+    ChatTranslateDisplayMode displayMode = ChatTranslateDisplayMode.bilingual,
   }) {
-    // 本项目未提供「表情包」开关（表情始终渲染），门禁只看消息本身带不带表情
     final rendersEmoticon = message.emoticons?.isNotEmpty ?? false;
-    if (!rendersEmoticon) {
-      return fallback;
-    }
+    final canTranslate = extractTranslatableText(message).isNotEmpty;
     return (context, state) {
       final value = state.textEditingValue;
-      if (!shouldShowContextMenu(value.text, value.selection)) {
+      if (rendersEmoticon && !shouldShowContextMenu(value.text, value.selection)) {
         return _noContextMenu(context, state);
       }
-      return fallback(context, state);
+      if (!canTranslate ||
+          !value.selection.isValid ||
+          value.selection.start < 0 ||
+          value.selection.end > value.text.length) {
+        return fallback(context, state);
+      }
+      final actions = <String, void Function(String)?>{};
+      if (entry?.status == ChatTranslationStatus.translated) {
+        actions['重新翻译'] = (_) => room.translateChatMessage(message);
+        actions['隐藏译文'] = (_) => room.hideChatTranslation(message);
+        if (displayMode == ChatTranslateDisplayMode.translationOnly) {
+          actions['切换双语对照'] = (_) => AppSettingsController.instance.setChatTranslateDisplayMode(
+                ChatTranslateDisplayMode.bilingual.storageValue,
+              );
+        }
+      } else {
+        actions['翻译'] = (_) => room.translateChatMessage(message);
+      }
+      return customContextMenuBuilder(context, state, actions);
     };
   }
 
@@ -1256,6 +1247,49 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                   onChanged: (e) {
                     AppSettingsController.instance.setChatTextGap(e.toDouble());
                   },
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SettingsSectionHeader("聊天区翻译"),
+        SettingsCard(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Obx(
+                () => SettingsSwitch(
+                  title: "当前房间自动翻译",
+                  subtitle: "使用哔哩哔哩 Index-Translate 免费接口",
+                  value: room.isChatAutoTranslateActive,
+                  onChanged: (_) => room.toggleChatAutoTranslate(),
+                ),
+              ),
+              AppStyle.divider,
+              Obx(
+                () => SettingsMenu<int>(
+                  title: "译文展示",
+                  value: AppSettingsController.instance.chatTranslateDisplayMode.value,
+                  valueMap: ChatTranslateDisplayMode.menuMap,
+                  onChanged: AppSettingsController.instance.setChatTranslateDisplayMode,
+                ),
+              ),
+              AppStyle.divider,
+              Obx(
+                () => SettingsMenu<String>(
+                  title: "目标语言",
+                  value: AppSettingsController.instance.chatTranslateTargetLang.value,
+                  valueMap: ChatTranslationLanguage.menuMap,
+                  onChanged: AppSettingsController.instance.setChatTranslateTargetLang,
+                ),
+              ),
+              AppStyle.divider,
+              Obx(
+                () => SettingsMenu<String>(
+                  title: "翻译模型",
+                  value: AppSettingsController.instance.chatTranslateModel.value,
+                  valueMap: IndexTranslateModel.menuMap,
+                  onChanged: AppSettingsController.instance.setChatTranslateModel,
                 ),
               ),
             ],
@@ -1883,4 +1917,394 @@ class _ChatMessageEntranceState extends State<_ChatMessageEntrance> with SingleT
       ),
     );
   }
+}
+
+/// 聊天气泡：未翻译时严格保持单个 `SelectableText` 与单个带 `BoxDecoration` 的气泡 `Container`。
+///
+/// 桌面端悬停气泡行时，右侧轻量显现翻译快捷图标，无需先选中文字再右键。
+class _ChatMessageBubble extends StatefulWidget {
+  const _ChatMessageBubble({
+    required this.room,
+    required this.message,
+    required this.repeatCountSpans,
+    required this.contextMenuBuilderFactory,
+    required this.defaultContextMenu,
+  });
+
+  final LiveRoomController room;
+  final LiveMessage message;
+  final List<InlineSpan> Function(LiveMessage) repeatCountSpans;
+  final Widget Function(BuildContext, EditableTextState) Function(
+    LiveMessage message, {
+    required Widget Function(BuildContext, EditableTextState) fallback,
+    ChatTranslationEntry? entry,
+    ChatTranslateDisplayMode displayMode,
+  }) contextMenuBuilderFactory;
+  final Widget Function(BuildContext, EditableTextState) defaultContextMenu;
+
+  @override
+  State<_ChatMessageBubble> createState() => _ChatMessageBubbleState();
+}
+
+class _ChatMessageBubbleState extends State<_ChatMessageBubble> {
+  bool _hovering = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final message = widget.message;
+    final room = widget.room;
+    final canTranslate = extractTranslatableText(message).isNotEmpty;
+
+    return MouseRegion(
+      onEnter: (_) {
+        if (!_hovering) setState(() => _hovering = true);
+      },
+      onExit: (_) {
+        if (_hovering) setState(() => _hovering = false);
+      },
+      child: Obx(() {
+        final settings = AppSettingsController.instance;
+        final fontSize = settings.chatTextSize.value;
+        final entry = room.chatTranslator.entryOf(message).value;
+        final displayMode = ChatTranslateDisplayMode.fromStorage(settings.chatTranslateDisplayMode.value);
+        final menuBuilder = widget.contextMenuBuilderFactory(
+          message,
+          fallback: widget.defaultContextMenu,
+          entry: entry,
+          displayMode: displayMode,
+        );
+
+        final translatedText = entry?.status == ChatTranslationStatus.translated ? entry?.translatedText?.trim() : null;
+        final isTranslated = translatedText != null && translatedText.isNotEmpty;
+        final isManualLoading = entry?.status == ChatTranslationStatus.translating && entry!.manual;
+        final isManualFailed = entry?.status == ChatTranslationStatus.failed && entry!.manual;
+
+        Widget buildOriginalText() => SelectableText.rich(
+              TextSpan(
+                text: "${message.userName}：",
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w500,
+                  fontSize: fontSize,
+                ),
+                children: [
+                  ...buildChatMessageSpans(
+                    context,
+                    message,
+                    TextStyle(
+                      color: scheme.onSurface,
+                      fontSize: fontSize,
+                    ),
+                  ),
+                  ...widget.repeatCountSpans(message),
+                ],
+              ),
+              contextMenuBuilder: menuBuilder,
+            );
+
+        final Widget content;
+        if (isTranslated && displayMode == ChatTranslateDisplayMode.translationOnly) {
+          content = SelectableText.rich(
+            TextSpan(
+              text: "${message.userName}：",
+              style: TextStyle(
+                color: scheme.onSurfaceVariant,
+                fontWeight: FontWeight.w500,
+                fontSize: fontSize,
+              ),
+              children: [
+                TextSpan(
+                  text: translatedText,
+                  style: TextStyle(
+                    color: scheme.onSurface,
+                    fontSize: fontSize,
+                  ),
+                ),
+                ...widget.repeatCountSpans(message),
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.middle,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Icon(
+                      Remix.translate_2,
+                      size: (fontSize * 0.85).clamp(11.0, 16.0),
+                      color: scheme.primary.withValues(alpha: 0.75),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            contextMenuBuilder: menuBuilder,
+          );
+        } else if (isTranslated) {
+          content = Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              buildOriginalText(),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: IntrinsicHeight(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: scheme.primary.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(1),
+                        ),
+                        child: const SizedBox(width: 2),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: SelectableText(
+                          translatedText,
+                          style: TextStyle(
+                            color: scheme.onSurfaceVariant,
+                            fontSize: (fontSize * 0.92).clamp(10.0, 34.0),
+                            height: 1.3,
+                          ),
+                          contextMenuBuilder: menuBuilder,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        } else if (isManualLoading) {
+          content = Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              buildOriginalText(),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  "翻译中…",
+                  style: TextStyle(
+                    fontSize: (fontSize * 0.85).clamp(10.0, 28.0),
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          );
+        } else if (isManualFailed) {
+          content = Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              buildOriginalText(),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => room.translateChatMessage(message),
+                  child: Text(
+                    "翻译失败，点此重试",
+                    style: TextStyle(
+                      fontSize: (fontSize * 0.85).clamp(10.0, 28.0),
+                      color: scheme.error,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        } else {
+          content = buildOriginalText();
+        }
+
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Flexible(
+              child: Container(
+                decoration: BoxDecoration(
+                  color:
+                      theme.brightness == Brightness.dark ? scheme.surfaceContainerHigh : scheme.surfaceContainerLow,
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(M3EShape.extraSmall),
+                    topRight: Radius.circular(M3EShape.large),
+                    bottomLeft: Radius.circular(M3EShape.large),
+                    bottomRight: Radius.circular(M3EShape.large),
+                  ),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: content,
+              ),
+            ),
+            if (_hovering && canTranslate)
+              Padding(
+                padding: const EdgeInsets.only(left: 2),
+                child: IconButton(
+                  tooltip: isTranslated ? "隐藏译文" : "翻译",
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                  onPressed: () {
+                    if (isTranslated) {
+                      room.hideChatTranslation(message);
+                    } else {
+                      room.translateChatMessage(message);
+                    }
+                  },
+                  icon: Icon(
+                    Remix.translate_2,
+                    size: 15,
+                    color: isTranslated ? scheme.primary : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+          ],
+        );
+      }),
+    );
+  }
+}
+
+/// 聊天区右下角快捷翻译按钮：单击切换当前房间自动翻译，长按打开快捷设置面板。
+class _ChatTranslateQuickButton extends StatelessWidget {
+  const _ChatTranslateQuickButton({required this.room});
+
+  final LiveRoomController room;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Obx(() {
+      final active = room.isChatAutoTranslateActive;
+      final backoff = Get.isRegistered<ChatTranslationService>() &&
+          ChatTranslationService.instance.autoBackoffActive.value;
+      final tooltip = active
+          ? (backoff ? "聊天翻译限流冷却中，稍后自动恢复" : "关闭当前房间聊天翻译（长按设置）")
+          : "开启当前房间聊天翻译（长按设置）";
+
+      return Tooltip(
+        message: tooltip,
+        child: Material(
+          color: active ? scheme.primaryContainer : scheme.surfaceContainerHighest.withValues(alpha: 0.9),
+          shape: const CircleBorder(),
+          elevation: 1,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () {
+              M3EHaptics.selection();
+              final enabled = room.toggleChatAutoTranslate();
+              SmartDialog.showToast(enabled ? "已开启当前房间聊天翻译" : "已关闭当前房间聊天翻译");
+            },
+            onLongPress: () {
+              M3EHaptics.medium();
+              _showChatTranslateQuickSheet(context, room);
+            },
+            child: SizedBox(
+              width: 36,
+              height: 36,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Icon(
+                    Remix.translate_2,
+                    size: 18,
+                    color: active ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+                  ),
+                  if (active && backoff)
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.orange,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const SizedBox(width: 7, height: 7),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    });
+  }
+}
+
+void _showChatTranslateQuickSheet(BuildContext context, LiveRoomController room) {
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    useSafeArea: true,
+    isScrollControlled: true,
+    constraints: const BoxConstraints(maxWidth: 520),
+    builder: (sheetContext) {
+      final settings = AppSettingsController.instance;
+      return SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 12),
+              child: Text(
+                "聊天区翻译",
+                style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ),
+            SettingsCard(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Obx(
+                    () => SettingsSwitch(
+                      title: "当前房间自动翻译",
+                      subtitle: "使用哔哩哔哩 Index-Translate 免费接口",
+                      value: room.isChatAutoTranslateActive,
+                      onChanged: (_) => room.toggleChatAutoTranslate(),
+                    ),
+                  ),
+                  AppStyle.divider,
+                  Obx(
+                    () => SettingsMenu<int>(
+                      title: "译文展示",
+                      value: settings.chatTranslateDisplayMode.value,
+                      valueMap: ChatTranslateDisplayMode.menuMap,
+                      onChanged: settings.setChatTranslateDisplayMode,
+                    ),
+                  ),
+                  AppStyle.divider,
+                  Obx(
+                    () => SettingsMenu<String>(
+                      title: "目标语言",
+                      value: settings.chatTranslateTargetLang.value,
+                      valueMap: ChatTranslationLanguage.menuMap,
+                      onChanged: settings.setChatTranslateTargetLang,
+                    ),
+                  ),
+                  AppStyle.divider,
+                  Obx(
+                    () => SettingsMenu<String>(
+                      title: "翻译模型",
+                      value: settings.chatTranslateModel.value,
+                      valueMap: IndexTranslateModel.menuMap,
+                      onChanged: settings.setChatTranslateModel,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const BottomPadding(minimum: 8),
+          ],
+        ),
+      );
+    },
+  );
 }

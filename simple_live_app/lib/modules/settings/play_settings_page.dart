@@ -11,6 +11,7 @@ import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/permission_handler.dart';
 import 'package:simple_live_app/modules/live_room/player/recording_ui.dart';
 import 'package:simple_live_app/routes/route_path.dart';
+import 'package:simple_live_app/services/translation/chat_translation_models.dart';
 import 'package:simple_live_app/services/recording/recording_storage.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
 import 'package:simple_live_app/widgets/settings/settings_action.dart';
@@ -420,6 +421,66 @@ class PlaySettingsPage extends GetView<AppSettingsController> {
                     onChanged: (e) {
                       controller.setChatTextGap(e.toDouble());
                     },
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SettingsSectionHeader("聊天区翻译"),
+          SettingsCard(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Obx(
+                  () => SettingsSwitch(
+                    title: "聊天区自动翻译",
+                    subtitle: "使用哔哩哔哩 Index-Translate 免费接口自动翻译聊天消息",
+                    value: controller.chatTranslateEnabled.value,
+                    onChanged: controller.setChatTranslateEnabled,
+                  ),
+                ),
+                Obx(
+                  () => Visibility(
+                    visible: controller.chatTranslateEnabled.value,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AppStyle.divider,
+                        SettingsMenu<int>(
+                          title: "自动翻译平台",
+                          value: controller.chatTranslateScope.value,
+                          valueMap: ChatTranslateScope.menuMap,
+                          onChanged: controller.setChatTranslateScope,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                AppStyle.divider,
+                Obx(
+                  () => SettingsMenu<String>(
+                    title: "目标语言",
+                    value: controller.chatTranslateTargetLang.value,
+                    valueMap: ChatTranslationLanguage.menuMap,
+                    onChanged: controller.setChatTranslateTargetLang,
+                  ),
+                ),
+                AppStyle.divider,
+                Obx(
+                  () => SettingsMenu<int>(
+                    title: "译文展示",
+                    value: controller.chatTranslateDisplayMode.value,
+                    valueMap: ChatTranslateDisplayMode.menuMap,
+                    onChanged: controller.setChatTranslateDisplayMode,
+                  ),
+                ),
+                AppStyle.divider,
+                Obx(
+                  () => SettingsMenu<String>(
+                    title: "翻译模型",
+                    value: controller.chatTranslateModel.value,
+                    valueMap: IndexTranslateModel.menuMap,
+                    onChanged: controller.setChatTranslateModel,
                   ),
                 ),
               ],

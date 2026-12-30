@@ -15,6 +15,7 @@ import 'package:simple_live_app/models/shortcut_binding.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_layout.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
+import 'package:simple_live_app/services/translation/chat_translation_models.dart';
 
 class AppSettingsController extends GetxController {
   static AppSettingsController get instance => Get.find<AppSettingsController>();
@@ -119,6 +120,37 @@ class AppSettingsController extends GetxController {
     chatTextSize.value = LocalStorageService.instance.getValue(LocalStorageService.kChatTextSize, 14.0);
 
     chatTextGap.value = LocalStorageService.instance.getValue(LocalStorageService.kChatTextGap, 4.0);
+
+    chatTranslateEnabled.value =
+        LocalStorageService.instance.getValue(LocalStorageService.kChatTranslateEnabled, false);
+
+    chatTranslateScope.value = ChatTranslateScope.fromStorage(
+      LocalStorageService.instance.getValue(
+        LocalStorageService.kChatTranslateScope,
+        ChatTranslateScope.overseasOnly.storageValue,
+      ),
+    ).storageValue;
+
+    chatTranslateTargetLang.value = ChatTranslationLanguage.normalize(
+      LocalStorageService.instance.getValue(
+        LocalStorageService.kChatTranslateTargetLang,
+        ChatTranslationLanguage.defaultCode,
+      ),
+    );
+
+    chatTranslateDisplayMode.value = ChatTranslateDisplayMode.fromStorage(
+      LocalStorageService.instance.getValue(
+        LocalStorageService.kChatTranslateDisplayMode,
+        ChatTranslateDisplayMode.bilingual.storageValue,
+      ),
+    ).storageValue;
+
+    chatTranslateModel.value = IndexTranslateModel.normalize(
+      LocalStorageService.instance.getValue(
+        LocalStorageService.kChatTranslateModel,
+        IndexTranslateModel.kDefaultModel,
+      ),
+    );
 
     // 本机窗口宽度可能变过，存量值统一夹回可用范围，避免拖到极值的记录
     // 在窄窗里把视频区挤没。
@@ -497,6 +529,50 @@ class AppSettingsController extends GetxController {
   void setChatTextGap(double e) {
     chatTextGap.value = e;
     LocalStorageService.instance.setValue(LocalStorageService.kChatTextGap, e);
+  }
+
+  /// 聊天区自动翻译开关（默认关闭，不主动外发聊天文本）。
+  var chatTranslateEnabled = false.obs;
+
+  void setChatTranslateEnabled(bool e) {
+    chatTranslateEnabled.value = e;
+    LocalStorageService.instance.setValue(LocalStorageService.kChatTranslateEnabled, e);
+  }
+
+  /// 聊天区自动翻译生效范围（默认仅海外平台）。
+  var chatTranslateScope = ChatTranslateScope.overseasOnly.storageValue.obs;
+
+  void setChatTranslateScope(int e) {
+    final normalized = ChatTranslateScope.fromStorage(e).storageValue;
+    chatTranslateScope.value = normalized;
+    LocalStorageService.instance.setValue(LocalStorageService.kChatTranslateScope, normalized);
+  }
+
+  /// 聊天区翻译目标语言代码（默认简体中文）。
+  var chatTranslateTargetLang = ChatTranslationLanguage.defaultCode.obs;
+
+  void setChatTranslateTargetLang(String code) {
+    final normalized = ChatTranslationLanguage.normalize(code);
+    chatTranslateTargetLang.value = normalized;
+    LocalStorageService.instance.setValue(LocalStorageService.kChatTranslateTargetLang, normalized);
+  }
+
+  /// 聊天区译文展示模式（默认双语对照）。
+  var chatTranslateDisplayMode = ChatTranslateDisplayMode.bilingual.storageValue.obs;
+
+  void setChatTranslateDisplayMode(int mode) {
+    final normalized = ChatTranslateDisplayMode.fromStorage(mode).storageValue;
+    chatTranslateDisplayMode.value = normalized;
+    LocalStorageService.instance.setValue(LocalStorageService.kChatTranslateDisplayMode, normalized);
+  }
+
+  /// 聊天区翻译模型（默认 Index-Translate-2B）。
+  var chatTranslateModel = IndexTranslateModel.kDefaultModel.obs;
+
+  void setChatTranslateModel(String model) {
+    final normalized = IndexTranslateModel.normalize(model);
+    chatTranslateModel.value = normalized;
+    LocalStorageService.instance.setValue(LocalStorageService.kChatTranslateModel, normalized);
   }
 
   /// 直播间横屏聊天侧栏宽度。

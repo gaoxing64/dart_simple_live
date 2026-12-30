@@ -41,6 +41,7 @@ class Sites {
       logo: "assets/images/Twitch.png",
       name: "Twitch",
       liveSite: RustTwitchSite(),
+      isOverseas: true,
     )
   };
 
@@ -83,6 +84,9 @@ class Site {
   /// 是否在「支持的平台」入口中隐藏（用于尚未开放完整支持的平台）。
   final bool hiddenInSupport;
 
+  /// 是否为海外平台（聊天区自动翻译默认仅在这些平台自动生效）。
+  final bool isOverseas;
+
   Site({
     required this.id,
     required this.liveSite,
@@ -90,5 +94,6 @@ class Site {
     required this.name,
     required this.iconData,
     this.hiddenInSupport = false,
+    this.isOverseas = false,
   });
 }

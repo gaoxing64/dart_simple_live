@@ -26,6 +26,7 @@ import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/models/db/follow_user_block.dart';
 import 'package:simple_live_app/models/db/history.dart';
 import 'package:simple_live_app/models/shortcut_binding.dart';
+import 'package:simple_live_app/modules/live_room/chat_translator.dart';
 import 'package:simple_live_app/modules/live_room/danmaku_content.dart';
 import 'package:simple_live_app/modules/live_room/danmaku_merge_plan.dart';
 import 'package:simple_live_app/modules/live_room/player/cdn_auto_optimizer.dart';
@@ -97,6 +98,31 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   /// 合并模式展示项：key = Rust 归一化文本 -> 聊天区那条消息（原地更新「×N」）。
   /// 与 [danmakuBuffer] 同一生命周期，换台时清空。
   final Map<String, _DanmakuMergeEntry> _mergeEntries = {};
+
+  /// 聊天区翻译协调器（按消息对象身份缓存译文状态，不改动 `livecore`）。
+  late final RoomChatTranslator chatTranslator = RoomChatTranslator(
+    siteProvider: () => site,
+    isFocusedProvider: () => !multiPlay.isActive || multiPlay.focused == this,
+    isMessageAlive: (msg) => messages.contains(msg),
+    onTranslationExpanded: () {
+      if (!disableAutoScroll.value) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => chatScrollToBottom(),
+        );
+      }
+    },
+  );
+
+  Worker? _chatTranslateLangWorker;
+  Worker? _chatTranslateModelWorker;
+
+  bool get isChatAutoTranslateActive => chatTranslator.isAutoTranslateActive;
+
+  bool toggleChatAutoTranslate() => chatTranslator.toggleAutoTranslate(recentMessages: messages);
+
+  Future<void> translateChatMessage(LiveMessage msg) => chatTranslator.translateManually(msg);
+
+  void hideChatTranslation(LiveMessage msg) => chatTranslator.hideTranslation(msg);
 
   /// 页面职责随首格转移，tileId 和播放器实例始终不变。
   bool isSecondaryTile;
@@ -764,6 +790,17 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
 
     scrollController.addListener(scrollListener);
     _initDanmakuMask();
+    if (Get.isRegistered<AppSettingsController>()) {
+      final settings = AppSettingsController.instance;
+      _chatTranslateLangWorker = ever<String>(
+        settings.chatTranslateTargetLang,
+        (_) => chatTranslator.invalidateForConfigChange(),
+      );
+      _chatTranslateModelWorker = ever<String>(
+        settings.chatTranslateModel,
+        (_) => chatTranslator.invalidateForConfigChange(),
+      );
+    }
     DanmakuEmoticonRenderer.acquireCache();
     super.onInit();
     // 批量入口预载的其余几路。放在 super.onInit() 之后，避免建格跟主格自己的初始化
@@ -838,6 +875,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       if (messages.length > _kMaxChatMessageCount && !disableAutoScroll.value) {
         messages.removeRange(0, messages.length - _kMaxChatMessageCount);
       }
+      chatTranslator.onNewMessages(filteredBatch);
+      chatTranslator.prune(messages);
 
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => chatScrollToBottom(),
@@ -910,6 +949,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       if (messages.length > _kMaxChatMessageCount && !disableAutoScroll.value) {
         messages.removeRange(0, messages.length - _kMaxChatMessageCount);
       }
+      chatTranslator.onNewMessages(newItems);
+      chatTranslator.prune(messages);
     }
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => chatScrollToBottom(),
@@ -1192,6 +1233,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
           messages.removeAt(0);
         }
         messages.add(msg);
+        chatTranslator.onNewMessages([msg]);
+        chatTranslator.prune(messages);
         WidgetsBinding.instance.addPostFrameCallback(
           (_) => chatScrollToBottom(),
         );
@@ -3254,6 +3297,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
 
     // 清除全部消息
     liveDanmaku.stop();
+    chatTranslator.reset();
     messages.clear();
     _chatEntrancePlayed.clear();
     _lastChatScrollOffset = null;
@@ -3595,6 +3639,9 @@ ${error?.stackTrace}''');
     danmakuTimer?.cancel();
     _chatScrollTimer?.cancel();
     _cancelChatFollowResume();
+    _chatTranslateLangWorker?.dispose();
+    _chatTranslateModelWorker?.dispose();
+    chatTranslator.dispose();
     HistoryService.instance.stop(roomId: historyId);
 
     liveDanmaku.stop();
