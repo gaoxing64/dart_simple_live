@@ -1,6 +1,7 @@
 import 'package:simple_live_app/modules/live_room/player/live_player_osd.dart';
 // 多开网格格子胶囊在最小合法格宽（kMultiPlayMinTileWidth = 240）下的无溢出回归测试。
 import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -90,7 +91,8 @@ Widget _testFrame(LiveRoomController tile, {bool labelsOnly = false}) => PlayerO
               page: tile,
               textStyle: null,
               compact: m.compact,
-              iconSize: m.icon),
+              iconSize: m.icon,
+            ),
     );
 
 void main() {
@@ -118,18 +120,31 @@ void main() {
     final tile = _FakeTile();
     final settings = AppSettingsController.instance;
     settings.setPlayerLayout(PlayerHost.windowed, {
-      PlayerLayoutSlot.topRight: [PlayerActionId.more]
+      PlayerLayoutSlot.topRight: [PlayerActionId.more],
     });
-    await t.pumpWidget(GetMaterialApp(
+    await t.pumpWidget(
+      GetMaterialApp(
+        navigatorObservers: [FlutterSmartDialog.observer],
+        builder: FlutterSmartDialog.init(),
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Scaffold(
-            body: Align(
-                alignment: Alignment.topLeft,
-                child: SizedBox(
-                    width: 360,
-                    height: 202.5,
-                    child: LivePlayerOsd(
-                        page: tile, target: tile, visible: true, host: PlayerHost.windowed, onInteract: () {}))))));
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 360,
+              height: 202.5,
+              child: LivePlayerOsd(
+                page: tile,
+                target: tile,
+                visible: true,
+                host: PlayerHost.windowed,
+                onInteract: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('更多'));
     await t.pumpAndSettle();
@@ -137,11 +152,16 @@ void main() {
     await t.pumpAndSettle();
     expect(tile.editingLayout.value, isTrue);
     expect(
-        t.getRect(find.byKey(const ValueKey('player-layout-surface-windowed'))), t.getRect(find.byType(LivePlayerOsd)));
+      t.getRect(find.byKey(const ValueKey('player-layout-surface-windowed'))),
+      t.getRect(find.byType(LivePlayerOsd)),
+    );
     await t.tapAt(const Offset(700, 500));
     await t.pumpAndSettle();
     expect(tile.editingLayout.value, isTrue);
-    expect(find.byKey(const ValueKey('player-layout-surface-windowed')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('player-layout-surface-windowed')),
+      findsOneWidget,
+    );
     await t.tap(find.text('完成'));
     await t.pumpAndSettle();
     expect(tile.editingLayout.value, isFalse);
@@ -150,17 +170,24 @@ void main() {
 
   testWidgets('没有收纳动作时，保留的更多按钮仍进入自定义 OSC', (t) async {
     var customized = false;
-    await t.pumpWidget(GetMaterialApp(
+    await t.pumpWidget(
+      GetMaterialApp(
+        navigatorObservers: [FlutterSmartDialog.observer],
+        builder: FlutterSmartDialog.init(),
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Scaffold(
-            body: PlayerOverflowButton(
-                host: PlayerHost.windowed,
-                target: _FakeTile(),
-                page: _FakeTile(),
-                overflow: const [],
-                menuItems: const [],
-                buttonStyle: playerActionIconStyle(),
-                onCustomize: () => customized = true))));
+          body: PlayerOverflowButton(
+            host: PlayerHost.windowed,
+            target: _FakeTile(),
+            page: _FakeTile(),
+            overflow: const [],
+            menuItems: const [],
+            buttonStyle: playerActionIconStyle(),
+            onCustomize: () => customized = true,
+          ),
+        ),
+      ),
+    );
     await t.tap(find.byTooltip('更多'));
     await t.pumpAndSettle();
     expect(find.text('自定义 OSC'), findsOneWidget);
@@ -173,74 +200,131 @@ void main() {
       for (final more in [true, false]) {
         final config = {
           PlayerLayoutSlot.topLeft: [PlayerActionId.back],
-          PlayerLayoutSlot.topRight: [PlayerActionId.screenshot, if (more) PlayerActionId.more],
-          PlayerLayoutSlot.barLeft: [PlayerActionId.playPause, PlayerActionId.refresh, PlayerActionId.danmakuSettings],
-          PlayerLayoutSlot.barRight: [PlayerActionId.quality, PlayerActionId.volume, PlayerActionId.fullscreenToggle],
+          PlayerLayoutSlot.topRight: [
+            PlayerActionId.screenshot,
+            if (more) PlayerActionId.more,
+          ],
+          PlayerLayoutSlot.barLeft: [
+            PlayerActionId.playPause,
+            PlayerActionId.refresh,
+            PlayerActionId.danmakuSettings,
+          ],
+          PlayerLayoutSlot.barRight: [
+            PlayerActionId.quality,
+            PlayerActionId.volume,
+            PlayerActionId.fullscreenToggle,
+          ],
         };
-        await t.pumpWidget(MaterialApp(
+        await t.pumpWidget(
+          MaterialApp(
             home: MediaQuery(
-                data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
-                child: Center(
-                    child: SizedBox(
-                        width: 240,
-                        height: 135,
-                        child: PlayerOsdFrame(
-                            host: host,
-                            layout: config,
-                            touchInput: true,
-                            itemBuilder: (a, s, m, l) => SizedBox(key: ValueKey(a.id))))))));
+              data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
+              child: Center(
+                child: SizedBox(
+                  width: 240,
+                  height: 135,
+                  child: PlayerOsdFrame(
+                    host: host,
+                    layout: config,
+                    touchInput: true,
+                    itemBuilder: (a, s, m, l) => SizedBox(key: ValueKey(a.id)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
         expect(t.takeException(), isNull);
         expect(find.byKey(const ValueKey(PlayerActionId.back)), findsOneWidget);
-        expect(find.byKey(const ValueKey(PlayerActionId.more)), more ? findsOneWidget : findsNothing);
-        expect(find.byType(SingleChildScrollView), more ? findsNothing : findsWidgets);
-        expect(t.getSize(find.byKey(const ValueKey(PlayerActionId.volume))).width, 40);
+        expect(
+          find.byKey(const ValueKey(PlayerActionId.more)),
+          more ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.byType(SingleChildScrollView),
+          more ? findsNothing : findsWidgets,
+        );
+        expect(
+          t.getSize(find.byKey(const ValueKey(PlayerActionId.volume))).width,
+          40,
+        );
       }
     }
   });
 
   testWidgets('多开最小尺寸下返回、更多和底部按钮均在画面内', (tester) async {
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(
+      MaterialApp(
         home: Center(
-            child: SizedBox(
-                width: 240,
-                height: 135,
-                child: PlayerOsdFrame(
-                    host: PlayerHost.tile,
-                    layout: null,
-                    tileLabel: '第 1 路',
-                    itemBuilder: (a, s, m, l) => SizedBox(key: ValueKey(a.id)))))));
-    for (final id in [PlayerActionId.back, PlayerActionId.more, PlayerActionId.volume, PlayerActionId.pick]) {
+          child: SizedBox(
+            width: 240,
+            height: 135,
+            child: PlayerOsdFrame(
+              host: PlayerHost.tile,
+              layout: null,
+              tileLabel: '第 1 路',
+              itemBuilder: (a, s, m, l) => SizedBox(key: ValueKey(a.id)),
+            ),
+          ),
+        ),
+      ),
+    );
+    for (final id in [
+      PlayerActionId.back,
+      PlayerActionId.more,
+      PlayerActionId.volume,
+      PlayerActionId.pick,
+    ]) {
       expect(find.byKey(ValueKey(id)), findsOneWidget);
-      expect(tester.getRect(find.byType(PlayerOsdFrame)).contains(tester.getCenter(find.byKey(ValueKey(id)))), isTrue);
+      expect(
+        tester.getRect(find.byType(PlayerOsdFrame)).contains(tester.getCenter(find.byKey(ValueKey(id)))),
+        isTrue,
+      );
     }
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('系统播放 HUD 存在时移除重复播放键并避开上下控制带', (tester) async {
     PlayerActionLayout? resolved;
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(
+      MaterialApp(
         home: Center(
-            child: SizedBox(
-                width: 800,
-                height: 400,
-                child: PlayerOsdFrame(
-                    host: PlayerHost.fullscreen,
-                    layout: null,
-                    systemHud: true,
-                    itemBuilder: (action, slot, metrics, layout) {
-                      resolved = layout;
-                      return SizedBox(key: ValueKey(action.id));
-                    })))));
+          child: SizedBox(
+            width: 800,
+            height: 400,
+            child: PlayerOsdFrame(
+              host: PlayerHost.fullscreen,
+              layout: null,
+              systemHud: true,
+              itemBuilder: (action, slot, metrics, layout) {
+                resolved = layout;
+                return SizedBox(key: ValueKey(action.id));
+              },
+            ),
+          ),
+        ),
+      ),
+    );
 
     expect(find.byKey(const ValueKey(PlayerActionId.playPause)), findsNothing);
-    expect(resolved!.all.map((action) => action.id), isNot(contains(PlayerActionId.playPause)));
-    expect(resolved!.overflow.map((action) => action.id), isNot(contains(PlayerActionId.playPause)));
+    expect(
+      resolved!.all.map((action) => action.id),
+      isNot(contains(PlayerActionId.playPause)),
+    );
+    expect(
+      resolved!.overflow.map((action) => action.id),
+      isNot(contains(PlayerActionId.playPause)),
+    );
 
     final frame = tester.getRect(find.byType(PlayerOsdFrame));
-    expect(tester.getCenter(find.byKey(const ValueKey(PlayerActionId.back))).dy,
-        greaterThanOrEqualTo(frame.top + frame.height * .09 - .5));
-    expect(tester.getCenter(find.byKey(const ValueKey(PlayerActionId.volume))).dy,
-        lessThanOrEqualTo(frame.bottom - frame.height * .12 + .5));
+    expect(
+      tester.getCenter(find.byKey(const ValueKey(PlayerActionId.back))).dy,
+      greaterThanOrEqualTo(frame.top + frame.height * .09 - .5),
+    );
+    expect(
+      tester.getCenter(find.byKey(const ValueKey(PlayerActionId.volume))).dy,
+      lessThanOrEqualTo(frame.bottom - frame.height * .12 + .5),
+    );
     expect(tester.takeException(), isNull);
   });
   // 页级 AppBar 那颗「更多」已并入窗口化 OSD 的 `⋮`，菜单必须列**全集**而不是
@@ -256,6 +340,8 @@ void main() {
     );
     await tester.pumpWidget(
       GetMaterialApp(
+        navigatorObservers: [FlutterSmartDialog.observer],
+        builder: FlutterSmartDialog.init(),
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Scaffold(
           body: Center(
@@ -292,7 +378,7 @@ void main() {
     expect(find.text("截图"), findsOneWidget);
     expect(find.text("弹幕设置"), findsOneWidget);
 
-    Get.back();
+    Utils.hideRightDialog();
     await tester.pump(const Duration(milliseconds: 400));
   });
 
@@ -307,12 +393,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: Center(
-            child: SizedBox(
-              width: 900,
-              child: _testFrame(tile),
-            ),
-          ),
+          body: Center(child: SizedBox(width: 900, child: _testFrame(tile))),
         ),
       ),
     );
@@ -378,11 +459,7 @@ void main() {
     final tile = _FakeTile();
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: _testFrame(tile, labelsOnly: true),
-          ),
-        ),
+        home: Scaffold(body: Center(child: _testFrame(tile, labelsOnly: true))),
       ),
     );
     await tester.pump();
@@ -390,7 +467,9 @@ void main() {
     final tooltips = tester.widgetList<Tooltip>(find.byType(Tooltip)).toList();
     expect(tooltips, hasLength(1), reason: '合并后的文字按钮只有一枚 tooltip');
     // 清晰度有默认键 Q：走 richMessage（label + 键帽）；线路没有快捷键：纯 message。
-    final quality = tooltips.singleWhere((t) => t.richMessage?.toPlainText().contains("清晰度与线路") ?? false);
+    final quality = tooltips.singleWhere(
+      (t) => t.richMessage?.toPlainText().contains("清晰度与线路") ?? false,
+    );
     expect(quality.richMessage, isNotNull);
     expect(quality.preferBelow, isFalse, reason: '底栏 tooltip 应优先向画面上方展开');
     expect(
@@ -403,10 +482,7 @@ void main() {
   testWidgets('fullscreen 臂产出的 Tooltip 带当前绑定键帽 F', (tester) async {
     final tile = _FakeTile();
     final w = buildPlayerActionItem(
-      action: PlayerAction(
-        id: PlayerActionId.fullscreenToggle,
-        title: '全屏播放',
-      ),
+      action: PlayerAction(id: PlayerActionId.fullscreenToggle, title: '全屏播放'),
       host: PlayerHost.windowed,
       target: tile,
       page: tile,
@@ -421,16 +497,17 @@ void main() {
     // _keycapText：把 WidgetSpan 的 child 单独 pump 一次，既拿到文字也证明它真能渲染）。
     final keycap = (tooltip.richMessage! as TextSpan).children!.whereType<WidgetSpan>().single.child;
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: keycap)));
-    expect(find.text('F'), findsOneWidget, reason: '键帽必须显示当前生效绑定的键（默认 fullscreen=F）');
+    expect(
+      find.text('F'),
+      findsOneWidget,
+      reason: '键帽必须显示当前生效绑定的键（默认 fullscreen=F）',
+    );
   });
 
   testWidgets('danmakuSettings 臂（无快捷键）仍是纯 message', (tester) async {
     final tile = _FakeTile();
     final w = buildPlayerActionItem(
-      action: PlayerAction(
-        id: PlayerActionId.danmakuSettings,
-        title: '弹幕设置',
-      ),
+      action: PlayerAction(id: PlayerActionId.danmakuSettings, title: '弹幕设置'),
       host: PlayerHost.windowed,
       target: tile,
       page: tile,
@@ -485,11 +562,15 @@ void main() {
       page: tile,
       textStyle: null,
     );
-    // 长按会走 invokePlayerAction → showScaleModeInfo → 底部抽屉（要 Get 的 context）。
-    await tester.pumpWidget(GetMaterialApp(
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: Scaffold(body: Center(child: w)),
-    ));
+    // 长按会走 invokePlayerAction → showScaleModeInfo（横屏 800×600 下为右侧面板）。
+    await tester.pumpWidget(
+      GetMaterialApp(
+        navigatorObservers: [FlutterSmartDialog.observer],
+        builder: FlutterSmartDialog.init(),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Scaffold(body: Center(child: w)),
+      ),
+    );
     await tester.pump();
 
     await tester.longPress(find.byType(IconButton));
@@ -499,7 +580,7 @@ void main() {
     expect(find.text("适应"), findsOneWidget, reason: '长按要展开完整列表');
     expect(tile.effectiveScaleMode, 2, reason: '长按只开列表，不能把档位也顺带切了');
 
-    Get.back();
+    Utils.hideRightDialog();
     await tester.pump(const Duration(milliseconds: 400));
   });
 
@@ -514,10 +595,14 @@ void main() {
       page: tile,
       textStyle: null,
     );
-    await tester.pumpWidget(GetMaterialApp(
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: Scaffold(body: Center(child: w)),
-    ));
+    await tester.pumpWidget(
+      GetMaterialApp(
+        navigatorObservers: [FlutterSmartDialog.observer],
+        builder: FlutterSmartDialog.init(),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Scaffold(body: Center(child: w)),
+      ),
+    );
     await tester.pump();
 
     await tester.tap(find.byType(IconButton), buttons: kSecondaryButton);
@@ -527,7 +612,7 @@ void main() {
     expect(find.text("适应"), findsOneWidget, reason: '桌面右键要展开完整列表');
     expect(tile.effectiveScaleMode, 2, reason: '右键只开列表，不能把档位也顺带切了');
 
-    Get.back();
+    Utils.hideRightDialog();
     await tester.pump(const Duration(milliseconds: 400));
   });
 
@@ -582,7 +667,10 @@ void main() {
     expect(headerHeight, lessThanOrEqualTo(52));
     // 唯一关闭入口保持 M3 最小 48dp 可点热区（byTooltip 命中的是内部 40dp 视觉圆的 Tooltip，须量 IconButton 本身）。
     final closeSize = tester.getSize(
-      find.descendant(of: find.byType(BottomSheet), matching: find.byType(IconButton)),
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(IconButton),
+      ),
     );
     expect(closeSize.width, greaterThanOrEqualTo(48));
     expect(closeSize.height, greaterThanOrEqualTo(48));
@@ -594,10 +682,24 @@ void main() {
     // 双列同屏显示全部 6 项，无需滚动。
     final customizeRect = tester.getRect(find.text('自定义 OSC'));
     final debugRect = tester.getRect(find.text('播放信息'));
-    expect(customizeRect.center.dy, moreOrLessEquals(debugRect.center.dy, epsilon: 2));
+    expect(
+      customizeRect.center.dy,
+      moreOrLessEquals(debugRect.center.dy, epsilon: 2),
+    );
     expect(debugRect.left, greaterThan(customizeRect.right));
-    for (final label in ['自定义 OSC', '播放信息', '定时关闭', '分享直播间', '复制链接', 'APP 中打开']) {
-      expect(sheetRect.contains(tester.getCenter(find.text(label))), isTrue, reason: '$label 必须在首屏可见');
+    for (final label in [
+      '自定义 OSC',
+      '播放信息',
+      '定时关闭',
+      '分享直播间',
+      '复制链接',
+      'APP 中打开',
+    ]) {
+      expect(
+        sheetRect.contains(tester.getCenter(find.text(label))),
+        isTrue,
+        reason: '$label 必须在首屏可见',
+      );
     }
 
     await tester.tap(find.text('分享直播间'));
@@ -653,7 +755,11 @@ void main() {
       expect(find.text(label), findsOneWidget);
     }
     final sheetRect = tester.getRect(find.byType(BottomSheet));
-    expect(tester.getRect(find.text('复制链接')).right, lessThan(sheetRect.center.dx), reason: '奇数项末行只剩左列');
+    expect(
+      tester.getRect(find.text('复制链接')).right,
+      lessThan(sheetRect.center.dx),
+      reason: '奇数项末行只剩左列',
+    );
 
     Get.back();
     await tester.pumpAndSettle();
@@ -706,14 +812,30 @@ void main() {
     ];
 
     // 宽度 400 < 420 阈值 → 单列。
-    await pumpCase(size: const Size(400, 393), textScale: 1.0, items: twoItems, onCustomize: null);
-    expect(tester.getRect(find.text('定时关闭')).top, greaterThan(tester.getRect(find.text('播放信息')).bottom));
+    await pumpCase(
+      size: const Size(400, 393),
+      textScale: 1.0,
+      items: twoItems,
+      onCustomize: null,
+    );
+    expect(
+      tester.getRect(find.text('定时关闭')).top,
+      greaterThan(tester.getRect(find.text('播放信息')).bottom),
+    );
     Get.back();
     await tester.pumpAndSettle();
 
     // 1.6x 以上字号（14 * 1.7 = 23.8 > 22）→ 单列。
-    await pumpCase(size: const Size(851, 393), textScale: 1.7, items: twoItems, onCustomize: null);
-    expect(tester.getRect(find.text('定时关闭')).top, greaterThan(tester.getRect(find.text('播放信息')).bottom));
+    await pumpCase(
+      size: const Size(851, 393),
+      textScale: 1.7,
+      items: twoItems,
+      onCustomize: null,
+    );
+    expect(
+      tester.getRect(find.text('定时关闭')).top,
+      greaterThan(tester.getRect(find.text('播放信息')).bottom),
+    );
     Get.back();
     await tester.pumpAndSettle();
 
@@ -748,7 +870,9 @@ void main() {
               TextButton(
                 onPressed: () => showActionMenu(
                   title: '更多',
-                  items: const [PlayerAction(id: PlayerActionId.debugInfo, title: '播放信息')],
+                  items: const [
+                    PlayerAction(id: PlayerActionId.debugInfo, title: '播放信息'),
+                  ],
                   rightPanel: false,
                   onCustomize: () {},
                   onSelect: (_) {},
@@ -899,17 +1023,34 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(tester.takeException(), isNull, reason: '${testCase.size} touch=${testCase.touch}');
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: '${testCase.size} touch=${testCase.touch}',
+      );
       final topHeight = tester.getSize(find.byKey(const ValueKey(PlayerActionId.back))).height;
       final bottomBtnHeight = tester.getSize(find.byKey(const ValueKey(PlayerActionId.volume))).height;
-      final timeShiftBar = tester.widget<LiveTimeShiftBar>(find.byType(LiveTimeShiftBar));
+      final timeShiftBar = tester.widget<LiveTimeShiftBar>(
+        find.byType(LiveTimeShiftBar),
+      );
       final bottomTotalHeight = tester.getSize(find.byType(LiveTimeShiftBar)).height;
-      expect(topHeight, 36, reason: '${testCase.size} touch=${testCase.touch} 顶栏');
-      expect(bottomBtnHeight, 36, reason: '${testCase.size} touch=${testCase.touch} 底栏');
+      expect(
+        topHeight,
+        36,
+        reason: '${testCase.size} touch=${testCase.touch} 顶栏',
+      );
+      expect(
+        bottomBtnHeight,
+        36,
+        reason: '${testCase.size} touch=${testCase.touch} 底栏',
+      );
       expect(timeShiftBar.dense, isTrue, reason: '${testCase.size} 时移栏应进入紧凑档');
       expect(bottomTotalHeight, 64, reason: '${testCase.size} 时移栏(28)+底栏(36)');
       expect(topHeight + bottomTotalHeight, 100);
-      expect((topHeight + bottomTotalHeight) / testCase.size.height, lessThan(0.5));
+      expect(
+        (topHeight + bottomTotalHeight) / testCase.size.height,
+        lessThan(0.5),
+      );
       await tester.pumpWidget(const SizedBox.shrink());
       ts.dispose();
     }
@@ -943,9 +1084,17 @@ void main() {
       );
       await tester.pump();
       expect(tester.takeException(), isNull, reason: '${testCase.size}');
-      final timeShiftBar = tester.widget<LiveTimeShiftBar>(find.byType(LiveTimeShiftBar));
-      expect(tester.getSize(find.byKey(const ValueKey(PlayerActionId.back))).height, 48);
-      expect(tester.getSize(find.byKey(const ValueKey(PlayerActionId.volume))).height, 48);
+      final timeShiftBar = tester.widget<LiveTimeShiftBar>(
+        find.byType(LiveTimeShiftBar),
+      );
+      expect(
+        tester.getSize(find.byKey(const ValueKey(PlayerActionId.back))).height,
+        48,
+      );
+      expect(
+        tester.getSize(find.byKey(const ValueKey(PlayerActionId.volume))).height,
+        48,
+      );
       expect(timeShiftBar.dense, isFalse);
       expect(tester.getSize(find.byType(LiveTimeShiftBar)).height, 96);
       await tester.pumpWidget(const SizedBox.shrink());

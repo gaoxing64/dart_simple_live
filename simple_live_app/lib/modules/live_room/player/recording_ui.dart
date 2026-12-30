@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/utils.dart';
+import 'package:simple_live_app/models/layout/live_room_panel_layout.dart';
 import 'package:simple_live_app/services/recording/recording_models.dart';
 import 'package:simple_live_app/services/recording/recording_service.dart';
 import 'package:simple_live_app/services/recording/recording_storage.dart';
@@ -46,7 +47,10 @@ Future<RecordingContentMode?> showRecordingStartChoiceDialog({
                   AppStyle.vGap4,
                   Text(
                     '主播：$anchorName · 清晰度：${qualityLabel.isNotEmpty ? qualityLabel : "当前源"}',
-                    style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                   AppStyle.vGap12,
                   RadioGroup<RecordingContentMode>(
@@ -81,18 +85,26 @@ Future<RecordingContentMode?> showRecordingStartChoiceDialog({
                     width: double.infinity,
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+                      color: scheme.surfaceContainerHighest.withValues(
+                        alpha: 0.6,
+                      ),
                       borderRadius: M3EShape.radiusMedium,
                     ),
                     child: Text(
                       '保存位置：$targetDirectory',
-                      style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                   AppStyle.vGap8,
                   Text(
                     '选择会被记住，下次点击录制直接开始；可在「播放设置 → 直播录制」中修改。',
-                    style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
@@ -226,7 +238,10 @@ class RecordingStatusBadge extends StatelessWidget {
           borderRadius: M3EShape.radiusFull,
           onTap: onTap ?? () => showRecordingControlSheet(),
           child: Container(
-            padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 8, vertical: compact ? 3 : 4),
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 6 : 8,
+              vertical: compact ? 3 : 4,
+            ),
             decoration: BoxDecoration(
               color: const Color(0xCC111111),
               borderRadius: M3EShape.radiusFull,
@@ -238,7 +253,10 @@ class RecordingStatusBadge extends StatelessWidget {
                 Container(
                   width: compact ? 6 : 7,
                   height: compact ? 6 : 7,
-                  decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+                  decoration: BoxDecoration(
+                    color: dotColor,
+                    shape: BoxShape.circle,
+                  ),
                 ),
                 const SizedBox(width: 5),
                 Flexible(
@@ -263,93 +281,133 @@ class RecordingStatusBadge extends StatelessWidget {
   }
 }
 
+bool _viewportUsesRightPanel() {
+  final ctx = Get.context;
+  return ctx != null && usesRightPanelForViewport(MediaQuery.sizeOf(ctx));
+}
+
 /// 正在录制时的控制面板（显示目标房间、段号、文件大小、弹幕状态与「停止并保存」）。
-void showRecordingControlSheet() {
+void showRecordingControlSheet({
+  bool? rightPanel,
+  double? matchWidth,
+  double? bottomSheetMaxHeight,
+}) {
   if (!Get.isRegistered<RecordingService>()) return;
   final service = RecordingService.instance;
-  Utils.showBottomSheet(
-    title: '当前录制',
-    child: Obx(() {
-      final snap = service.snapshot.value;
-      if (!snap.isActive || snap.target == null) {
-        return ListView(
-          shrinkWrap: true,
-          padding: AppStyle.edgeInsetsA16,
-          children: [
-            const Text('当前没有正在进行的录制任务。'),
-            AppStyle.vGap12,
-            FilledButton.tonal(
-              onPressed: () {
-                Get.back();
-                showRecordingsSheet();
-              },
-              child: const Text('查看已保存文件'),
-            ),
-          ],
-        );
-      }
-      final target = snap.target!;
+  final useRight = rightPanel ?? _viewportUsesRightPanel();
+  // 右侧面板之间切换走 keepSingle 原地换内容；底部抽屉要先 Get.back。
+  void openRecordings() {
+    if (!useRight) Get.back();
+    showRecordingsSheet(
+      rightPanel: useRight,
+      matchWidth: matchWidth,
+      bottomSheetMaxHeight: bottomSheetMaxHeight,
+    );
+  }
+
+  Future<void> dismiss() async {
+    if (useRight) {
+      await Utils.hideRightDialogAsync();
+    } else {
+      Get.back();
+    }
+  }
+
+  final body = Obx(() {
+    final snap = service.snapshot.value;
+    if (!snap.isActive || snap.target == null) {
       return ListView(
         shrinkWrap: true,
         padding: AppStyle.edgeInsetsA16,
         children: [
-          Text(
-            target.displayAnchor,
-            style: Get.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-          ),
-          AppStyle.vGap4,
-          Text(target.displayTitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+          const Text('当前没有正在进行的录制任务。'),
           AppStyle.vGap12,
-          _infoRow('状态', snap.state.displayLabel),
-          _infoRow('当前分段', '第 ${snap.segmentIndex.clamp(1, 999)} 段（已完成 ${snap.completedSegments.length} 段）'),
-          _infoRow('有效时长', formatRecordingDuration(snap.elapsed)),
-          _infoRow('当前大小', formatRecordingBytes(snap.currentSegmentBytes)),
-          _infoRow('封装格式', snap.container?.label ?? '待确认'),
-          _infoRow(
-            '弹幕保存',
-            snap.contentMode == RecordingContentMode.videoOnly
-                ? '仅视频（不生成 XML）'
-                : '${snap.danmakuHealth.displayLabel}（已录 ${snap.danmakuCount} 条）',
-          ),
-          if (snap.storageWarning != null) ...[
-            AppStyle.vGap8,
-            Text(
-              snap.storageWarning!,
-              style: const TextStyle(color: Colors.orangeAccent, fontSize: 12),
-            ),
-          ],
-          AppStyle.vGap16,
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () {
-                    Get.back();
-                    showRecordingsSheet();
-                  },
-                  child: const Text('查看文件'),
-                ),
-              ),
-              AppStyle.hGap12,
-              Expanded(
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFD93025),
-                    foregroundColor: Colors.white,
-                  ),
-                  onPressed: () async {
-                    Get.back();
-                    await service.stopRecording(reason: RecordingStopReason.userStopped);
-                  },
-                  child: const Text('停止并保存'),
-                ),
-              ),
-            ],
+          FilledButton.tonal(
+            onPressed: openRecordings,
+            child: const Text('查看已保存文件'),
           ),
         ],
       );
-    }),
-  );
+    }
+    final target = snap.target!;
+    return ListView(
+      shrinkWrap: true,
+      padding: AppStyle.edgeInsetsA16,
+      children: [
+        Text(
+          target.displayAnchor,
+          style: Get.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        AppStyle.vGap4,
+        Text(target.displayTitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+        AppStyle.vGap12,
+        _infoRow('状态', snap.state.displayLabel),
+        _infoRow(
+          '当前分段',
+          '第 ${snap.segmentIndex.clamp(1, 999)} 段（已完成 ${snap.completedSegments.length} 段）',
+        ),
+        _infoRow('有效时长', formatRecordingDuration(snap.elapsed)),
+        _infoRow('当前大小', formatRecordingBytes(snap.currentSegmentBytes)),
+        _infoRow('封装格式', snap.container?.label ?? '待确认'),
+        _infoRow(
+          '弹幕保存',
+          snap.contentMode == RecordingContentMode.videoOnly
+              ? '仅视频（不生成 XML）'
+              : '${snap.danmakuHealth.displayLabel}（已录 ${snap.danmakuCount} 条）',
+        ),
+        if (snap.storageWarning != null) ...[
+          AppStyle.vGap8,
+          Text(
+            snap.storageWarning!,
+            style: const TextStyle(color: Colors.orangeAccent, fontSize: 12),
+          ),
+        ],
+        AppStyle.vGap16,
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: openRecordings,
+                child: const Text('查看文件'),
+              ),
+            ),
+            AppStyle.hGap12,
+            Expanded(
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFD93025),
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () async {
+                  await dismiss();
+                  await service.stopRecording(
+                    reason: RecordingStopReason.userStopped,
+                  );
+                },
+                child: const Text('停止并保存'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  });
+  if (useRight) {
+    Utils.showRightDialog(
+      title: '当前录制',
+      width: 360,
+      matchWidth: matchWidth,
+      child: body,
+    );
+  } else {
+    Utils.showBottomSheet(
+      title: '当前录制',
+      maxHeight: bottomSheetMaxHeight,
+      child: body,
+    );
+  }
 }
 
 Widget _infoRow(String label, String value) {
@@ -359,7 +417,10 @@ Widget _infoRow(String label, String value) {
       children: [
         SizedBox(
           width: 76,
-          child: Text(label, style: const TextStyle(fontSize: 13, color: Colors.grey)),
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 13, color: Colors.grey),
+          ),
         ),
         Expanded(
           child: Text(
@@ -373,133 +434,160 @@ Widget _infoRow(String label, String value) {
 }
 
 /// App 内已保存/已恢复录像文件入口：桌面打开目录/外部播放，移动端单文件或成对导出/分享。
-void showRecordingsSheet() {
+void showRecordingsSheet({
+  bool rightPanel = false,
+  double? matchWidth,
+  double? bottomSheetMaxHeight,
+}) {
   if (!Get.isRegistered<RecordingService>()) return;
   final service = RecordingService.instance;
   final isDesktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
-  Utils.showBottomSheet(
-    title: '已保存录像',
-    child: Obx(() {
-      final items = service.savedSegments;
-      if (items.isEmpty) {
-        return ListView(
-          shrinkWrap: true,
-          padding: AppStyle.edgeInsetsA16,
-          children: [
-            const Text('暂无本次会话保存或恢复的录像文件。'),
-            if (!isDesktop) ...[
-              AppStyle.vGap8,
-              const Text(
-                '移动端录制文件保存在应用持久文档目录中，重要文件请及时导出或分享。',
-                style: TextStyle(fontSize: 12, color: Colors.grey),
-              ),
-            ],
+  final body = Obx(() {
+    final items = service.savedSegments;
+    if (items.isEmpty) {
+      return ListView(
+        shrinkWrap: true,
+        padding: AppStyle.edgeInsetsA16,
+        children: [
+          const Text('暂无本次会话保存或恢复的录像文件。'),
+          if (!isDesktop) ...[
+            AppStyle.vGap8,
+            const Text(
+              '移动端录制文件保存在应用持久文档目录中，重要文件请及时导出或分享。',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
           ],
-        );
-      }
-      return ListView.separated(
-        padding: AppStyle.edgeInsetsA12,
-        itemCount: items.length,
-        separatorBuilder: (_, __) => AppStyle.vGap8,
-        itemBuilder: (context, index) {
-          final seg = items[index];
-          final fileName = p.basename(seg.videoPath);
-          final tags = <String>[
-            seg.container.label,
-            formatRecordingDuration(seg.duration),
-            formatRecordingBytes(seg.videoBytes),
-            if (seg.hasPairedDanmaku) '含 XML(${seg.danmakuCount}条)',
-            if (seg.danmakuExpected && !seg.danmakuOk) '弹幕异常',
-            if (seg.recovered) '已恢复',
-            if (!seg.videoOk) '待处理',
-          ];
-          return Card(
-            margin: EdgeInsets.zero,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${seg.anchorName} · 第${seg.segmentIndex.toString().padLeft(3, '0')}段',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+        ],
+      );
+    }
+    return ListView.separated(
+      padding: AppStyle.edgeInsetsA12,
+      itemCount: items.length,
+      separatorBuilder: (_, __) => AppStyle.vGap8,
+      itemBuilder: (context, index) {
+        final seg = items[index];
+        final fileName = p.basename(seg.videoPath);
+        final tags = <String>[
+          seg.container.label,
+          formatRecordingDuration(seg.duration),
+          formatRecordingBytes(seg.videoBytes),
+          if (seg.hasPairedDanmaku) '含 XML(${seg.danmakuCount}条)',
+          if (seg.danmakuExpected && !seg.danmakuOk) '弹幕异常',
+          if (seg.recovered) '已恢复',
+          if (!seg.videoOk) '待处理',
+        ];
+        return Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${seg.anchorName} · 第${seg.segmentIndex.toString().padLeft(3, '0')}段',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                AppStyle.vGap4,
+                Text(
+                  fileName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12, color: Colors.grey),
+                ),
+                AppStyle.vGap4,
+                Text(
+                  tags.join(' · '),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontFeatures: kTabularFigures,
                   ),
+                ),
+                if (seg.errorMessage != null && seg.errorMessage!.isNotEmpty) ...[
                   AppStyle.vGap4,
                   Text(
-                    fileName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: Colors.grey),
-                  ),
-                  AppStyle.vGap4,
-                  Text(
-                    tags.join(' · '),
-                    style: const TextStyle(fontSize: 12, fontFeatures: kTabularFigures),
-                  ),
-                  if (seg.errorMessage != null && seg.errorMessage!.isNotEmpty) ...[
-                    AppStyle.vGap4,
-                    Text(
-                      seg.errorMessage!,
-                      style: const TextStyle(fontSize: 12, color: Colors.orangeAccent),
+                    seg.errorMessage!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Colors.orangeAccent,
                     ),
-                  ],
-                  AppStyle.vGap8,
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      if (isDesktop) ...[
-                        OutlinedButton.icon(
-                          onPressed: () async {
-                            final ok = await RecordingStorage.revealInFileManager(seg.videoPath);
-                            if (!ok) SmartDialog.showToast('无法打开目录');
-                          },
-                          icon: const Icon(Icons.folder_open_outlined, size: 16),
-                          label: const Text('打开目录'),
-                        ),
-                        FilledButton.tonalIcon(
-                          onPressed: seg.videoOk
-                              ? () async {
-                                  final ok = await RecordingStorage.openVideoExternally(seg.videoPath);
-                                  if (!ok) SmartDialog.showToast('无法用外部程序打开');
-                                }
-                              : null,
-                          icon: const Icon(Icons.play_arrow_rounded, size: 16),
-                          label: const Text('外部播放'),
-                        ),
-                      ] else ...[
-                        FilledButton.tonalIcon(
-                          onPressed: () async {
-                            final res = await service.storage.exportSegment(
-                              segment: seg,
-                              includeDanmaku: seg.hasPairedDanmaku,
-                              requestPermission: Platform.isAndroid ? Utils.checkStorgePermission : null,
-                            );
-                            SmartDialog.showToast(res.message ?? (res.allOk ? '导出成功' : '导出失败'));
-                          },
-                          icon: const Icon(Icons.save_alt_outlined, size: 16),
-                          label: Text(seg.hasPairedDanmaku ? '成对导出' : '导出视频'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: () async {
-                            final ok = await RecordingStorage.shareSegment(
-                              seg,
-                              includeDanmaku: seg.hasPairedDanmaku,
-                            );
-                            if (!ok) SmartDialog.showToast('无法调用系统分享');
-                          },
-                          icon: const Icon(Icons.share_outlined, size: 16),
-                          label: const Text('分享'),
-                        ),
-                      ],
-                    ],
                   ),
                 ],
-              ),
+                AppStyle.vGap8,
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    if (isDesktop) ...[
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final ok = await RecordingStorage.revealInFileManager(
+                            seg.videoPath,
+                          );
+                          if (!ok) SmartDialog.showToast('无法打开目录');
+                        },
+                        icon: const Icon(Icons.folder_open_outlined, size: 16),
+                        label: const Text('打开目录'),
+                      ),
+                      FilledButton.tonalIcon(
+                        onPressed: seg.videoOk
+                            ? () async {
+                                final ok = await RecordingStorage.openVideoExternally(
+                                  seg.videoPath,
+                                );
+                                if (!ok) SmartDialog.showToast('无法用外部程序打开');
+                              }
+                            : null,
+                        icon: const Icon(Icons.play_arrow_rounded, size: 16),
+                        label: const Text('外部播放'),
+                      ),
+                    ] else ...[
+                      FilledButton.tonalIcon(
+                        onPressed: () async {
+                          final res = await service.storage.exportSegment(
+                            segment: seg,
+                            includeDanmaku: seg.hasPairedDanmaku,
+                            requestPermission: Platform.isAndroid ? Utils.checkStorgePermission : null,
+                          );
+                          SmartDialog.showToast(
+                            res.message ?? (res.allOk ? '导出成功' : '导出失败'),
+                          );
+                        },
+                        icon: const Icon(Icons.save_alt_outlined, size: 16),
+                        label: Text(seg.hasPairedDanmaku ? '成对导出' : '导出视频'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final ok = await RecordingStorage.shareSegment(
+                            seg,
+                            includeDanmaku: seg.hasPairedDanmaku,
+                          );
+                          if (!ok) SmartDialog.showToast('无法调用系统分享');
+                        },
+                        icon: const Icon(Icons.share_outlined, size: 16),
+                        label: const Text('分享'),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
             ),
-          );
-        },
-      );
-    }),
-  );
+          ),
+        );
+      },
+    );
+  });
+  if (rightPanel) {
+    Utils.showRightDialog(
+      title: '已保存录像',
+      width: 380,
+      matchWidth: matchWidth,
+      child: body,
+    );
+  } else {
+    Utils.showBottomSheet(
+      title: '已保存录像',
+      maxHeight: bottomSheetMaxHeight,
+      child: body,
+    );
+  }
 }

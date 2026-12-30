@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
+import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_views.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_tooltip.dart';
@@ -90,19 +91,20 @@ class PlayerOverflowButton extends StatelessWidget {
       icon: const Icon(Icons.more_horiz, color: Colors.white),
       onPressed: () {
         onInteract?.call();
+        final layout = liveRoomPanelLayoutOf(page, context: context);
         showActionMenu(
           title: '更多',
           onCustomize: onCustomize,
           items: items,
-          rightPanel: usesRightPanelSurface(
-            host,
-            isDesktop: AppSettingsController.isDesktop,
-          ),
+          rightPanel: layout.useRightPanel,
+          matchWidth: layout.rightPanelMatchWidth,
+          bottomSheetMaxHeight: layout.bottomSheetMaxHeight,
           onSelect: (id) => invokePlayerAction(
             host: host,
             target: target,
             page: page,
             id: id,
+            context: context,
           ),
         );
       },
@@ -137,6 +139,7 @@ Widget buildPlayerActionItem({
   double iconSize = 24,
   bool compact = false,
   VoidCallback? onInteract,
+  BuildContext? context,
 }) {
   // 按钮 chrome 只由密度派生一份（底版共用，见 _iconStyleFor）；顶栏调用点不传
   // compact，拿到的就是桌面 36×36，与条带同形。
@@ -145,37 +148,36 @@ Widget buildPlayerActionItem({
     case PlayerActionId.playPause:
       // 图标与文案都跟着播放状态翻面；订阅走 controller 从 `player.stream.playing`
       // 镜像出来的 Rx（`player.state.playing` 本身不是 observable）。
-      return Obx(
-        () {
-          final playing = target.playingState.value;
-          return shortcutTooltip(
-            label: playing ? '暂停' : '播放',
-            shortcut: PlayerShortcut.playPause,
-            child: IconButton(
-              tooltip: null,
-              iconSize: iconSize,
-              style: buttonStyle,
-              // 桌面条带沿用项目图标族（Remix）；格子胶囊用 Material 表，与其它
-              // tile 动作同形。tile 宿主里这颗是 menuOnly，只影响单独构造的用例。
-              icon: Icon(
-                host == PlayerHost.tile
-                    ? (playing ? Icons.pause : Icons.play_arrow)
-                    : (playing ? Remix.pause_fill : Remix.play_fill),
-                color: Colors.white,
-              ),
-              onPressed: () {
-                onInteract?.call();
-                invokePlayerAction(
-                  host: host,
-                  target: target,
-                  page: page,
-                  id: action.id,
-                );
-              },
+      return Obx(() {
+        final playing = target.playingState.value;
+        return shortcutTooltip(
+          label: playing ? '暂停' : '播放',
+          shortcut: PlayerShortcut.playPause,
+          child: IconButton(
+            tooltip: null,
+            iconSize: iconSize,
+            style: buttonStyle,
+            // 桌面条带沿用项目图标族（Remix）；格子胶囊用 Material 表，与其它
+            // tile 动作同形。tile 宿主里这颗是 menuOnly，只影响单独构造的用例。
+            icon: Icon(
+              host == PlayerHost.tile
+                  ? (playing ? Icons.pause : Icons.play_arrow)
+                  : (playing ? Remix.pause_fill : Remix.play_fill),
+              color: Colors.white,
             ),
-          );
-        },
-      );
+            onPressed: () {
+              onInteract?.call();
+              invokePlayerAction(
+                host: host,
+                target: target,
+                page: page,
+                id: action.id,
+                context: context,
+              );
+            },
+          ),
+        );
+      });
     case PlayerActionId.danmakuToggle:
       // 开／关两个 asset 图标，是「状态」而不是「动作名」，所以不能收进 ⋮ 用通用图标。
       return Obx(
@@ -200,6 +202,7 @@ Widget buildPlayerActionItem({
               target: target,
               page: page,
               id: action.id,
+              context: context,
             ),
           ),
         ),
@@ -207,67 +210,66 @@ Widget buildPlayerActionItem({
     case PlayerActionId.quality:
     case PlayerActionId.line:
       final isQuality = action.id == PlayerActionId.quality;
-      return Obx(
-        () {
-          // 字号随宿主尺寸定（条带 24 用 15，胶囊小图标用 13），颜色固定白。
-          final labelFontSize = iconSize > 20 ? 15.0 : 13.0;
-          final rawLabel = isQuality ? target.currentQualityInfo.value : target.currentLineInfo.value;
-          final displayLabel = rawLabel.trim().isEmpty ? (isQuality ? '清晰度' : '线路') : rawLabel.trim();
-          final summary = isQuality ? target.qualityLineLabel : target.currentLineInfo.value.trim();
-          return shortcutTooltip(
-            label: isQuality
-                ? (summary.isEmpty ? '清晰度与线路' : '清晰度与线路 · $summary')
-                : (summary.isEmpty ? '切换线路' : '切换线路 · $summary'),
-            // 清晰度有默认键 `Q`（键帽由 shortcutTooltip 画）；线路没有快捷键。
-            shortcut: shortcutForAction(action.id),
-            child: TextButton(
-              style: TextButton.styleFrom(
-                textStyle: textStyle,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                minimumSize: Size(0, compact ? 30 : 36),
-              ),
-              onPressed: () {
-                onInteract?.call();
-                invokePlayerAction(
-                  host: host,
-                  target: target,
-                  page: page,
-                  id: action.id,
-                );
-              },
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // 合并入口只展示当前主读数，完整清晰度与线路摘要放到 tooltip。
-                  // 继续塞「原画 · 线路1」会在 80px 槽位内退化成「原画 ...」。
-                  Flexible(
-                    child: Text(
-                      displayLabel,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: (textStyle ?? const TextStyle()).copyWith(
-                        color: Colors.white,
-                        fontSize: labelFontSize,
-                        fontWeight: FontWeight.w600,
-                        height: 1.2,
-                      ),
+      return Obx(() {
+        // 字号随宿主尺寸定（条带 24 用 15，胶囊小图标用 13），颜色固定白。
+        final labelFontSize = iconSize > 20 ? 15.0 : 13.0;
+        final rawLabel = isQuality ? target.currentQualityInfo.value : target.currentLineInfo.value;
+        final displayLabel = rawLabel.trim().isEmpty ? (isQuality ? '清晰度' : '线路') : rawLabel.trim();
+        final summary = isQuality ? target.qualityLineLabel : target.currentLineInfo.value.trim();
+        return shortcutTooltip(
+          label: isQuality
+              ? (summary.isEmpty ? '清晰度与线路' : '清晰度与线路 · $summary')
+              : (summary.isEmpty ? '切换线路' : '切换线路 · $summary'),
+          // 清晰度有默认键 `Q`（键帽由 shortcutTooltip 画）；线路没有快捷键。
+          shortcut: shortcutForAction(action.id),
+          child: TextButton(
+            style: TextButton.styleFrom(
+              textStyle: textStyle,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              minimumSize: Size(0, compact ? 30 : 36),
+            ),
+            onPressed: () {
+              onInteract?.call();
+              invokePlayerAction(
+                host: host,
+                target: target,
+                page: page,
+                id: action.id,
+                context: context,
+              );
+            },
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 合并入口只展示当前主读数，完整清晰度与线路摘要放到 tooltip。
+                // 继续塞「原画 · 线路1」会在 80px 槽位内退化成「原画 ...」。
+                Flexible(
+                  child: Text(
+                    displayLabel,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: (textStyle ?? const TextStyle()).copyWith(
+                      color: Colors.white,
+                      fontSize: labelFontSize,
+                      fontWeight: FontWeight.w600,
+                      height: 1.2,
                     ),
                   ),
-                  const SizedBox(width: 2),
-                  Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    size: iconSize > 20 ? 18 : 16,
-                    color: const Color(0xD9FFFFFF),
-                  ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 2),
+                Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: iconSize > 20 ? 18 : 16,
+                  color: const Color(0xD9FFFFFF),
+                ),
+              ],
             ),
-          );
-        },
-      );
+          ),
+        );
+      });
     case PlayerActionId.scale:
       // 单击＝在六档里循环（一次操作换一档），长按／右键＝展开原来那份完整列表。
       // 单击**不走** `invokePlayerAction(scale)`：那条臂是「开列表」，正是这次
@@ -279,6 +281,7 @@ Widget buildPlayerActionItem({
           target: target,
           page: page,
           id: action.id,
+          context: context,
         );
       }
 
@@ -331,46 +334,46 @@ Widget buildPlayerActionItem({
               target: target,
               page: page,
               id: action.id,
+              context: context,
             ),
           ),
         ),
       );
     case PlayerActionId.fullscreenToggle:
       // 小窗态下 fullScreenState 为真，此处直接进入全屏而非调用通用 toggle 退出小窗。
-      return Obx(
-        () {
-          final pip = page.smallWindowState.value;
-          final full = page.fullScreenState.value;
-          final showExit = full && !pip;
-          // 桌面条带使用 Remix 图标，多开格子胶囊使用 Material 图标。
-          final iconData = host == PlayerHost.tile
-              ? (showExit ? Icons.fullscreen_exit : Icons.fullscreen)
-              : (showExit ? Remix.fullscreen_exit_fill : Remix.fullscreen_line);
-          return shortcutTooltip(
-            label: showExit ? '退出全屏' : '全屏播放',
-            shortcut: PlayerShortcut.fullscreen,
-            child: IconButton(
-              tooltip: null,
-              iconSize: iconSize,
-              style: buttonStyle,
-              icon: Icon(iconData, color: Colors.white),
-              onPressed: () {
-                onInteract?.call();
-                if (pip) {
-                  page.enterFullScreen();
-                } else {
-                  invokePlayerAction(
-                    host: host,
-                    target: target,
-                    page: page,
-                    id: action.id,
-                  );
-                }
-              },
-            ),
-          );
-        },
-      );
+      return Obx(() {
+        final pip = page.smallWindowState.value;
+        final full = page.fullScreenState.value;
+        final showExit = full && !pip;
+        // 桌面条带使用 Remix 图标，多开格子胶囊使用 Material 图标。
+        final iconData = host == PlayerHost.tile
+            ? (showExit ? Icons.fullscreen_exit : Icons.fullscreen)
+            : (showExit ? Remix.fullscreen_exit_fill : Remix.fullscreen_line);
+        return shortcutTooltip(
+          label: showExit ? '退出全屏' : '全屏播放',
+          shortcut: PlayerShortcut.fullscreen,
+          child: IconButton(
+            tooltip: null,
+            iconSize: iconSize,
+            style: buttonStyle,
+            icon: Icon(iconData, color: Colors.white),
+            onPressed: () {
+              onInteract?.call();
+              if (pip) {
+                page.enterFullScreen();
+              } else {
+                invokePlayerAction(
+                  host: host,
+                  target: target,
+                  page: page,
+                  id: action.id,
+                  context: context,
+                );
+              }
+            },
+          ),
+        );
+      });
     case PlayerActionId.danmakuSettings:
       // 桌面条带使用自定义弹幕设置资源图标，抽屉列表项统一走 playerActionIcon。
       return IconButton(
@@ -389,6 +392,7 @@ Widget buildPlayerActionItem({
             target: target,
             page: page,
             id: action.id,
+            context: context,
           );
         },
       );
@@ -425,6 +429,7 @@ Widget buildPlayerActionItem({
               target: target,
               page: page,
               id: action.id,
+              context: context,
             );
           },
         );
@@ -455,6 +460,7 @@ Widget buildPlayerActionItem({
               target: target,
               page: page,
               id: action.id,
+              context: context,
             );
           },
         ),

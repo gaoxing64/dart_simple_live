@@ -4,6 +4,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/live_player_osd.dart';
+import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_views.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controls.dart';
@@ -95,18 +96,23 @@ class MultiPlayTile extends StatelessWidget {
             ),
           ),
           Positioned.fill(
-              child: LivePlayerOsd(
-            page: page,
-            target: tile,
-            host: PlayerHost.tile,
-            tileIndex: index,
-            visible: chromeVisible,
-            onInteract: onInteract,
-          )),
+            child: LivePlayerOsd(
+              page: page,
+              target: tile,
+              host: PlayerHost.tile,
+              tileIndex: index,
+              visible: chromeVisible,
+              onInteract: onInteract,
+            ),
+          ),
           Positioned(
             top: 6,
             left: 8,
-            child: RecordingStatusBadge(tileId: tile.tileId, compact: true),
+            child: RecordingStatusBadge(
+              tileId: tile.tileId,
+              compact: true,
+              onTap: () => showRecordingControlPanel(controller: page, context: context),
+            ),
           ),
         ],
       ),
@@ -173,7 +179,10 @@ class MultiPlayTile extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(text, style: const TextStyle(fontSize: 12, color: Colors.white)),
+            Text(
+              text,
+              style: const TextStyle(fontSize: 12, color: Colors.white),
+            ),
             if (detail != null)
               Padding(
                 padding: const EdgeInsets.only(top: 2),

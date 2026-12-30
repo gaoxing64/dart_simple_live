@@ -1,7 +1,10 @@
 /// 四个宿主共用的动作清单和空间预算。
 library;
 
+import 'dart:ui' show Size;
+
 import 'package:flutter/foundation.dart' show immutable;
+import 'package:simple_live_app/models/layout/live_room_panel_layout.dart';
 
 enum PlayerHost { windowed, fullscreen, smallWindow, tile }
 
@@ -88,9 +91,8 @@ class PlayerAction {
 
 /// 判断该宿主的清单类弹层使用右侧面板还是底部抽屉。
 ///
-/// 桌面端全屏/小窗/多开格子使用右侧面板；窗口化（右侧已有聊天栏）与触屏设备一律使用底部抽屉。
-bool usesRightPanelSurface(PlayerHost host, {required bool isDesktop}) =>
-    isDesktop && playerHostSpec(host).usesRightPanelOnDesktop;
+/// 按视口几何统一判定（桌面与移动端一致）：横屏走右侧面板，竖屏回退底部抽屉。
+bool usesRightPanelSurface({required Size viewportSize}) => usesRightPanelForViewport(viewportSize);
 
 class PlayerActionLayout {
   const PlayerActionLayout({
@@ -133,44 +135,16 @@ const double kOverflowButtonWidth = 40;
 /// `_tierFor` 按宿主现算（`PlayerAction` 也没有 tier 字段可读），保持单一真相源。
 const List<PlayerAction> _kAllActions = [
   // 播放/暂停在刷新之前：它是条带最左那颗，刷新原先占的就是这个位置。
-  PlayerAction(
-    id: PlayerActionId.playPause,
-    title: "播放/暂停",
-  ),
-  PlayerAction(
-    id: PlayerActionId.refresh,
-    title: "刷新",
-  ),
-  PlayerAction(
-    id: PlayerActionId.danmakuSettings,
-    title: "弹幕设置",
-  ),
-  PlayerAction(
-    id: PlayerActionId.screenshot,
-    title: "截图",
-    placeInTopBar: true,
-  ),
-  PlayerAction(
-    id: PlayerActionId.record,
-    title: "录制",
-    placeInTopBar: true,
-  ),
-  PlayerAction(
-    id: PlayerActionId.pick,
-    title: "换台",
-    placeInTopBar: true,
-  ),
-  PlayerAction(
-    id: PlayerActionId.volume,
-    title: "音量",
-    rightSide: true,
-  ),
+  PlayerAction(id: PlayerActionId.playPause, title: "播放/暂停"),
+  PlayerAction(id: PlayerActionId.refresh, title: "刷新"),
+  PlayerAction(id: PlayerActionId.danmakuSettings, title: "弹幕设置"),
+  PlayerAction(id: PlayerActionId.screenshot, title: "截图", placeInTopBar: true),
+  PlayerAction(id: PlayerActionId.record, title: "录制", placeInTopBar: true),
+  PlayerAction(id: PlayerActionId.pick, title: "换台", placeInTopBar: true),
+  PlayerAction(id: PlayerActionId.volume, title: "音量", rightSide: true),
   // 触屏格子的「静音这一路」。`_available` 让它只在 `tile + 触屏` 在场，`_tierFor` 的
   // tile 分支默认档就是 menuOnly，所以它永远只出现在 `⋮` 里，不占胶囊那 224px 的宽度预算。
-  PlayerAction(
-    id: PlayerActionId.muteTile,
-    title: "静音这一路",
-  ),
+  PlayerAction(id: PlayerActionId.muteTile, title: "静音这一路"),
   PlayerAction(
     id: PlayerActionId.quality,
     title: "清晰度与线路",
@@ -194,26 +168,11 @@ const List<PlayerAction> _kAllActions = [
     title: "全屏",
     rightSide: true,
   ),
-  PlayerAction(
-    id: PlayerActionId.debugInfo,
-    title: "播放信息",
-  ),
-  PlayerAction(
-    id: PlayerActionId.autoExit,
-    title: "定时关闭",
-  ),
-  PlayerAction(
-    id: PlayerActionId.share,
-    title: "分享直播间",
-  ),
-  PlayerAction(
-    id: PlayerActionId.copyUrl,
-    title: "复制链接",
-  ),
-  PlayerAction(
-    id: PlayerActionId.openApp,
-    title: "APP 中打开",
-  ),
+  PlayerAction(id: PlayerActionId.debugInfo, title: "播放信息"),
+  PlayerAction(id: PlayerActionId.autoExit, title: "定时关闭"),
+  PlayerAction(id: PlayerActionId.share, title: "分享直播间"),
+  PlayerAction(id: PlayerActionId.copyUrl, title: "复制链接"),
+  PlayerAction(id: PlayerActionId.openApp, title: "APP 中打开"),
 ];
 
 /// 左上角标题项。**不在 [_kAllActions] 里**：它没有「动作」，也不该进 `⋮` 或宽度预算，
@@ -242,16 +201,12 @@ const PlayerAction kPlayerMoreAction = PlayerAction(
 class PlayerHostSpec {
   const PlayerHostSpec({
     required this.showsTitleByDefault,
-    required this.usesRightPanelOnDesktop,
     required this.compact,
     required this.coreActions,
   });
 
   /// 左上角默认画不画标题。
   final bool showsTitleByDefault;
-
-  /// 桌面端清单类弹层用右侧面板还是底部抽屉。
-  final bool usesRightPanelOnDesktop;
 
   /// 紧凑宿主（小窗、格子）：非 [coreActions] 一律进 `⋮`，没有 whenFits 档。
   final bool compact;
@@ -263,7 +218,6 @@ class PlayerHostSpec {
 const Map<PlayerHost, PlayerHostSpec> kPlayerHostSpecs = {
   PlayerHost.windowed: PlayerHostSpec(
     showsTitleByDefault: false,
-    usesRightPanelOnDesktop: false,
     compact: false,
     coreActions: {
       PlayerActionId.playPause,
@@ -276,7 +230,6 @@ const Map<PlayerHost, PlayerHostSpec> kPlayerHostSpecs = {
   ),
   PlayerHost.fullscreen: PlayerHostSpec(
     showsTitleByDefault: true,
-    usesRightPanelOnDesktop: true,
     compact: false,
     coreActions: {
       PlayerActionId.playPause,
@@ -289,7 +242,6 @@ const Map<PlayerHost, PlayerHostSpec> kPlayerHostSpecs = {
   ),
   PlayerHost.smallWindow: PlayerHostSpec(
     showsTitleByDefault: false,
-    usesRightPanelOnDesktop: true,
     compact: true,
     coreActions: {
       PlayerActionId.smallWindow,
@@ -301,7 +253,6 @@ const Map<PlayerHost, PlayerHostSpec> kPlayerHostSpecs = {
   ),
   PlayerHost.tile: PlayerHostSpec(
     showsTitleByDefault: false,
-    usesRightPanelOnDesktop: true,
     compact: true,
     coreActions: {
       PlayerActionId.danmakuSettings,
@@ -349,7 +300,10 @@ String playerActionTitle(PlayerActionId id) => _kActionTitles[id] ?? id.name;
 
 /// 编辑器里点击「控制项素材」时的推荐落点。
 ///
-PlayerLayoutSlot playerLayoutRecommendedSlot(PlayerHost host, PlayerActionId id) {
+PlayerLayoutSlot playerLayoutRecommendedSlot(
+  PlayerHost host,
+  PlayerActionId id,
+) {
   if (id == PlayerActionId.title || id == PlayerActionId.back) {
     return PlayerLayoutSlot.topLeft;
   }
@@ -443,8 +397,14 @@ PlayerActionLayout resolvePlayerActions({
 }) {
   final available = <PlayerActionId, PlayerAction>{
     for (final action in _kAllActions)
-      if (isPlayerActionAvailable(action.id, host,
-          hasQuality: hasQuality, hasLine: hasLine, isTouch: isTouch, canSmallWindow: canSmallWindow))
+      if (isPlayerActionAvailable(
+        action.id,
+        host,
+        hasQuality: hasQuality,
+        hasLine: hasLine,
+        isTouch: isTouch,
+        canSmallWindow: canSmallWindow,
+      ))
         action.id: action,
   };
   final slots = customLayout ??
@@ -476,18 +436,24 @@ PlayerActionLayout resolvePlayerActions({
     for (final id in slots[slot] ?? const <PlayerActionId>[]) {
       final action = available[id];
       if (action == null || !seen.add(id)) continue;
-      items.add(PlayerAction(
+      items.add(
+        PlayerAction(
           id: id,
           title: action.title,
           placeInTopBar: slot == PlayerLayoutSlot.topRight,
           rightSide: slot == PlayerLayoutSlot.barRight,
-          slotWidth: id == PlayerActionId.quality ? labelWidth : buttonWidth));
+          slotWidth: id == PlayerActionId.quality ? labelWidth : buttonWidth,
+        ),
+      );
     }
     return items;
   }
 
   final top = take(PlayerLayoutSlot.topRight);
-  final bottom = [...take(PlayerLayoutSlot.barLeft), ...take(PlayerLayoutSlot.barRight)];
+  final bottom = [
+    ...take(PlayerLayoutSlot.barLeft),
+    ...take(PlayerLayoutSlot.barRight),
+  ];
   int priority(PlayerAction action) => switch (action.id) {
         PlayerActionId.volume => 4, // 音量滑块必须锚定在画面上。
         PlayerActionId.playPause || PlayerActionId.fullscreenToggle => 3,
@@ -510,7 +476,10 @@ PlayerActionLayout resolvePlayerActions({
   }
 
   final hasBack = topLeft.contains(kPlayerBackAction);
-  fit(top, availableWidth - (hasBack ? buttonWidth : 0) - (showMore ? buttonWidth : 0));
+  fit(
+    top,
+    availableWidth - (hasBack ? buttonWidth : 0) - (showMore ? buttonWidth : 0),
+  );
   fit(bottom, availableWidth);
   return PlayerActionLayout(
     topLeft: topLeft,
@@ -520,7 +489,7 @@ PlayerActionLayout resolvePlayerActions({
     all: available.values.toList(),
     overflow: [
       for (final action in available.values)
-        if (!seen.contains(action.id)) action
+        if (!seen.contains(action.id)) action,
     ],
   );
 }

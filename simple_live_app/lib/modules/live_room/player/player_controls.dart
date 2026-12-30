@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
@@ -8,7 +9,9 @@ import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
+
 import 'live_player_osd.dart';
+
 import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_mouse_gestures.dart';
@@ -38,9 +41,7 @@ class PlayerLoadingOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     return ColoredBox(
       color: const Color(0x75000000),
-      child: Center(
-        child: M3ELoadingIndicator(size: size),
-      ),
+      child: Center(child: M3ELoadingIndicator(size: size)),
     );
   }
 }
@@ -62,14 +63,15 @@ Widget buildPlaybackOverlay(LiveRoomController controller, {double size = 48}) {
   });
 }
 
-Widget playerControls(
-  VideoState videoState,
-  LiveRoomController controller,
-) {
+Widget playerControls(VideoState videoState, LiveRoomController controller) {
   return Obx(() {
     return controller.fullScreenState.value
         ? buildFullControls(videoState, controller)
-        : _windowedControls(videoState, controller, desktop: AppSettingsController.isDesktop);
+        : _windowedControls(
+            videoState,
+            controller,
+            desktop: AppSettingsController.isDesktop,
+          );
   });
 }
 
@@ -83,17 +85,15 @@ Widget playerVideoControls(
   required bool systemManagedControls,
 }) {
   if (systemManagedControls) {
-    return const SizedBox.shrink(key: ValueKey('player-system-managed-pip-controls'));
+    return const SizedBox.shrink(
+      key: ValueKey('player-system-managed-pip-controls'),
+    );
   }
   return playerControls(videoState, controller);
 }
 
 Widget buildDragToMoveArea({required Widget child}) {
-  return (!Platform.isAndroid && !Platform.isIOS)
-      ? DragToMoveArea(
-          child: child,
-        )
-      : child;
+  return (!Platform.isAndroid && !Platform.isIOS) ? DragToMoveArea(child: child) : child;
 }
 
 /// 手势提示那块黑底圆角卡片（`gestureTipText` 非空时浮在画面正中）。
@@ -103,12 +103,20 @@ Widget buildDragToMoveArea({required Widget child}) {
 /// 移动路径的渲染与原来逐位一致。
 ///
 /// [compact] 给多开格子：每格只有一两百 px 高，18px 字号会占掉小半格。
-Widget buildPlayerCenterTip(LiveRoomController controller, {bool compact = false}) {
+Widget buildPlayerCenterTip(
+  LiveRoomController controller, {
+  bool compact = false,
+}) {
   return Container(
-    padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 18, vertical: compact ? 6 : 10),
+    padding: EdgeInsets.symmetric(
+      horizontal: compact ? 12 : 18,
+      vertical: compact ? 6 : 10,
+    ),
     decoration: BoxDecoration(
       color: const Color(0xCC1C1B1F),
-      borderRadius: BorderRadius.circular(compact ? M3EShape.medium : M3EShape.large),
+      borderRadius: BorderRadius.circular(
+        compact ? M3EShape.medium : M3EShape.large,
+      ),
     ),
     child: Text(
       controller.gestureTipText.value,
@@ -151,7 +159,11 @@ Widget _wrapDesktopMouseGestures({
   );
 }
 
-Widget _windowedControls(VideoState videoState, LiveRoomController controller, {required bool desktop}) {
+Widget _windowedControls(
+  VideoState videoState,
+  LiveRoomController controller, {
+  required bool desktop,
+}) {
   final gestures = GestureDetector(
     behavior: HitTestBehavior.translucent,
     onTap: controller.onTap,
@@ -159,22 +171,41 @@ Widget _windowedControls(VideoState videoState, LiveRoomController controller, {
     onVerticalDragStart: desktop ? null : controller.onVerticalDragStart,
     onVerticalDragUpdate: desktop ? null : controller.onVerticalDragUpdate,
     onVerticalDragEnd: desktop ? null : controller.onVerticalDragEnd,
-    child: MouseRegion(onEnter: controller.onEnter, child: const SizedBox.expand()),
+    child: MouseRegion(
+      onEnter: controller.onEnter,
+      child: const SizedBox.expand(),
+    ),
   );
-  return Stack(children: [
-    buildDanmuView(videoState, controller),
-    buildPlaybackOverlay(controller),
-    Positioned.fill(
+  return Stack(
+    children: [
+      buildDanmuView(videoState, controller),
+      buildPlaybackOverlay(controller),
+      Positioned.fill(
         child: desktop
-            ? _wrapDesktopMouseGestures(controller: controller, host: PlayerHost.windowed, child: gestures)
-            : gestures),
-    Positioned.fill(
+            ? _wrapDesktopMouseGestures(
+                controller: controller,
+                host: PlayerHost.windowed,
+                child: gestures,
+              )
+            : gestures,
+      ),
+      Positioned.fill(
         child: LivePlayerOsd(
-            host: PlayerHost.windowed, page: controller, target: controller, onInteract: controller.showControls)),
-    Obx(() =>
-        Offstage(offstage: !controller.showGestureTip.value, child: Center(child: buildPlayerCenterTip(controller)))),
-    Positioned.fill(child: buildOsdOverlay(videoState.context, controller)),
-  ]);
+          host: PlayerHost.windowed,
+          page: controller,
+          target: controller,
+          onInteract: controller.showControls,
+        ),
+      ),
+      Obx(
+        () => Offstage(
+          offstage: !controller.showGestureTip.value,
+          child: Center(child: buildPlayerCenterTip(controller)),
+        ),
+      ),
+      Positioned.fill(child: buildOsdOverlay(videoState.context, controller)),
+    ],
+  );
 }
 
 Widget buildFullControls(VideoState videoState, LiveRoomController controller) {
@@ -188,7 +219,7 @@ Widget buildFullControls(VideoState videoState, LiveRoomController controller) {
       onTap: controller.onTap,
       onDoubleTapDown: controller.onDoubleTap,
       onLongPress: () {
-        if (!controller.lockControlsState.value) showFollowUser(controller);
+        if (!controller.lockControlsState.value) showFollowUser(controller, context: videoState.context);
       },
       onVerticalDragStart: desktop ? null : controller.onVerticalDragStart,
       onVerticalDragUpdate: desktop ? null : controller.onVerticalDragUpdate,
@@ -200,29 +231,56 @@ Widget buildFullControls(VideoState videoState, LiveRoomController controller) {
       ),
     );
     return buildDragToMoveArea(
-        child: Stack(children: [
-      buildDanmuView(videoState, controller),
-      buildPlaybackOverlay(controller),
-      Positioned.fill(
-          child: desktop ? _wrapDesktopMouseGestures(controller: controller, host: host, child: gestures) : gestures),
-      Positioned.fill(
-          child: SafeArea(
-              child: LivePlayerOsd(
-                  host: host, page: controller, target: controller, onInteract: controller.showControls))),
-      if (visible && !controller.editingLayout.value)
-        Positioned.fill(
+      child: Stack(
+        children: [
+          buildDanmuView(videoState, controller),
+          buildPlaybackOverlay(controller),
+          Positioned.fill(
+            child: desktop
+                ? _wrapDesktopMouseGestures(
+                    controller: controller,
+                    host: host,
+                    child: gestures,
+                  )
+                : gestures,
+          ),
+          Positioned.fill(
             child: SafeArea(
+              child: LivePlayerOsd(
+                host: host,
+                page: controller,
+                target: controller,
+                onInteract: controller.showControls,
+              ),
+            ),
+          ),
+          if (visible && !controller.editingLayout.value)
+            Positioned.fill(
+              child: SafeArea(
                 child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            buildLockButton(controller),
-            buildLockButton(controller),
-          ]),
-        ))),
-      Obx(() =>
-          Offstage(offstage: !controller.showGestureTip.value, child: Center(child: buildPlayerCenterTip(controller)))),
-      Positioned.fill(child: buildOsdOverlay(videoState.context, controller)),
-    ]));
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      buildLockButton(controller),
+                      buildLockButton(controller),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          Obx(
+            () => Offstage(
+              offstage: !controller.showGestureTip.value,
+              child: Center(child: buildPlayerCenterTip(controller)),
+            ),
+          ),
+          Positioned.fill(
+            child: buildOsdOverlay(videoState.context, controller),
+          ),
+        ],
+      ),
+    );
   });
 }
 

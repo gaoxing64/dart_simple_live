@@ -261,6 +261,7 @@ class _PlayerShortcutsState extends State<PlayerShortcuts> {
           target: target,
           page: page,
           id: PlayerActionId.playPause,
+          context: context,
         );
 
       case PlayerShortcut.volumeUp:
@@ -331,6 +332,7 @@ class _PlayerShortcutsState extends State<PlayerShortcuts> {
             target: target,
             page: page,
             id: PlayerActionId.pick,
+            context: context,
           );
           return;
         }
@@ -354,6 +356,7 @@ class _PlayerShortcutsState extends State<PlayerShortcuts> {
             PlayerShortcut.screenshot => PlayerActionId.screenshot,
             _ => PlayerActionId.refresh,
           },
+          context: context,
         );
 
       case PlayerShortcut.quality:
@@ -369,6 +372,7 @@ class _PlayerShortcutsState extends State<PlayerShortcuts> {
           target: target,
           page: page,
           id: PlayerActionId.quality,
+          context: context,
         );
 
       case PlayerShortcut.stats:
@@ -387,6 +391,7 @@ class _PlayerShortcutsState extends State<PlayerShortcuts> {
             target: target,
             page: page,
             id: PlayerActionId.fullscreenToggle,
+            context: context,
           );
         }
 

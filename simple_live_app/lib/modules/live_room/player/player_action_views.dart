@@ -26,11 +26,8 @@ void invokePlayerAction({
   required LiveRoomController target,
   required LiveRoomController page,
   required PlayerActionId id,
+  BuildContext? context,
 }) {
-  final rightPanel = usesRightPanelSurface(
-    host,
-    isDesktop: AppSettingsController.isDesktop,
-  );
   switch (id) {
     case PlayerActionId.playPause:
       // 与键盘 `Space` 同一个语义（`PlayerShortcut.playPause`）：读的是即时状态而不是
@@ -51,18 +48,18 @@ void invokePlayerAction({
       showDanmakuSettings(
         target,
         perStreamerShield: AppSettingsController.isDesktop || host == PlayerHost.tile,
-        rightPanel: rightPanel,
+        context: context,
       );
     case PlayerActionId.screenshot:
       target.saveScreenshot();
     case PlayerActionId.record:
-      target.toggleRecording();
+      target.toggleRecording(context: context);
     case PlayerActionId.quality:
-      showQualitesInfo(target, rightPanel: rightPanel);
+      showQualitesInfo(target, context: context);
     case PlayerActionId.line:
-      showLinesInfo(target, rightPanel: rightPanel);
+      showLinesInfo(target, context: context);
     case PlayerActionId.scale:
-      showScaleModeInfo(target, rightPanel: rightPanel);
+      showScaleModeInfo(target, context: context);
     case PlayerActionId.smallWindow:
       // 移动端的小窗是系统 PiP（Android），不是桌面那套窗口级 smallWindow 状态：
       // 走 `enablePIP`，否则手机全屏顶栏那颗按钮会落进桌面的 `enterSmallWindow`
@@ -101,9 +98,9 @@ void invokePlayerAction({
         page.enterFullScreen();
       }
     case PlayerActionId.debugInfo:
-      target.showDebugInfo();
+      showDebugInfoPanel(target, context: context);
     case PlayerActionId.autoExit:
-      page.showAutoExitSheet();
+      showAutoExitPanel(page, context: context);
     case PlayerActionId.share:
       target.share();
     case PlayerActionId.copyUrl:
@@ -112,7 +109,7 @@ void invokePlayerAction({
       target.openNaviteAPP();
     case PlayerActionId.pick:
       // 换台统一打开右侧关注面板（仅全屏与多开格可用）。
-      showFollowUser(target);
+      showFollowUser(target, context: context);
     case PlayerActionId.volume:
       // 带浮层的锚定件由 renderer 直接画（见 actionableMenuItems），永远不进抽屉。
       // 这里保持 no-op：万一被误派发到非格子宿主，也绝不能拿 `VolumeTarget.tile`
@@ -137,18 +134,10 @@ void invokePlayerAction({
 
 /// 音量需要播放器内的滑块锚点。
 List<PlayerAction> actionableMenuItems(List<PlayerAction> items) {
-  return items
-      .where(
-        (item) => item.id != PlayerActionId.volume,
-      )
-      .toList();
+  return items.where((item) => item.id != PlayerActionId.volume).toList();
 }
 
-typedef _ActionMenuEntry = ({
-  IconData icon,
-  String title,
-  VoidCallback onTap,
-});
+typedef _ActionMenuEntry = ({IconData icon, String title, VoidCallback onTap});
 
 /// `⋮` 的内容：按清单顺序列出「图标 + 标题」，容器由调用方给。
 ///
@@ -165,19 +154,29 @@ void showActionMenu({
   required bool rightPanel,
   required void Function(PlayerActionId) onSelect,
   VoidCallback? onCustomize,
+  double? matchWidth,
+  double? bottomSheetMaxHeight,
 }) {
   final rows = actionableMenuItems(items);
   if (rows.isEmpty && onCustomize == null) {
     return;
   }
-  void dismiss() {
-    // 收起的是自己那块容器：右侧面板归 hideRightDialog，
-    // 底部抽屉是模态路由，只能 Get.back。
+  // 这些动作的目标也是右侧面板：不先收起，交给 keepSingle 原地换内容（先 hide 再 show 会竞态）。
+  const directPanelActions = {
+    PlayerActionId.quality,
+    PlayerActionId.line,
+    PlayerActionId.danmakuSettings,
+    PlayerActionId.scale,
+    PlayerActionId.pick,
+    PlayerActionId.debugInfo,
+  };
+  Future<void> dismissThen(VoidCallback action) async {
     if (rightPanel) {
-      Utils.hideRightDialog();
+      await Utils.hideRightDialogAsync();
     } else {
       Get.back();
     }
+    action();
   }
 
   final entries = <_ActionMenuEntry>[
@@ -185,22 +184,21 @@ void showActionMenu({
       (
         icon: Icons.dashboard_customize_outlined,
         title: '自定义 OSC',
-        onTap: () {
-          dismiss();
-          onCustomize();
-        },
+        onTap: () => dismissThen(onCustomize),
       ),
     for (final item in rows)
       (
         icon: playerActionIcon(item.id),
         title: item.title,
         onTap: () {
-          dismiss();
-          onSelect(item.id);
+          if (rightPanel && directPanelActions.contains(item.id)) {
+            onSelect(item.id);
+          } else {
+            dismissThen(() => onSelect(item.id));
+          }
         },
       ),
   ];
-
   if (rightPanel) {
     final list = ListView(
       padding: EdgeInsets.zero,
@@ -213,11 +211,12 @@ void showActionMenu({
           ),
       ],
     );
-    Utils.showRightDialog(title: title, child: list);
+    Utils.showRightDialog(title: title, matchWidth: matchWidth, child: list);
     return;
   }
   Utils.showBottomSheet(
     title: title,
+    maxHeight: bottomSheetMaxHeight,
     child: _ActionMenuBottomSheetBody(entries: entries),
   );
 }
@@ -242,7 +241,9 @@ class _ActionMenuBottomSheetBody extends StatelessWidget {
             itemBuilder: (context, index) {
               final entry = entries[index];
               return ListTile(
-                shape: const RoundedRectangleBorder(borderRadius: M3EShape.radiusLarge),
+                shape: const RoundedRectangleBorder(
+                  borderRadius: M3EShape.radiusLarge,
+                ),
                 leading: Icon(entry.icon),
                 title: Text(entry.title),
                 onTap: entry.onTap,
@@ -284,11 +285,7 @@ class _ActionMenuBottomSheetBody extends StatelessWidget {
       contentPadding: const EdgeInsets.symmetric(horizontal: 12),
       horizontalTitleGap: 10,
       leading: Icon(entry.icon, size: 20),
-      title: Text(
-        entry.title,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
+      title: Text(entry.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       onTap: entry.onTap,
     );
   }
@@ -382,10 +379,7 @@ List<PopupMenuEntry<FollowUser>> followPickMenuItems(
     return const [
       AppPopupMenuItem<FollowUser>(
         enabled: false,
-        child: SizedBox(
-          width: 220,
-          child: Text("关注列表里没有正在直播的主播"),
-        ),
+        child: SizedBox(width: 220, child: Text("关注列表里没有正在直播的主播")),
       ),
     ];
   }
@@ -459,7 +453,11 @@ abstract final class PlayerActionDispatcher {
         PlayerHost.tile => '关闭这一路',
       };
 
-  static void back(PlayerHost host, LiveRoomController page, LiveRoomController target) {
+  static void back(
+    PlayerHost host,
+    LiveRoomController page,
+    LiveRoomController target,
+  ) {
     switch (host) {
       case PlayerHost.windowed:
         final rec = Get.isRegistered<RecordingService>() ? RecordingService.instance : null;

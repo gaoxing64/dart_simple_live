@@ -14,63 +14,145 @@
 library;
 
 import 'dart:io';
+
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
+import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
+import 'package:simple_live_app/models/layout/live_room_panel_layout.dart';
+import 'package:simple_live_app/models/layout/multi_play_layout.dart';
+import 'package:simple_live_app/models/shortcut_binding.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
+import 'package:simple_live_app/modules/live_room/player/player_shortcut_dismiss.dart';
+import 'package:simple_live_app/modules/live_room/player/recording_ui.dart';
 import 'package:simple_live_app/services/follow_service.dart';
 import 'package:simple_live_app/widgets/desktop_refresh_button.dart';
 import 'package:simple_live_app/widgets/follow_user_item.dart';
 import 'package:simple_live_app/widgets/m3e_loading_indicator.dart';
 
-/// [rightPanel]＝这份清单开成右侧面板还是底部抽屉（判据在调用方，见文件头约定）。
-/// 默认 true：移动横屏全屏与桌面全屏／小窗／格子都吃默认，只有桌面窗口化显式传 false。
-void showLinesInfo(LiveRoomController controller, {bool rightPanel = true}) =>
-    showQualityLineInfo(controller, rightPanel: rightPanel);
+/// 按当前视口几何算出面板容器形态（桌面与移动端同一口径）。
+///
+/// [context] 缺省时回退 `Get.context`；两者都没有（测试环境）时按底部抽屉处理。
+LiveRoomPanelLayout liveRoomPanelLayoutOf(
+  LiveRoomController? controller, {
+  BuildContext? context,
+}) {
+  final ctx = context ?? Get.context;
+  if (ctx == null) {
+    return const LiveRoomPanelLayout(useRightPanel: false);
+  }
+  final media = MediaQuery.of(ctx);
+  final page = controller?.multiPlay.page;
+  final sidebarWidth = Get.isRegistered<AppSettingsController>()
+      ? AppSettingsController.instance.roomSidebarWidth.value
+      : kMultiPlayChromeWidth;
+  return resolveLiveRoomPanelLayout(
+    viewportSize: media.size,
+    topPadding: media.padding.top,
+    fullScreen: page?.fullScreenState.value ?? false,
+    sidebarVisible: page?.sidebarVisible.value ?? false,
+    desiredSidebarWidth: sidebarWidth,
+    multiPlayRows: (controller?.multiPlay.isActive ?? false) ? controller!.multiPlay.slots.length : 1,
+  );
+}
 
-void showQualitesInfo(LiveRoomController controller, {bool rightPanel = true}) =>
-    showQualityLineInfo(controller, rightPanel: rightPanel);
-
-/// 清晰度与线路共用一个面板，内部按两个分区分别选择。
-void showQualityLineInfo(LiveRoomController controller, {bool rightPanel = true}) {
-  if (controller.isVertical.value || !rightPanel) {
-    controller.showQualityLineSheet();
+/// 直播间所有弹层的统一容器入口：横屏右侧面板，竖屏限高底部抽屉。
+///
+/// 右侧面板走 keepSingle：面板之间切换是原地换内容，不要先 hide 再 show。
+void showLiveRoomPanel({
+  LiveRoomController? controller,
+  required String title,
+  required Widget Function(VoidCallback dismiss) builder,
+  double rightPanelWidth = 360,
+  BuildContext? context,
+  bool? rightPanel,
+  PlayerShortcut? bottomSheetDismissShortcut,
+}) {
+  final layout = liveRoomPanelLayoutOf(controller, context: context);
+  final useRight = rightPanel ?? layout.useRightPanel;
+  if (useRight) {
+    Utils.showRightDialog(
+      title: title,
+      width: rightPanelWidth,
+      matchWidth: layout.rightPanelMatchWidth,
+      child: builder(Utils.hideRightDialog),
+    );
     return;
   }
-  Utils.showRightDialog(
+  Widget body = builder(Get.back);
+  if (bottomSheetDismissShortcut != null) {
+    body = dismissOnShortcut(bottomSheetDismissShortcut, body);
+  }
+  Utils.showBottomSheet(
+    title: title,
+    maxHeight: layout.bottomSheetMaxHeight,
+    child: body,
+  );
+}
+
+bool _useRight(
+  LiveRoomController controller,
+  BuildContext? context,
+  bool? rightPanel,
+) =>
+    rightPanel ?? liveRoomPanelLayoutOf(controller, context: context).useRightPanel;
+
+void showLinesInfo(
+  LiveRoomController controller, {
+  BuildContext? context,
+  bool? rightPanel,
+}) =>
+    showQualityLineInfo(controller, context: context, rightPanel: rightPanel);
+
+void showQualitesInfo(
+  LiveRoomController controller, {
+  BuildContext? context,
+  bool? rightPanel,
+}) =>
+    showQualityLineInfo(controller, context: context, rightPanel: rightPanel);
+
+/// 清晰度与线路共用一个面板，内部按两个分区分别选择。
+void showQualityLineInfo(
+  LiveRoomController controller, {
+  BuildContext? context,
+  bool? rightPanel,
+}) {
+  showLiveRoomPanel(
+    controller: controller,
     title: kQualityPanelTitle,
-    width: 360,
-    child: controller.buildQualityLineList(onDismiss: Utils.hideRightDialog),
+    rightPanelWidth: 360,
+    context: context,
+    rightPanel: rightPanel,
+    bottomSheetDismissShortcut: PlayerShortcut.quality,
+    builder: (dismiss) => controller.buildQualityLineList(onDismiss: dismiss),
   );
 }
 
 /// 弹幕设置弹层。
 ///
-/// [perStreamerShield] 控制是否展示按主播屏蔽入口（桌面与多开格子为 true，移动端单画面为 false）；
-/// [rightPanel] 控制容器形态，竖屏主播或非右侧面板宿主统一走底部抽屉并透传 [perStreamerShield]。
+/// [perStreamerShield] 控制是否展示按主播屏蔽入口（桌面与多开格子为 true，移动端单画面为 false）。
 void showDanmakuSettings(
   LiveRoomController controller, {
   bool perStreamerShield = false,
-  bool rightPanel = true,
+  BuildContext? context,
+  bool? rightPanel,
 }) {
-  if (controller.isVertical.value || !rightPanel) {
-    controller.showDanmuSettingsSheet(perStreamerShield: perStreamerShield);
-    return;
-  }
-  Utils.showRightDialog(
+  final useRight = _useRight(controller, context, rightPanel);
+  showLiveRoomPanel(
+    controller: controller,
     title: "弹幕设置",
-    width: 400,
-    child: ListView(
+    rightPanelWidth: 400,
+    context: context,
+    rightPanel: useRight,
+    builder: (dismiss) => ListView(
       padding: AppStyle.edgeInsetsA12,
       children: [
-        // 本体向 controller 取（与画面尺寸那条同一个约定）：抽屉版此前自己抄了一份
-        // `DanmuSettingsView`，少抄的正是 `onTapDanmuShield`——桌面从条带/⋮ 进弹幕
-        // 设置就再也点不到「关键词屏蔽」这条入口了。收起的是抽屉本身，所以给
-        // hideRightDialog 而不是 `Get.back`。
+        // 右侧面板里再开屏蔽面板是 keepSingle 原地换内容，不先收起；底部抽屉则要先 Get.back。
         controller.buildDanmuSettingsBody(
-          onDismiss: Utils.hideRightDialog,
+          onDismiss: useRight ? () {} : dismiss,
           perStreamerShield: perStreamerShield,
         ),
       ],
@@ -78,47 +160,129 @@ void showDanmakuSettings(
   );
 }
 
-void showPlayerSettings(LiveRoomController controller) {
-  if (controller.isVertical.value) {
-    controller.showPlayerSettingsSheet();
-    return;
-  }
-  Utils.showRightDialog(
-    title: "设置",
-    width: 320,
-    child: ListView(
+void showPlayerSettings(
+  LiveRoomController controller, {
+  BuildContext? context,
+  bool? rightPanel,
+}) =>
+    showScaleModeInfo(controller, context: context, rightPanel: rightPanel);
+
+/// 「画面尺寸」弹层。
+void showScaleModeInfo(
+  LiveRoomController controller, {
+  BuildContext? context,
+  bool? rightPanel,
+}) {
+  showLiveRoomPanel(
+    controller: controller,
+    title: controller.scaleModeSheetTitle,
+    rightPanelWidth: 320,
+    context: context,
+    rightPanel: rightPanel,
+    builder: (_) => ListView(
       padding: AppStyle.edgeInsetsV12,
-      children: [
-        Padding(
-          padding: AppStyle.edgeInsetsH16,
-          child: Text(
-            "画面尺寸",
-            style: Get.textTheme.titleMedium,
-          ),
-        ),
-        // 复用 controller 的单选列表本体（包含多开按格写入逻辑）。
-        controller.buildScaleModeRadioList(),
-      ],
+      children: [controller.buildScaleModeRadioList()],
     ),
   );
 }
 
-/// 「画面尺寸」弹层：桌面窗口化或竖屏主播走底部抽屉，其余桌面宿主走右侧面板。
-void showScaleModeInfo(
+/// 播放信息。
+void showDebugInfoPanel(
   LiveRoomController controller, {
-  bool rightPanel = true,
+  BuildContext? context,
+  bool? rightPanel,
 }) {
-  if (controller.isVertical.value || !rightPanel) {
-    controller.showPlayerSettingsSheet();
+  showLiveRoomPanel(
+    controller: controller,
+    title: "播放信息",
+    rightPanelWidth: 360,
+    context: context,
+    rightPanel: rightPanel,
+    builder: (_) => controller.buildDebugInfoBody(),
+  );
+}
+
+/// 定时关闭（会话级，副格入口直接忽略）。
+void showAutoExitPanel(
+  LiveRoomController controller, {
+  BuildContext? context,
+  bool? rightPanel,
+}) {
+  if (controller.isSecondaryTile) {
     return;
   }
-  Utils.showRightDialog(
-    title: controller.scaleModeSheetTitle,
-    width: 320,
-    child: ListView(
-      padding: AppStyle.edgeInsetsV12,
-      children: [controller.buildScaleModeRadioList()],
-    ),
+  if (AppSettingsController.instance.autoExitEnable.value && !controller.delayAutoExit.value) {
+    SmartDialog.showToast("已设置了全局定时关闭");
+    return;
+  }
+  showLiveRoomPanel(
+    controller: controller,
+    title: "定时关闭",
+    rightPanelWidth: 340,
+    context: context,
+    rightPanel: rightPanel,
+    builder: (_) => controller.buildAutoExitBody(),
+  );
+}
+
+/// 当前主播弹幕／用户屏蔽。
+void showFollowBlockShieldPanel(
+  LiveRoomController controller, {
+  bool blockWords = true,
+  BuildContext? context,
+  bool? rightPanel,
+}) {
+  showLiveRoomPanel(
+    controller: controller,
+    title: "当前主播${blockWords ? "弹幕" : "用户"}屏蔽",
+    rightPanelWidth: 360,
+    context: context,
+    rightPanel: rightPanel,
+    builder: (_) => controller.buildFollowBlockShieldBody(blockWords: blockWords),
+  );
+}
+
+/// 自定义画面比例。
+void showAspectRatioPanel(
+  LiveRoomController controller, {
+  BuildContext? context,
+  bool? rightPanel,
+}) {
+  showLiveRoomPanel(
+    controller: controller,
+    title: "自定义缩放比例",
+    rightPanelWidth: 340,
+    context: context,
+    rightPanel: rightPanel,
+    builder: (dismiss) => controller.buildAspectRatioBody(onDismiss: dismiss),
+  );
+}
+
+/// 当前录制控制面板。
+void showRecordingControlPanel({
+  LiveRoomController? controller,
+  BuildContext? context,
+  bool? rightPanel,
+}) {
+  final layout = liveRoomPanelLayoutOf(controller, context: context);
+  showRecordingControlSheet(
+    rightPanel: rightPanel ?? layout.useRightPanel,
+    matchWidth: layout.rightPanelMatchWidth,
+    bottomSheetMaxHeight: layout.bottomSheetMaxHeight,
+  );
+}
+
+/// 已保存录像列表。
+void showRecordingsPanel({
+  LiveRoomController? controller,
+  BuildContext? context,
+  bool? rightPanel,
+}) {
+  final layout = liveRoomPanelLayoutOf(controller, context: context);
+  showRecordingsSheet(
+    rightPanel: rightPanel ?? layout.useRightPanel,
+    matchWidth: layout.rightPanelMatchWidth,
+    bottomSheetMaxHeight: layout.bottomSheetMaxHeight,
   );
 }
 
@@ -133,16 +297,19 @@ const String kQualityPanelTitle = "清晰度与线路";
 
 /// 换台/关注列表面板（全屏与多开格使用，窗口化无此入口）。
 /// 行点击走 `resetRoom` 替换当前这一路，与 `showFollowUserSheet` 的多开加入语义区分。
-void showFollowUser(LiveRoomController controller) {
-  if (controller.isVertical.value) {
-    controller.showFollowUserSheet();
-    return;
-  }
-
-  Utils.showRightDialog(
+void showFollowUser(
+  LiveRoomController controller, {
+  BuildContext? context,
+  bool? rightPanel,
+}) {
+  showLiveRoomPanel(
+    controller: controller,
     title: kFollowUserPanelTitle,
-    width: 400,
-    child: Obx(
+    rightPanelWidth: 400,
+    context: context,
+    rightPanel: rightPanel,
+    bottomSheetDismissShortcut: PlayerShortcut.pick,
+    builder: (dismiss) => Obx(
       () => Stack(
         children: [
           RefreshIndicator(
@@ -156,7 +323,7 @@ void showFollowUser(LiveRoomController controller) {
                     item: item,
                     playing: controller.rxSite.value.id == item.siteId && controller.rxRoomId.value == item.roomId,
                     onTap: () {
-                      Utils.hideRightDialog();
+                      dismiss();
                       controller.confirmAndResetRoom(
                         Sites.allSites[item.siteId]!,
                         item.roomId,
@@ -171,9 +338,7 @@ void showFollowUser(LiveRoomController controller) {
           // 空列表不等于「没人播」，先给加载反馈，别让人以为关注丢了。
           if (FollowService.instance.updating.value && FollowService.instance.liveList.isEmpty)
             const Positioned.fill(
-              child: IgnorePointer(
-                child: Center(child: M3ELoadingIndicator()),
-              ),
+              child: IgnorePointer(child: Center(child: M3ELoadingIndicator())),
             ),
           if (Platform.isLinux || Platform.isWindows || Platform.isMacOS)
             Positioned(

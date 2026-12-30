@@ -16,6 +16,8 @@ import 'package:get/get.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/app/utils/permission_handler.dart';
+import 'package:simple_live_app/models/layout/live_room_panel_layout.dart';
+import 'package:simple_live_app/widgets/settings/settings_number.dart';
 import 'package:simple_live_app/requests/common_request.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
@@ -50,9 +52,7 @@ class Utils {
       AlertDialog(
         title: Text(title),
         content: Container(
-          constraints: const BoxConstraints(
-            maxHeight: 400,
-          ),
+          constraints: const BoxConstraints(maxHeight: 400),
           child: SingleChildScrollView(
             child: Padding(
               padding: AppStyle.edgeInsetsV8,
@@ -80,8 +80,12 @@ class Utils {
   /// - `content` 内容
   /// - `title` 弹窗标题
   /// - `confirm` 确认按钮内容，留空为确定
-  static Future<bool> showMessageDialog(String content,
-      {String title = '', String confirm = '', bool selectable = false}) async {
+  static Future<bool> showMessageDialog(
+    String content, {
+    String title = '',
+    String confirm = '',
+    bool selectable = false,
+  }) async {
     FocusManager.instance.primaryFocus?.unfocus();
     var result = await Get.dialog(
       AlertDialog(
@@ -121,7 +125,14 @@ class Utils {
     required Widget child,
     double width = 320,
     bool useSystem = false,
+    double? matchWidth,
+    double maxViewportFraction = kRightPanelMaxViewportFraction,
   }) {
+    // 仅在输入框获焦时收起软键盘，避免抢走 PlayerShortcuts 的键盘焦点（否则 Q/G 再按收不起来）。
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus?.context?.widget is EditableText) {
+      focus?.unfocus();
+    }
     // 记住此刻挂着的是哪块面板：右侧面板走 keepSingle，同一时刻至多一块。
     // 换内容时新的 showRightDialog 会先改写这里，所以它永远描述当前那块。
     _rightDialogTitle = title;
@@ -161,58 +172,86 @@ class Utils {
       animationTime: const Duration(milliseconds: 200),
       builder: (context) {
         final scheme = Theme.of(context).colorScheme;
+        final mediaQuery = MediaQuery.of(context);
+        final rightInset = mediaQuery.padding.right;
+        final bottomInset = mediaQuery.viewInsets.bottom;
+        final panelWidth = resolveRightPanelWidth(
+          preferredWidth: width,
+          viewportWidth: mediaQuery.size.width,
+          rightInset: rightInset,
+          matchWidth: matchWidth,
+          maxViewportFraction: maxViewportFraction,
+        );
         return Material(
           color: scheme.surfaceContainerHigh,
+          elevation: 6,
+          shadowColor: Colors.black38,
           borderRadius: const BorderRadius.horizontal(
             left: Radius.circular(M3EShape.largeIncreased),
           ),
           clipBehavior: Clip.antiAlias,
-          child: SizedBox(
-            width: width + MediaQuery.of(context).padding.right,
-            child: Padding(
-              padding: EdgeInsets.only(
-                right: MediaQuery.of(context).padding.right,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(
+                left: BorderSide(
+                  color: scheme.outlineVariant.withValues(alpha: 0.35),
+                ),
               ),
-              child: SafeArea(
-                left: false,
-                right: false,
-                child: MediaQuery(
-                  data: const MediaQueryData(padding: EdgeInsets.zero),
-                  child: Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 6, 12, 6),
-                        child: Row(
-                          children: [
-                            IconButton(
-                              style: AppStyle.iconButtonStyle(scheme),
-                              tooltip: "返回",
-                              onPressed: () {
-                                SmartDialog.dismiss(status: SmartStatus.allCustom).then(
-                                  (value) => onDismiss?.call(),
-                                );
-                              },
-                              icon: const Icon(Icons.arrow_back_rounded),
+            ),
+            child: SizedBox(
+              width: panelWidth,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: mediaQuery.padding.top,
+                  right: rightInset,
+                  bottom: bottomInset > 0 ? bottomInset : mediaQuery.padding.bottom,
+                ),
+                // 只去掉已被上面 Padding 消化的安全区与键盘，保留 size / textScaler 等上下文。
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  removeBottom: true,
+                  removeLeft: true,
+                  removeRight: true,
+                  child: MediaQuery.removeViewInsets(
+                    context: context,
+                    removeBottom: true,
+                    child: SettingsNumberSliderScope(
+                      inline: true,
+                      child: Column(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 6, 12, 6),
+                            child: Row(
+                              children: [
+                                IconButton(
+                                  style: AppStyle.iconButtonStyle(scheme),
+                                  tooltip: "返回",
+                                  onPressed: () {
+                                    SmartDialog.dismiss(
+                                      status: SmartStatus.allCustom,
+                                    ).then((value) => onDismiss?.call());
+                                  },
+                                  icon: const Icon(Icons.arrow_back_rounded),
+                                ),
+                                AppStyle.hGap4,
+                                Expanded(
+                                  child: Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style:
+                                        Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                              ],
                             ),
-                            AppStyle.hGap4,
-                            Expanded(
-                              child: Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                          const Divider(height: 1),
+                          Expanded(child: child),
+                        ],
                       ),
-                      const Divider(height: 1),
-                      Expanded(
-                        child: child,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -221,6 +260,12 @@ class Utils {
         );
       },
     );
+  }
+
+  /// 关闭右侧面板并等待关闭完成（随后要开别的容器时用，避免与新的 show 竞态）。
+  static Future<void> hideRightDialogAsync() async {
+    _rightDialogTitle = null;
+    await SmartDialog.dismiss(status: SmartStatus.allCustom);
   }
 
   static void hideRightDialog() {
@@ -256,6 +301,7 @@ class Utils {
     required String title,
     required Widget child,
     double maxWidth = 600,
+    double? maxHeight,
   }) async {
     FocusManager.instance.primaryFocus?.unfocus();
     var result = await showModalBottomSheet(
@@ -263,9 +309,7 @@ class Utils {
       showDragHandle: false,
       isScrollControlled: true,
       useSafeArea: true,
-      constraints: BoxConstraints(
-        maxWidth: maxWidth,
-      ),
+      constraints: BoxConstraints(maxWidth: maxWidth),
       builder: (sheetContext) {
         final theme = Theme.of(sheetContext);
         final scheme = theme.colorScheme;
@@ -277,18 +321,29 @@ class Utils {
             final mediaQuery = MediaQuery.of(context);
             final viewInsetsBottom = mediaQuery.viewInsets.bottom;
             final baseHeight = constraints.hasBoundedHeight ? constraints.maxHeight : mediaQuery.size.height;
-            final availableHeight = (baseHeight - viewInsetsBottom).clamp(0.0, baseHeight);
+            final availableHeight = (baseHeight - viewInsetsBottom).clamp(
+              0.0,
+              baseHeight,
+            );
             final compact = baseHeight < kCompactBottomSheetHeight;
-            final maxHeight = viewInsetsBottom > 0
+            final defaultMaxHeight = viewInsetsBottom > 0
                 ? availableHeight
                 : availableHeight * (compact ? kCompactBottomSheetMaxHeightRatio : kDefaultBottomSheetMaxHeightRatio);
+            final effectiveMaxHeight = (maxHeight != null && viewInsetsBottom == 0)
+                ? math.min(
+                    defaultMaxHeight,
+                    maxHeight.clamp(0.0, availableHeight),
+                  )
+                : defaultMaxHeight;
             final dragHandle = ExcludeSemantics(
               child: Container(
                 width: dragHandleSize.width,
                 height: dragHandleSize.height,
                 decoration: BoxDecoration(
                   color: dragHandleColor,
-                  borderRadius: BorderRadius.circular(dragHandleSize.height / 2),
+                  borderRadius: BorderRadius.circular(
+                    dragHandleSize.height / 2,
+                  ),
                 ),
               ),
             );
@@ -308,14 +363,19 @@ class Utils {
                         child: dragHandle,
                       ),
                       ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+                        constraints: const BoxConstraints(
+                          minHeight: kMinInteractiveDimension,
+                        ),
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
                           child: Row(
                             children: [
                               Expanded(
                                 child: Padding(
-                                  padding: const EdgeInsets.only(top: 9, bottom: 2),
+                                  padding: const EdgeInsets.only(
+                                    top: 9,
+                                    bottom: 2,
+                                  ),
                                   child: Text(
                                     title,
                                     maxLines: 1,
@@ -369,7 +429,7 @@ class Utils {
             return Padding(
               padding: EdgeInsets.only(bottom: viewInsetsBottom),
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: maxHeight),
+                constraints: BoxConstraints(maxHeight: effectiveMaxHeight),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -408,7 +468,9 @@ class Utils {
     TextValidate? validate,
   }) async {
     FocusManager.instance.primaryFocus?.unfocus();
-    final TextEditingController textEditingController = TextEditingController(text: content);
+    final TextEditingController textEditingController = TextEditingController(
+      text: content,
+    );
     void submit() {
       if (validate != null && !validate(textEditingController.text)) {
         return;
@@ -426,9 +488,7 @@ class Utils {
             textInputAction: TextInputAction.done,
             autocorrect: false,
             onSubmitted: (_) => submit(),
-            decoration: InputDecoration(
-              hintText: hintText ?? title,
-            ),
+            decoration: InputDecoration(hintText: hintText ?? title),
             autofocus: true,
           ),
         ),
@@ -516,15 +576,11 @@ class Utils {
             actions: [
               TextButton(
                 onPressed: Get.back,
-                child: Text(
-                  cancel.isEmpty ? '取消' : cancel,
-                ),
+                child: Text(cancel.isEmpty ? '取消' : cancel),
               ),
               FilledButton(
                 onPressed: submit,
-                child: Text(
-                  confirm.isEmpty ? '确定' : confirm,
-                ),
+                child: Text(confirm.isEmpty ? '确定' : confirm),
               ),
             ],
           );
@@ -554,10 +610,7 @@ class Utils {
             child: Column(
               children: contents
                   .map(
-                    (e) => RadioListTile<T>(
-                      title: Text(e.toString()),
-                      value: e,
-                    ),
+                    (e) => RadioListTile<T>(title: Text(e.toString()), value: e),
                   )
                   .toList(),
             ),
@@ -578,13 +631,7 @@ class Utils {
         title: title ?? const Text("帮助"),
         scrollable: true,
         content: SingleChildScrollView(child: ListBody(children: content)),
-        actions: actions ??
-            [
-              TextButton(
-                onPressed: Get.back,
-                child: const Text("确定"),
-              ),
-            ],
+        actions: actions ?? [TextButton(onPressed: Get.back, child: const Text("确定"))],
       ),
     );
     return result;
@@ -689,9 +736,7 @@ class Utils {
                   AppStyle.hGap12,
                   Expanded(
                     child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        elevation: 0,
-                      ),
+                      style: ElevatedButton.styleFrom(elevation: 0),
                       onPressed: () {
                         launchUrlString(
                           versionInfo.downloadUrl,
@@ -746,9 +791,7 @@ class Utils {
       if (status.isGranted) {
         return true;
       } else {
-        SmartDialog.showToast(
-          "请授予相册访问权限",
-        );
+        SmartDialog.showToast("请授予相册访问权限");
         return false;
       }
     } catch (e) {
@@ -778,9 +821,7 @@ class Utils {
       if (status.isGranted) {
         return true;
       } else {
-        SmartDialog.showToast(
-          "请授予文件访问权限",
-        );
+        SmartDialog.showToast("请授予文件访问权限");
         return false;
       }
     } catch (e) {
@@ -915,10 +956,7 @@ class TextEditItem {
 }
 
 class _BottomSheetCompactScope extends InheritedWidget {
-  const _BottomSheetCompactScope({
-    required this.compact,
-    required super.child,
-  });
+  const _BottomSheetCompactScope({required this.compact, required super.child});
 
   final bool compact;
 

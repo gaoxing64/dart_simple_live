@@ -36,6 +36,7 @@ import 'package:simple_live_app/modules/live_room/player/live_time_shift.dart';
 import 'package:simple_live_app/modules/live_room/player/playback_http_headers.dart';
 import 'package:simple_live_app/modules/live_room/player/mpv_time_shift.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controller.dart';
+import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.dart';
 import 'package:simple_live_app/modules/live_room/player/player_quality_line_view.dart';
 import 'package:simple_live_app/modules/live_room/player/recording_ui.dart';
 import 'package:simple_live_app/modules/live_room/player/recovery_coalescer.dart';
@@ -173,12 +174,19 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     if (isSecondaryTile || !playbackIsLive || !Get.isRegistered<AppSettingsController>()) return null;
     final settings = AppSettingsController.instance;
     if (!settings.timeShiftEnabled.value) return null;
-    return (seconds: settings.timeShiftSeconds.value, budgetMiB: settings.timeShiftMiB.value);
+    return (
+      seconds: settings.timeShiftSeconds.value,
+      budgetMiB: settings.timeShiftMiB.value,
+    );
   }
 
   late final timeShift = LiveTimeShiftController(
     read: () => _mediaReleased ? null : readTimeShiftCache(player.platform as NativePlayer),
-    seek: (seconds) => player.seek(Duration(microseconds: (seconds * Duration.microsecondsPerSecond).round())),
+    seek: (seconds) => player.seek(
+      Duration(
+        microseconds: (seconds * Duration.microsecondsPerSecond).round(),
+      ),
+    ),
     reopen: () => setPlayer(reopen: true),
     play: playbackPlay,
     tip: showCenterTip,
@@ -215,18 +223,20 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   }
 
   /// 点击「录制」动作入口：互斥检测 → 首次询问 → 开始或打开当前录制控制面板。
-  Future<void> toggleRecording() async {
+  Future<void> toggleRecording({BuildContext? context}) async {
     final service = _recordingService;
     if (service == null || _mediaReleased) return;
 
     if (service.isActive) {
       if (service.isRecordingTile(tileId)) {
-        showRecordingControlSheet();
+        showRecordingControlPanel(controller: this, context: context);
         return;
       }
       final active = service.activeTarget;
       if (active != null) {
-        final slotIdx = multiPlay.slots.indexWhere((t) => t.tileId == active.tileId);
+        final slotIdx = multiPlay.slots.indexWhere(
+          (t) => t.tileId == active.tileId,
+        );
         final shouldLocate = await showRecordingBusyDialog(
           target: active,
           elapsed: service.snapshot.value.elapsed,
@@ -255,11 +265,15 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     }
 
     final settings = AppSettingsController.instance;
-    var mode = RecordingContentMode.fromStorageValue(settings.recordingContentMode.value);
+    var mode = RecordingContentMode.fromStorageValue(
+      settings.recordingContentMode.value,
+    );
     if (mode == null) {
       final ctx = Get.context;
       if (ctx == null) return;
-      final targetDir = await service.storage.resolveBaseDirectory(settings.recordingDirectory.value);
+      final targetDir = await service.storage.resolveBaseDirectory(
+        settings.recordingDirectory.value,
+      );
       if (!ctx.mounted) return;
       mode = await showRecordingStartChoiceDialog(
         context: ctx,
@@ -375,10 +389,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     } else if (!playing && service.state == RecordingState.recording) {
       // 播放因自动暂停或系统中断停止：先尽力封存当前段，恢复实时播放后再续段。
       unawaited(
-        service.onStreamInterrupted(
-          tileId: tileId,
-          confirmedOffline: false,
-        ),
+        service.onStreamInterrupted(tileId: tileId, confirmedOffline: false),
       );
     }
   }
@@ -671,7 +682,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
 
   /// 合并后的 OSD 文案；尚未拿到清晰度/线路信息时仍给出可辨认的标签。
   String get qualityLineLabel {
-    final label = [currentQualityInfo.value, currentLineInfo.value].where((part) => part.isNotEmpty).join(' · ');
+    final label = [
+      currentQualityInfo.value,
+      currentLineInfo.value,
+    ].where((part) => part.isNotEmpty).join(' · ');
     return label.isEmpty ? '清晰度 · 线路' : label;
   }
 
@@ -860,7 +874,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
         return;
       }
 
-      final allowedResults = await rustDanmakuMask.allowListBatch(texts: batchMessages, nowMs: BigInt.from(nowMs));
+      final allowedResults = await rustDanmakuMask.allowListBatch(
+        texts: batchMessages,
+        nowMs: BigInt.from(nowMs),
+      );
 
       final filteredBatch = <LiveMessage>[];
       for (int i = 0; i < batch.length; i++) {
@@ -878,19 +895,21 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       chatTranslator.onNewMessages(filteredBatch);
       chatTranslator.prune(messages);
 
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => chatScrollToBottom(),
-      );
+      WidgetsBinding.instance.addPostFrameCallback((_) => chatScrollToBottom());
       if (!liveStatus.value || isBackground) {
         return;
       }
 
-      addDanmaku(filteredBatch
-          .map((msg) => buildDanmakuContentItem(
+      addDanmaku(
+        filteredBatch
+            .map(
+              (msg) => buildDanmakuContentItem(
                 msg,
                 formatColor: AppSettingsController.instance.danmuFormatColorEnable.value,
-              ))
-          .toList());
+              ),
+            )
+            .toList(),
+      );
     } finally {
       _isProcessingBuffer = false;
     }
@@ -900,7 +919,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   ///
   /// 飘屏库（canvas_danmaku）不支持更新已发射项，因此同批重复在发射时汇总为最终计数，
   /// 后续批次只更新聊天区计数，不再重复发射飘屏。
-  void _applyDanmakuMerge(List<LiveMessage> batch, List<DanmakuMergeGroup> groups) {
+  void _applyDanmakuMerge(
+    List<LiveMessage> batch,
+    List<DanmakuMergeGroup> groups,
+  ) {
     _pruneMergeEntries();
 
     final actions = planDanmakuMerge(
@@ -952,9 +974,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       chatTranslator.onNewMessages(newItems);
       chatTranslator.prune(messages);
     }
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => chatScrollToBottom(),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => chatScrollToBottom());
 
     if (!liveStatus.value || isBackground) {
       return;
@@ -970,7 +990,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     final ttl = Duration(
       milliseconds: AppSettingsController.instance.danmuWindowMs.value * 1000 + 5000,
     );
-    _mergeEntries.removeWhere((_, entry) => now.difference(entry.lastSeen) > ttl);
+    _mergeEntries.removeWhere(
+      (_, entry) => now.difference(entry.lastSeen) > ttl,
+    );
   }
 
   void scrollListener() {
@@ -1106,15 +1128,22 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       countdown.value -= 1;
       if (countdown.value <= 0) {
         timer = Timer(const Duration(seconds: 10), () async {
-          await _recordingService?.stopRecording(reason: RecordingStopReason.timerExit);
+          await _recordingService?.stopRecording(
+            reason: RecordingStopReason.timerExit,
+          );
           await ScreenAwakeService.instance.releaseAll();
           exit(0);
         });
         autoExitTimer?.cancel();
         // 多开时把「关的是几路」讲清楚：到点退的是整个 app，不只是当前这一格。
         final routes = multiPlay.isActive ? multiPlay.slots.length : 0;
-        var delay = await Utils.showAlertDialog(routes > 1 ? "定时关闭已到时，将关闭全部 $routes 路播放，是否延迟关闭?" : "定时关闭已到时,是否延迟关闭?",
-            title: "延迟关闭", confirm: "延迟", cancel: "关闭", selectable: true);
+        var delay = await Utils.showAlertDialog(
+          routes > 1 ? "定时关闭已到时，将关闭全部 $routes 路播放，是否延迟关闭?" : "定时关闭已到时,是否延迟关闭?",
+          title: "延迟关闭",
+          confirm: "延迟",
+          cancel: "关闭",
+          selectable: true,
+        );
         if (delay) {
           timer.cancel();
           delayAutoExit.value = true;
@@ -1123,7 +1152,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
         } else {
           delayAutoExit.value = false;
           // 到点直接退 app：先收尾录制再清理会话，避免截断录像或误录。
-          await _recordingService?.stopRecording(reason: RecordingStopReason.timerExit);
+          await _recordingService?.stopRecording(
+            reason: RecordingStopReason.timerExit,
+          );
           multiPlay.dispose();
           await ScreenAwakeService.instance.releaseAll();
           exit(0);
@@ -1282,7 +1313,11 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     // 为剥离getx做准备
     if (!followUserBlock.value!.blockWords.contains(word) && word != "") {
       followUserBlock.value!.blockWords.add(word);
-      FollowBlockService.instance.addBlockWord(siteId: site.id, roomId: roomId, word: word);
+      FollowBlockService.instance.addBlockWord(
+        siteId: site.id,
+        roomId: roomId,
+        word: word,
+      );
       followUserBlock.refresh();
     }
     SmartDialog.showToast("已屏蔽词:$word");
@@ -1291,31 +1326,51 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   void delCurBlockWord(String word) {
     if (followUserBlock.value!.blockWords.contains(word)) {
       followUserBlock.value!.blockWords.remove(word);
-      FollowBlockService.instance.removeBlockWord(siteId: site.id, roomId: roomId, word: word);
+      FollowBlockService.instance.removeBlockWord(
+        siteId: site.id,
+        roomId: roomId,
+        word: word,
+      );
       followUserBlock.refresh();
     }
   }
 
   /// 添加当前房间屏蔽用户
   void addCurBlockAccount(String accName) {
-    bool exists = followUserBlock.value!.blockAccounts.any((acc) => acc.name == accName);
+    bool exists = followUserBlock.value!.blockAccounts.any(
+      (acc) => acc.name == accName,
+    );
     if (!exists && accName != "") {
       //todo: temp use uid == 0
-      var accInMessage = messages.firstWhereOrNull((e) => e.userName == accName);
+      var accInMessage = messages.firstWhereOrNull(
+        (e) => e.userName == accName,
+      );
       var accId = accInMessage?.userId ?? "0";
       var acc = FollowUserBlockAccount(uid: accId, name: accName);
       followUserBlock.value!.blockAccounts.add(acc);
-      FollowBlockService.instance.addBlockAccount(siteId: site.id, roomId: roomId, account: acc);
+      FollowBlockService.instance.addBlockAccount(
+        siteId: site.id,
+        roomId: roomId,
+        account: acc,
+      );
       followUserBlock.refresh();
     }
     SmartDialog.showToast("已屏蔽用户:$accName");
   }
 
   void delCurBlockAccount(String accName) {
-    bool exists = followUserBlock.value!.blockAccounts.any((acc) => acc.name == accName);
+    bool exists = followUserBlock.value!.blockAccounts.any(
+      (acc) => acc.name == accName,
+    );
     if (exists) {
-      followUserBlock.value!.blockAccounts.removeWhere((e) => e.name == accName);
-      FollowBlockService.instance.removeBlockAccount(siteId: site.id, roomId: roomId, name: accName);
+      followUserBlock.value!.blockAccounts.removeWhere(
+        (e) => e.name == accName,
+      );
+      FollowBlockService.instance.removeBlockAccount(
+        siteId: site.id,
+        roomId: roomId,
+        name: accName,
+      );
       followUserBlock.refresh();
     }
   }
@@ -1390,17 +1445,24 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
               ),
             );
           } else {
-            followed.value = DBService.instance.getFollowExist("${site.id}_$roomId");
+            followed.value = DBService.instance.getFollowExist(
+              "${site.id}_$roomId",
+            );
           }
         }
       }
 
       addHistory();
       // 确认房间关注状态
-      followed.value = FollowService.instance.getFollowExist("${site.id}_$roomId");
+      followed.value = FollowService.instance.getFollowExist(
+        "${site.id}_$roomId",
+      );
       online.value = detail.value!.online;
       liveStatus.value = detail.value!.status || detail.value!.isRecord;
-      followUserBlock.value = FollowBlockService.instance.getBlock(siteId: site.id, roomId: roomId);
+      followUserBlock.value = FollowBlockService.instance.getBlock(
+        siteId: site.id,
+        roomId: roomId,
+      );
       _recordingService?.updateResolvedRoomIdentity(
         tileId: tileId,
         siteId: site.id,
@@ -1457,11 +1519,16 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       // 连接类型判定是平台调用，串在取清晰度中间纯属白等，先发出去再等它。
       final qualityLevelFuture = getQualityLevel();
       target = roomId;
-      final cachedQualities = LiveRoomPrefetch.takeQualities(site.id, _cacheRoomId);
+      final cachedQualities = LiveRoomPrefetch.takeQualities(
+        site.id,
+        _cacheRoomId,
+      );
       if (cachedQualities != null) {
         playQualities = cachedQualities;
       } else {
-        playQualities = await site.liveSite.getPlayQualities(detail: detail.value!);
+        playQualities = await site.liveSite.getPlayQualities(
+          detail: detail.value!,
+        );
         if (_mediaReleased || generation != _playbackSelectionGeneration) return;
         // 空结果不缓存：这次抖动是瞬时的，缓存住会让重试在 90 秒内一直走空。
         if (playQualities.isNotEmpty) {
@@ -1505,11 +1572,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
         _originRecoveryStartedFor != target) {
       _originRecoveryStartedFor = target;
       unawaited(
-        _recoverMissingOrigin(
-          target,
-          qualityLevel,
-          currentQualityInfo.value,
-        ),
+        _recoverMissingOrigin(target, qualityLevel, currentQualityInfo.value),
       );
     }
   }
@@ -1712,7 +1775,11 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
 
   /// 按播放中实测评分重排；同分保持原序，续流的 host 下标契约不变。
   List<LivePlayLine> _sortByCdnScore(List<LivePlayLine> lines) {
-    final sorted = CdnScoreCache.sortByScore(site.id, lines, (line) => line.host);
+    final sorted = CdnScoreCache.sortByScore(
+      site.id,
+      lines,
+      (line) => line.host,
+    );
     for (var i = 0; i < sorted.length; i++) {
       if (sorted[i].host != lines[i].host) {
         Log.d(
@@ -1922,7 +1989,11 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
         _stallTracker.reset();
         return;
       }
-      final stalled = _stallTracker.add(sample, interacting: timeShift.interacting, now: now);
+      final stalled = _stallTracker.add(
+        sample,
+        interacting: timeShift.interacting,
+        now: now,
+      );
       if (stalled) {
         _stallTracker.reset();
         await _handlePlaybackStarvation();
@@ -2078,14 +2149,18 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
         if (!freshDetail.status && !freshDetail.isRecord) {
           return null;
         }
-        final freshQualities = await site.liveSite.getPlayQualities(detail: freshDetail);
+        final freshQualities = await site.liveSite.getPlayQualities(
+          detail: freshDetail,
+        );
         if (roundId != _failoverRoundId || generation != _playbackSelectionGeneration || _mediaReleased) {
           return null;
         }
         if (freshQualities.isEmpty) {
           continue;
         }
-        var qualityIndex = freshQualities.indexWhere((q) => q.quality == preferredQuality);
+        var qualityIndex = freshQualities.indexWhere(
+          (q) => q.quality == preferredQuality,
+        );
         if (qualityIndex < 0) {
           qualityIndex = currentQuality.clamp(0, freshQualities.length - 1).toInt();
         }
@@ -2117,11 +2192,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
         }
 
         LiveRoomPrefetch.putDetail(site.id, targetRoomId, freshDetail);
-        LiveRoomPrefetch.putQualities(
-          site.id,
-          targetRoomId,
-          freshQualities,
-        );
+        LiveRoomPrefetch.putQualities(site.id, targetRoomId, freshQualities);
         LiveRoomPrefetch.putPlayUrl(
           site.id,
           targetRoomId,
@@ -2232,14 +2303,18 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
             !_cdnFlags.shouldSupplementAfterFirstFrame) {
           return;
         }
-        final freshQualities = await site.liveSite.getPlayQualities(detail: freshDetail);
+        final freshQualities = await site.liveSite.getPlayQualities(
+          detail: freshDetail,
+        );
         if (_mediaReleased ||
             generation != _playbackSelectionGeneration ||
             currentQualityInfo.value != expectedQuality ||
             !_cdnFlags.shouldSupplementAfterFirstFrame) {
           return;
         }
-        final matchIndex = freshQualities.indexWhere((q) => q.quality == expectedQuality);
+        final matchIndex = freshQualities.indexWhere(
+          (q) => q.quality == expectedQuality,
+        );
         if (matchIndex < 0) {
           return;
         }
@@ -2283,10 +2358,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
           );
           // 直链刷新后字符串全变、主机稳定：按起播时确定的主机序重排，
           // 保证 `line` 下标仍指向同一条 CDN（否则续流会悄悄换线路）。
-          return PlayLineRanker.reorder(
-            urls: fresh.urls,
-            hostOrder: hostOrder,
-          );
+          return PlayLineRanker.reorder(urls: fresh.urls, hostOrder: hostOrder);
         },
       );
     });
@@ -2311,7 +2383,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     if (url.startsWith('http://') && AppSettingsController.instance.playerForceHttps.value) {
       url = url.replaceFirst('http://', 'https://');
     }
-    final headers = buildPlaybackHttpHeaders(siteId: site.id, baseHeaders: playHeaders);
+    final headers = buildPlaybackHttpHeaders(
+      siteId: site.id,
+      baseHeaders: playHeaders,
+    );
     return Media(url, httpHeaders: headers);
   }
 
@@ -2445,7 +2520,12 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       _activeBilibiliGeneration = null;
       if (reopen) {
         // mpv 对已经选中的 playlist-pos 可能不做任何处理。缓存停滞时必须重新开流。
-        await player.open(Playlist(playerUrls.map(_mediaForUrl).toList(), index: currentLineIndex));
+        await player.open(
+          Playlist(
+            playerUrls.map(_mediaForUrl).toList(),
+            index: currentLineIndex,
+          ),
+        );
       } else {
         await player.jump(currentLineIndex);
       }
@@ -2486,9 +2566,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       return;
     }
     unawaited(
-      _recoverPlayback("播放结束", playbackEnded: true).whenComplete(
-        _recoveryGate.release,
-      ),
+      _recoverPlayback(
+        "播放结束",
+        playbackEnded: true,
+      ).whenComplete(_recoveryGate.release),
     );
   }
 
@@ -2537,7 +2618,12 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       if (playbackEnded) {
         // 遍历线路，如果全部链接都断开就是直播结束了。
         liveStatus.value = false;
-        unawaited(_recordingService?.onStreamInterrupted(tileId: tileId, confirmedOffline: true));
+        unawaited(
+          _recordingService?.onStreamInterrupted(
+            tileId: tileId,
+            confirmedOffline: true,
+          ),
+        );
       } else {
         errorMsg.value = "播放失败";
         SmartDialog.showToast(reason);
@@ -2620,9 +2706,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       return;
     }
     unawaited(
-      _recoverPlayback("播放失败：$error", playbackEnded: false).whenComplete(
-        _recoveryGate.release,
-      ),
+      _recoverPlayback(
+        "播放失败：$error",
+        playbackEnded: false,
+      ).whenComplete(_recoveryGate.release),
     );
   }
 
@@ -2639,7 +2726,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   void getSuperChatMessage() async {
     _superChatHistoryLoaded = false;
     try {
-      var sc = await site.liveSite.getSuperChatMessage(roomId: detail.value!.roomId);
+      var sc = await site.liveSite.getSuperChatMessage(
+        roomId: detail.value!.roomId,
+      );
       superChats.addAll(sc);
     } catch (e) {
       Log.logPrint(e);
@@ -2678,7 +2767,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       return;
     }
     var id = "${site.id}_$roomId";
-    var historyDurationSec = HistoryService.instance.getHistoryDurationSec(followUserId: id);
+    var historyDurationSec = HistoryService.instance.getHistoryDurationSec(
+      followUserId: id,
+    );
     await FollowService.instance.addFollow(
       FollowUser(
         id: id,
@@ -2805,9 +2896,13 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   }
 
   /// 底部打开弹幕设置；[perStreamerShield] 为 true 时进入按主播的屏蔽面板，否则跳转全局屏蔽设置页。
-  void showDanmuSettingsSheet({bool perStreamerShield = true}) {
+  void showDanmuSettingsSheet({
+    bool perStreamerShield = true,
+    double? maxHeight,
+  }) {
     Utils.showBottomSheet(
       title: "弹幕设置",
+      maxHeight: maxHeight,
       child: ListView(
         padding: AppStyle.edgeInsetsA12,
         children: [
@@ -2824,9 +2919,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
 
   void showPlayUrlsSheet() => showQualityLineSheet();
 
-  void showQualityLineSheet() {
+  void showQualityLineSheet({double? maxHeight}) {
     Utils.showBottomSheet(
       title: "清晰度与线路",
+      maxHeight: maxHeight,
       // 抽屉会接管键盘焦点：Q 的收起循环要在抽屉内部自己认（见 dismissOnShortcut）。
       child: dismissOnShortcut(
         PlayerShortcut.quality,
@@ -2869,7 +2965,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       onQualitySelected: selectQuality,
       onCopyQualityUrl: copyQualityUrl,
       playUrls: playUrls,
-      lineKindLabels: [for (var i = 0; i < playUrls.length; i++) lineKindLabel(i)],
+      lineKindLabels: [
+        for (var i = 0; i < playUrls.length; i++) lineKindLabel(i),
+      ],
       currentLineIndex: currentLineIndex,
       onLineSelected: (value) {
         onDismiss();
@@ -2917,8 +3015,11 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
             ),
             RadioListTile(
               value: 5,
-              title: Obx(() => Text(
-                  "自定义（${AppSettingsController.instance.aspectWidth.value}:${AppSettingsController.instance.aspectHeight.value}）")),
+              title: Obx(
+                () => Text(
+                  "自定义（${AppSettingsController.instance.aspectWidth.value}:${AppSettingsController.instance.aspectHeight.value}）",
+                ),
+              ),
               visualDensity: VisualDensity.compact,
             ),
           ],
@@ -2927,9 +3028,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     );
   }
 
-  void showPlayerSettingsSheet() {
+  void showPlayerSettingsSheet({double? maxHeight}) {
     Utils.showBottomSheet(
       title: scaleModeSheetTitle,
+      maxHeight: maxHeight,
       child: ListView(
         padding: AppStyle.edgeInsetsV12,
         children: [buildScaleModeRadioList()],
@@ -2937,175 +3039,24 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     );
   }
 
-  void showAspectRatioSheet() {
-    final widthController = TextEditingController(text: AppSettingsController.instance.aspectWidth.value.toString());
-    final heightController = TextEditingController(text: AppSettingsController.instance.aspectHeight.value.toString());
+  void showAspectRatioSheet() => showAspectRatioPanel(this);
 
-    void submit() {
-      final w = int.tryParse(widthController.text) ?? 16;
-      final h = int.tryParse(heightController.text) ?? 9;
-      if (w <= 0 || h <= 0) return;
-      AppSettingsController.instance.setAspectWidth(w);
-      AppSettingsController.instance.setAspectHeight(h);
-      AppSettingsController.instance.setAspectByUser(w / h);
-      if (multiPlay.isActive) {
-        // 多开里与单选列表同一口径：只把本格切到自定义模式。
-        // 全局 scaleMode 不动——否则从这一格改比例，会把所有没有
-        // 覆盖值的格子一起换走；宽:高本身仍是全局值。
-        setTileScaleMode(5);
-      } else {
-        // 与 `buildScaleModeRadioList` 的单画面分支同理：写全局前先清掉
-        // 会话期覆盖值，否则本格有效值仍被旧覆盖主导，「确定」看不见效果。
-        scaleModeOverride.value = null;
-        AppSettingsController.instance.setScaleMode(5);
-        updateScaleMode();
-      }
-      Get.back();
-    }
-
-    Utils.showBottomSheet(
-      title: "自定义缩放比例",
-      child: Padding(
-        padding: AppStyle.edgeInsetsH16,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: widthController,
-                    keyboardType: TextInputType.number,
-                    textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(
-                      labelText: "宽",
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-                AppStyle.hGap12,
-                const Text("x", style: TextStyle(fontSize: 18)),
-                AppStyle.hGap12,
-                Expanded(
-                  child: TextField(
-                    controller: heightController,
-                    keyboardType: TextInputType.number,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => submit(),
-                    decoration: const InputDecoration(
-                      labelText: "高",
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            AppStyle.vGap12,
-            TextButton(
-              onPressed: submit,
-              child: const Text("确定"),
-            ),
-          ],
-        ),
-      ),
-    );
+  /// 「自定义缩放比例」表单本体；[onDismiss] 由容器给（底部抽屉 `Get.back`、右侧面板 `hideRightDialog`）。
+  Widget buildAspectRatioBody({required VoidCallback onDismiss}) {
+    return _AspectRatioFormBody(room: this, onDismiss: onDismiss);
   }
 
-  void showFollowBlockShield({bool blockWords = true}) {
-    TextEditingController keywordController = TextEditingController();
+  void showFollowBlockShield({bool blockWords = true}) => showFollowBlockShieldPanel(this, blockWords: blockWords);
 
-    void addKeyword() {
-      if (keywordController.text.isEmpty) {
-        SmartDialog.showToast("请输入${blockWords ? "关键词" : "用户名"}");
-        return;
-      }
-      addCurBlockWord(keywordController.text.trim());
-      keywordController.text = "";
-    }
-
-    Utils.showBottomSheet(
-      title: "当前主播${blockWords ? "弹幕" : "用户"}屏蔽",
-      child: ListView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: AppStyle.edgeInsetsA12,
-        children: [
-          TextField(
-            controller: keywordController,
-            decoration: InputDecoration(
-              contentPadding: AppStyle.edgeInsetsH12,
-              border: const OutlineInputBorder(),
-              hintText: "请输入${blockWords ? "关键词" : "用户名"}",
-              suffixIcon: TextButton.icon(
-                onPressed: addKeyword,
-                icon: const Icon(Icons.add),
-                label: const Text("添加"),
-              ),
-            ),
-            onSubmitted: (e) {
-              addKeyword();
-            },
-          ),
-          AppStyle.vGap12,
-          Obx(() {
-            var len =
-                blockWords ? followUserBlock.value!.blockWords.length : followUserBlock.value!.blockAccounts.length;
-            return Text(
-              "已添加${len.humanizedCount(locale: 'zh_CN')}个${blockWords ? "关键词" : "用户"}（点击移除）",
-              style: Get.textTheme.titleSmall,
-            );
-          }),
-          AppStyle.vGap12,
-          Obx(() {
-            final block = followUserBlock.value!;
-
-            final List<({String label, VoidCallback onTap})> items = blockWords
-                ? block.blockWords
-                    .map(
-                      (item) => (
-                        label: item,
-                        onTap: () => delCurBlockWord(item),
-                      ),
-                    )
-                    .toList()
-                : block.blockAccounts
-                    .map(
-                      (item) => (
-                        label: item.name,
-                        onTap: () => delCurBlockAccount(item.name),
-                      ),
-                    )
-                    .toList();
-
-            return Wrap(
-              runSpacing: 12,
-              spacing: 12,
-              children: items
-                  .map(
-                    (item) => InkWell(
-                      borderRadius: AppStyle.radius24,
-                      onTap: item.onTap,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          border: Border.all(color: Colors.grey),
-                          borderRadius: AppStyle.radius24,
-                        ),
-                        padding: AppStyle.edgeInsetsH12.copyWith(top: 4, bottom: 4),
-                        child: Text(item.label, style: Get.textTheme.bodyMedium),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            );
-          })
-        ],
-      ),
-    );
+  /// 当前主播弹幕／用户屏蔽面板本体。
+  Widget buildFollowBlockShieldBody({required bool blockWords}) {
+    return _FollowBlockShieldBody(room: this, blockWords: blockWords);
   }
 
-  void showFollowUserSheet() {
+  void showFollowUserSheet({double? maxHeight}) {
     Utils.showBottomSheet(
       title: "关注列表",
+      maxHeight: maxHeight,
       // 竖屏/进入抽屉的换台也走 G 的循环：抽屉内部自己认 G。
       child: dismissOnShortcut(
         PlayerShortcut.pick,
@@ -3161,71 +3112,60 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     );
   }
 
-  void showAutoExitSheet() {
-    // 定时关闭是会话级（见 [setAutoExit]）：副格点进来一律转到主格那份，
-    // 不能让它开第二份倒计时。
-    if (isSecondaryTile) {
-      return;
-    }
-    if (AppSettingsController.instance.autoExitEnable.value && !delayAutoExit.value) {
-      SmartDialog.showToast("已设置了全局定时关闭");
-      return;
-    }
-    Utils.showBottomSheet(
-      title: "定时关闭",
-      child: ListView(
-        children: [
-          Obx(
-            () => SettingsSwitch(
-              title: "启用定时关闭",
-              titleStyle: Get.textTheme.titleMedium,
-              value: autoExitEnable.value,
-              onChanged: (e) {
-                autoExitEnable.value = e;
+  void showAutoExitSheet() => showAutoExitPanel(this);
 
-                setAutoExit();
-                //controller.setAutoExitEnable(e);
-              },
-            ),
+  /// 「定时关闭」面板本体。
+  Widget buildAutoExitBody() {
+    return ListView(
+      children: [
+        Obx(
+          () => SettingsSwitch(
+            title: "启用定时关闭",
+            titleStyle: Get.textTheme.titleMedium,
+            value: autoExitEnable.value,
+            onChanged: (e) {
+              autoExitEnable.value = e;
+
+              setAutoExit();
+            },
           ),
-          Obx(
-            () => ListTile(
-              enabled: autoExitEnable.value,
-              title: Text(
-                "自动关闭时间：${autoExitMinutes.value ~/ 60}小时${autoExitMinutes.value % 60}分钟",
-                style: Get.textTheme.titleMedium,
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () async {
-                var value = await showTimePicker(
-                  context: Get.context!,
-                  initialTime: TimeOfDay(
-                    hour: autoExitMinutes.value ~/ 60,
-                    minute: autoExitMinutes.value % 60,
-                  ),
-                  initialEntryMode: TimePickerEntryMode.inputOnly,
-                  builder: (_, child) {
-                    return MediaQuery(
-                      data: Get.mediaQuery.copyWith(
-                        alwaysUse24HourFormat: true,
-                      ),
-                      child: child!,
-                    );
-                  },
-                );
-                if (value == null || (value.hour == 0 && value.minute == 0)) {
-                  return;
-                }
-                var duration = Duration(hours: value.hour, minutes: value.minute);
-                autoExitMinutes.value = duration.inMinutes;
-                AppSettingsController.instance.setRoomAutoExitDuration(autoExitMinutes.value);
-                //setAutoExitDuration(duration.inMinutes);
-                setAutoExit();
-              },
+        ),
+        Obx(
+          () => ListTile(
+            enabled: autoExitEnable.value,
+            title: Text(
+              "自动关闭时间：${autoExitMinutes.value ~/ 60}小时${autoExitMinutes.value % 60}分钟",
+              style: Get.textTheme.titleMedium,
             ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              var value = await showTimePicker(
+                context: Get.context!,
+                initialTime: TimeOfDay(
+                  hour: autoExitMinutes.value ~/ 60,
+                  minute: autoExitMinutes.value % 60,
+                ),
+                initialEntryMode: TimePickerEntryMode.inputOnly,
+                builder: (_, child) {
+                  return MediaQuery(
+                    data: Get.mediaQuery.copyWith(alwaysUse24HourFormat: true),
+                    child: child!,
+                  );
+                },
+              );
+              if (value == null || (value.hour == 0 && value.minute == 0)) {
+                return;
+              }
+              var duration = Duration(hours: value.hour, minutes: value.minute);
+              autoExitMinutes.value = duration.inMinutes;
+              AppSettingsController.instance.setRoomAutoExitDuration(
+                autoExitMinutes.value,
+              );
+              setAutoExit();
+            },
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -3256,7 +3196,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       return;
     }
     try {
-      await launchUrlString(link.nativeUrl, mode: LaunchMode.externalApplication);
+      await launchUrlString(
+        link.nativeUrl,
+        mode: LaunchMode.externalApplication,
+      );
     } catch (e) {
       Log.logPrint(e);
       SmartDialog.showToast("无法打开APP，将使用浏览器打开");
@@ -3271,7 +3214,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     _superChatHistoryLoaded = false;
     // 防御兜底：即使直接调用 resetRoom，也先撤销录制意图并收尾，防止延写新房间。
     if (_isRecordingThisTile) {
-      await _recordingService?.stopRecording(reason: RecordingStopReason.roomSwitched);
+      await _recordingService?.stopRecording(
+        reason: RecordingStopReason.roomSwitched,
+      );
     }
     timeShift.reset();
     // 离开的房间停止计时：观看时长现在按房间各记一份，不显式停掉它会一直累加。
@@ -3380,16 +3325,25 @@ ${error?.stackTrace}''');
     if (isSecondaryTile) {
       return;
     }
-    _playingSyncSubscription = player.stream.playing.listen((_) => syncMediaControls());
-    _bufferingSyncSubscription = player.stream.buffering.listen((_) => syncMediaControls());
+    _playingSyncSubscription = player.stream.playing.listen(
+      (_) => syncMediaControls(),
+    );
+    _bufferingSyncSubscription = player.stream.buffering.listen(
+      (_) => syncMediaControls(),
+    );
     // 直播结束（EOS）时 mpv 只报 completed，`playing` 仍是 true：不接这一路的话
     // 通知会停在「正在播放」上，而声音早就没了。
-    _completedSyncSubscription = player.stream.completed.listen((_) => syncMediaControls());
-    _settingSyncSubscription = EventBus.instance.listen(EventBus.kMediaControlsChanged, (event) {
-      // 开与关都要立刻处理：流稳定时 playing/buffering 可以很久不跳，等下一次事件的
-      // 话，用户在设置页关了开关、通知还挂在屏幕上。
-      syncMediaControls();
-    });
+    _completedSyncSubscription = player.stream.completed.listen(
+      (_) => syncMediaControls(),
+    );
+    _settingSyncSubscription = EventBus.instance.listen(
+      EventBus.kMediaControlsChanged,
+      (event) {
+        // 开与关都要立刻处理：流稳定时 playing/buffering 可以很久不跳，等下一次事件的
+        // 话，用户在设置页关了开关、通知还挂在屏幕上。
+        syncMediaControls();
+      },
+    );
   }
 
   /// 屏幕常亮订阅：起播即持有（[ScreenAwakeService]）。
@@ -3576,7 +3530,9 @@ ${error?.stackTrace}''');
     }
     // 系统明确停止（通知停止键、任务划掉）：撤销续录意图并完成收尾。
     if (_isRecordingThisTile) {
-      await _recordingService?.stopRecording(reason: RecordingStopReason.systemStop);
+      await _recordingService?.stopRecording(
+        reason: RecordingStopReason.systemStop,
+      );
     }
     await player.pause();
     ScreenAwakeService.instance.release(this);
@@ -3615,8 +3571,18 @@ ${error?.stackTrace}''');
 
   @override
   void onClose() {
+    if (!isSecondaryTile &&
+        SmartDialog.checkExist(
+          dialogTypes: const {SmartAllDialogType.custom},
+        )) {
+      Utils.hideRightDialog();
+    }
     if (_isRecordingThisTile) {
-      unawaited(_recordingService?.stopRecording(reason: RecordingStopReason.targetClosed));
+      unawaited(
+        _recordingService?.stopRecording(
+          reason: RecordingStopReason.targetClosed,
+        ),
+      );
     }
     timeShift.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -3680,4 +3646,215 @@ class _DanmakuMergeEntry {
 
   final LiveMessage message;
   DateTime lastSeen;
+}
+
+/// 「自定义缩放比例」表单：自己持有并释放两个输入控制器。
+class _AspectRatioFormBody extends StatefulWidget {
+  const _AspectRatioFormBody({required this.room, required this.onDismiss});
+
+  final LiveRoomController room;
+  final VoidCallback onDismiss;
+
+  @override
+  State<_AspectRatioFormBody> createState() => _AspectRatioFormBodyState();
+}
+
+class _AspectRatioFormBodyState extends State<_AspectRatioFormBody> {
+  late final TextEditingController _width = TextEditingController(
+    text: AppSettingsController.instance.aspectWidth.value.toString(),
+  );
+  late final TextEditingController _height = TextEditingController(
+    text: AppSettingsController.instance.aspectHeight.value.toString(),
+  );
+
+  @override
+  void dispose() {
+    _width.dispose();
+    _height.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final room = widget.room;
+    final w = int.tryParse(_width.text) ?? 16;
+    final h = int.tryParse(_height.text) ?? 9;
+    if (w <= 0 || h <= 0) return;
+    AppSettingsController.instance.setAspectWidth(w);
+    AppSettingsController.instance.setAspectHeight(h);
+    AppSettingsController.instance.setAspectByUser(w / h);
+    if (room.multiPlay.isActive) {
+      // 多开里与单选列表同一口径：只把本格切到自定义模式。
+      // 全局 scaleMode 不动——否则从这一格改比例，会把所有没有覆盖值的格子一起换走。
+      room.setTileScaleMode(5);
+    } else {
+      // 写全局前先清掉会话期覆盖值，否则本格有效值仍被旧覆盖主导，「确定」看不见效果。
+      room.scaleModeOverride.value = null;
+      AppSettingsController.instance.setScaleMode(5);
+      room.updateScaleMode();
+    }
+    widget.onDismiss();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: AppStyle.edgeInsetsH16,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppStyle.vGap12,
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _width,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: "宽",
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              AppStyle.hGap12,
+              const Text("x", style: TextStyle(fontSize: 18)),
+              AppStyle.hGap12,
+              Expanded(
+                child: TextField(
+                  controller: _height,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _submit(),
+                  decoration: const InputDecoration(
+                    labelText: "高",
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          AppStyle.vGap12,
+          TextButton(onPressed: _submit, child: const Text("确定")),
+        ],
+      ),
+    );
+  }
+}
+
+/// 当前主播弹幕／用户屏蔽面板：自己持有并释放输入控制器。
+class _FollowBlockShieldBody extends StatefulWidget {
+  const _FollowBlockShieldBody({required this.room, required this.blockWords});
+
+  final LiveRoomController room;
+  final bool blockWords;
+
+  @override
+  State<_FollowBlockShieldBody> createState() => _FollowBlockShieldBodyState();
+}
+
+class _FollowBlockShieldBodyState extends State<_FollowBlockShieldBody> {
+  final TextEditingController _keyword = TextEditingController();
+
+  @override
+  void dispose() {
+    _keyword.dispose();
+    super.dispose();
+  }
+
+  void _add() {
+    if (_keyword.text.isEmpty) {
+      SmartDialog.showToast("请输入${widget.blockWords ? "关键词" : "用户名"}");
+      return;
+    }
+    widget.room.addCurBlockWord(_keyword.text.trim());
+    _keyword.text = "";
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final room = widget.room;
+    final blockWords = widget.blockWords;
+    return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: AppStyle.edgeInsetsA12,
+      children: [
+        TextField(
+          controller: _keyword,
+          autocorrect: false,
+          textInputAction: TextInputAction.done,
+          decoration: InputDecoration(
+            contentPadding: AppStyle.edgeInsetsH12,
+            border: const OutlineInputBorder(),
+            hintText: "请输入${blockWords ? "关键词" : "用户名"}",
+            suffixIcon: TextButton.icon(
+              onPressed: _add,
+              icon: const Icon(Icons.add),
+              label: const Text("添加"),
+            ),
+          ),
+          onSubmitted: (e) {
+            _add();
+          },
+        ),
+        AppStyle.vGap12,
+        Obx(() {
+          var len = blockWords
+              ? room.followUserBlock.value!.blockWords.length
+              : room.followUserBlock.value!.blockAccounts.length;
+          return Text(
+            "已添加${len.humanizedCount(locale: 'zh_CN')}个${blockWords ? "关键词" : "用户"}（点击移除）",
+            style: Get.textTheme.titleSmall,
+          );
+        }),
+        AppStyle.vGap12,
+        Obx(() {
+          final block = room.followUserBlock.value!;
+
+          final List<({String label, VoidCallback onTap})> items = blockWords
+              ? block.blockWords
+                  .map(
+                    (item) => (
+                      label: item,
+                      onTap: () => room.delCurBlockWord(item),
+                    ),
+                  )
+                  .toList()
+              : block.blockAccounts
+                  .map(
+                    (item) => (
+                      label: item.name,
+                      onTap: () => room.delCurBlockAccount(item.name),
+                    ),
+                  )
+                  .toList();
+
+          return Wrap(
+            runSpacing: 12,
+            spacing: 12,
+            children: items
+                .map(
+                  (item) => InkWell(
+                    borderRadius: AppStyle.radius24,
+                    onTap: item.onTap,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.grey),
+                        borderRadius: AppStyle.radius24,
+                      ),
+                      padding: AppStyle.edgeInsetsH12.copyWith(
+                        top: 4,
+                        bottom: 4,
+                      ),
+                      child: Text(item.label, style: Get.textTheme.bodyMedium),
+                    ),
+                  ),
+                )
+                .toList(),
+          );
+        }),
+      ],
+    );
+  }
 }

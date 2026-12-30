@@ -1,3 +1,5 @@
+import 'dart:ui' show Size;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_views.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
@@ -26,10 +28,7 @@ void main() {
 
     test('结构项独立于动作清单，四个宿主默认都有返回', () {
       for (final host in PlayerHost.values) {
-        final layout = resolvePlayerActions(
-          host: host,
-          availableWidth: 1200,
-        );
+        final layout = resolvePlayerActions(host: host, availableWidth: 1200);
         for (final actions in [
           layout.all,
           layout.topBar,
@@ -61,10 +60,7 @@ void main() {
     test('换台只在全屏与格子在场，窗口化／小窗没有这颗', () {
       expect(
         _all(
-          resolvePlayerActions(
-            host: PlayerHost.windowed,
-            availableWidth: 4000,
-          ),
+          resolvePlayerActions(host: PlayerHost.windowed, availableWidth: 4000),
         ),
         isNot(contains(PlayerActionId.pick)),
       );
@@ -93,7 +89,11 @@ void main() {
           host: PlayerHost.windowed,
           availableWidth: 1200,
         ).topBar.map((e) => e.id).toList(),
-        [PlayerActionId.screenshot, PlayerActionId.record, PlayerActionId.smallWindow],
+        [
+          PlayerActionId.screenshot,
+          PlayerActionId.record,
+          PlayerActionId.smallWindow,
+        ],
       );
       expect(
         resolvePlayerActions(
@@ -112,7 +112,10 @@ void main() {
     test('紧凑宿主也有独立顶栏', () {
       for (final host in [PlayerHost.tile, PlayerHost.smallWindow]) {
         final layout = resolvePlayerActions(host: host, availableWidth: 240);
-        expect(layout.topBar.single.id, host == PlayerHost.tile ? PlayerActionId.pick : PlayerActionId.smallWindow);
+        expect(
+          layout.topBar.single.id,
+          host == PlayerHost.tile ? PlayerActionId.pick : PlayerActionId.smallWindow,
+        );
       }
     });
 
@@ -175,10 +178,16 @@ void main() {
 
   group('格子', () {
     test('多开每路默认可播放与关闭', () {
-      final layout = resolvePlayerActions(host: PlayerHost.tile, availableWidth: 240);
+      final layout = resolvePlayerActions(
+        host: PlayerHost.tile,
+        availableWidth: 240,
+      );
       expect(layout.bar.first.id, PlayerActionId.playPause);
       expect(layout.topLeft.single.id, PlayerActionId.back);
-      expect(PlayerActionId.values.map((a) => a.name), isNot(contains('closeTile')));
+      expect(
+        PlayerActionId.values.map((a) => a.name),
+        isNot(contains('closeTile')),
+      );
     });
     test('格子永不给窗口级动作', () {
       final ids = _all(
@@ -204,7 +213,10 @@ void main() {
       });
       expect(l.overflow.map((e) => e.id), contains(PlayerActionId.refresh));
       expect(l.overflow.map((e) => e.id), contains(PlayerActionId.quality));
-      expect(l.overflow.map((e) => e.id), contains(PlayerActionId.fullscreenToggle));
+      expect(
+        l.overflow.map((e) => e.id),
+        contains(PlayerActionId.fullscreenToggle),
+      );
     });
   });
 
@@ -235,7 +247,10 @@ void main() {
         layout.bar.where((action) => action.rightSide).map((action) => action.id),
         containsAll([PlayerActionId.quality]),
       );
-      expect(layout.bar.map((action) => action.id), isNot(contains(PlayerActionId.line)));
+      expect(
+        layout.bar.map((action) => action.id),
+        isNot(contains(PlayerActionId.line)),
+      );
       expect(
         layout.bar.where((action) => !action.rightSide).map((action) => action.id),
         containsAll([PlayerActionId.playPause, PlayerActionId.danmakuSettings]),
@@ -322,16 +337,8 @@ void main() {
       // 也照样通过，压根测不到标题说的「左簇在前、右簇在后」。）
       final lastLeftIndex = bar.lastIndexWhere((e) => !e.rightSide);
       final firstRightIndex = bar.indexWhere((e) => e.rightSide);
-      expect(
-        lastLeftIndex,
-        greaterThanOrEqualTo(0),
-        reason: '左簇为空，该断言失去意义',
-      );
-      expect(
-        firstRightIndex,
-        greaterThanOrEqualTo(0),
-        reason: '右簇为空，该断言失去意义',
-      );
+      expect(lastLeftIndex, greaterThanOrEqualTo(0), reason: '左簇为空，该断言失去意义');
+      expect(firstRightIndex, greaterThanOrEqualTo(0), reason: '右簇为空，该断言失去意义');
       expect(lastLeftIndex, lessThan(firstRightIndex));
     });
   });
@@ -431,32 +438,37 @@ void main() {
     });
   });
 
-  // 容器判据：桌面窗口化与触屏设备使用底部抽屉，桌面全屏/小窗/多开格使用右侧面板。
+  // 容器判据：跨端统一按视口几何决定（横屏右侧面板、竖屏底部抽屉）。
   group('容器判据', () {
-    test('桌面：只有窗口化用底部抽屉，全屏／小窗／格子用右侧面板', () {
-      expect(
-        usesRightPanelSurface(PlayerHost.windowed, isDesktop: true),
-        isFalse,
-      );
-      for (final host in [
-        PlayerHost.fullscreen,
-        PlayerHost.smallWindow,
-        PlayerHost.tile,
+    test('横屏视口（W > H）一律使用右侧面板', () {
+      for (final size in const [
+        Size(1920, 1080),
+        Size(1280, 720),
+        Size(1024, 768),
+        Size(851, 393),
+        Size(667, 375),
+        Size(480, 270),
       ]) {
         expect(
-          usesRightPanelSurface(host, isDesktop: true),
+          usesRightPanelSurface(viewportSize: size),
           isTrue,
-          reason: '$host 该用右侧面板',
+          reason: '$size 横屏应使用右侧面板',
         );
       }
     });
 
-    test('触屏：四宿主全落底部抽屉（360 宽放不下 320~400 的面板）', () {
-      for (final host in PlayerHost.values) {
+    test('竖屏与方形视口（W <= H）回退底部抽屉', () {
+      for (final size in const [
+        Size(390, 844),
+        Size(360, 640),
+        Size(600, 700),
+        Size(600, 600),
+        Size(270, 480),
+      ]) {
         expect(
-          usesRightPanelSurface(host, isDesktop: false),
+          usesRightPanelSurface(viewportSize: size),
           isFalse,
-          reason: '$host 在触屏上不该开右侧面板',
+          reason: '$size 竖屏应回退底部抽屉',
         );
       }
     });
@@ -471,7 +483,10 @@ void main() {
         availableWidth: 240,
         isTouch: true,
       );
-      expect(touch.overflow.map((e) => e.id), contains(PlayerActionId.muteTile));
+      expect(
+        touch.overflow.map((e) => e.id),
+        contains(PlayerActionId.muteTile),
+      );
       expect(
         touch.bar.map((e) => e.id),
         isNot(contains(PlayerActionId.muteTile)),
@@ -486,22 +501,23 @@ void main() {
 
     test('isTouch 默认 false：四宿主的产物与触屏适配前逐字相同', () {
       for (final host in PlayerHost.values) {
-        final desktop = resolvePlayerActions(
-          host: host,
-          availableWidth: 400,
-        );
+        final desktop = resolvePlayerActions(host: host, availableWidth: 400);
         final explicit = resolvePlayerActions(
           host: host,
           availableWidth: 400,
           isTouch: false,
         );
         expect(
-          [...desktop.topBar, ...desktop.bar, ...desktop.overflow].map(
-            (e) => e.id,
-          ),
-          [...explicit.topBar, ...explicit.bar, ...explicit.overflow].map(
-            (e) => e.id,
-          ),
+          [
+            ...desktop.topBar,
+            ...desktop.bar,
+            ...desktop.overflow,
+          ].map((e) => e.id),
+          [
+            ...explicit.topBar,
+            ...explicit.bar,
+            ...explicit.overflow,
+          ].map((e) => e.id),
         );
         expect(
           _all(desktop),

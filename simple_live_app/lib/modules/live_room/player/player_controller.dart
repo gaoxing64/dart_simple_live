@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:auto_orientation_v2/auto_orientation_v2.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:file_picker/file_picker.dart';
@@ -25,6 +26,7 @@ import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/utils.dart';
+import 'package:simple_live_app/models/layout/live_room_panel_layout.dart';
 import 'package:simple_live_app/modules/live_room/player/danmaku_emoticon.dart';
 import 'package:simple_live_app/modules/live_room/player/live_time_shift.dart';
 import 'package:simple_live_app/modules/live_room/player/playback_error_policy.dart';
@@ -711,12 +713,7 @@ mixin PlayerStateMixin on PlayerMixin {
     if (draggingTimeShift) return;
     if (editingLayout.value) return;
 
-    hideControlsTimer = Timer(
-      const Duration(
-        seconds: 5,
-      ),
-      hideControls,
-    );
+    hideControlsTimer = Timer(const Duration(seconds: 5), hideControls);
   }
 
   void updateScaleMode() {
@@ -736,6 +733,7 @@ mixin PlayerStateMixin on PlayerMixin {
   /// 基类（非直播间控制器）就读全局。
   int effectiveScaleModeForFit() => AppSettingsController.instance.scaleMode.value;
 }
+
 mixin PlayerDanmakuMixin on PlayerStateMixin {
   /// 弹幕控制器
   DanmakuController? danmakuController;
@@ -823,9 +821,11 @@ mixin PlayerDanmakuMixin on PlayerStateMixin {
     danmakuFontSizeOverride = null;
     final option = danmakuController?.option;
     if (option != null) {
-      updateDanmuOption(option.copyWith(
-        fontSize: lastAreaScaledDanmakuFontSize ?? AppSettingsController.instance.danmuSize.value,
-      ));
+      updateDanmuOption(
+        option.copyWith(
+          fontSize: lastAreaScaledDanmakuFontSize ?? AppSettingsController.instance.danmuSize.value,
+        ),
+      );
     }
   }
 
@@ -873,13 +873,16 @@ mixin PlayerDanmakuMixin on PlayerStateMixin {
     if (controller == null) {
       return;
     }
-    unawaited(DanmakuEmoticonRenderer.apply(
-      controller: controller,
-      content: item,
-      emoticons: extra as List<LiveMessageEmoticon>,
-    ));
+    unawaited(
+      DanmakuEmoticonRenderer.apply(
+        controller: controller,
+        content: item,
+        emoticons: extra as List<LiveMessageEmoticon>,
+      ),
+    );
   }
 }
+
 mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
   final DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
   final VolumeController volumeController = VolumeController.instance;
@@ -981,6 +984,7 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
   /// 退出全屏
   void exitFull() async {
     // todo: 还应该关闭所有的dialog
+    Utils.hideRightDialog();
     SmartDialog.dismiss();
     // 小窗态下 fullScreenState 同样为 true，双击/ESC/返回键都会汇入本方法。
     // 小窗清理（置顶、纵横比锁定、最小尺寸、isPIP）只在 exitSmallWindow 里，
@@ -992,7 +996,10 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
     if (Platform.isAndroid || Platform.isIOS) {
       // 系统栏即将恢复：若设备不再上报恢复后的 inset，用进全屏前的高度兜底
       SystemUiBottomInset.markRestoring();
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge, overlays: SystemUiOverlay.values);
+      SystemChrome.setEnabledSystemUIMode(
+        SystemUiMode.edgeToEdge,
+        overlays: SystemUiOverlay.values,
+      );
       setPortraitOrientation();
     } else {
       // 应用内全屏进去的那一次没碰过 OS 窗口：没有要退的全屏、没有要还原的
@@ -1033,8 +1040,12 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
             await windowManager.setPosition(_lastWindowPosition!);
           }
         }
-        Log.d('last_window_size:${_lastWindowSize?.width}__${_lastWindowSize?.height}');
-        Log.d('last_window_position:${_lastWindowPosition?.dx}__${_lastWindowPosition?.dy}');
+        Log.d(
+          'last_window_size:${_lastWindowSize?.width}__${_lastWindowSize?.height}',
+        );
+        Log.d(
+          'last_window_position:${_lastWindowPosition?.dx}__${_lastWindowPosition?.dy}',
+        );
         windowManager.setTitleBarStyle(TitleBarStyle.normal);
         _consumeNormalGeometry();
         _osFullScreenApplied = false;
@@ -1183,8 +1194,12 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       // 反过来，从这里开始的 setTitleBarStyle(hidden)/applyPipAspect/setSize 期间
       // isPIP 必须为真——那几次落盘的才是真正该记的小窗几何。
       WindowService.instance.isPIP = smallWindowState.value;
-      Log.d('last_window_size:${_lastWindowSize?.width}__${_lastWindowSize?.height}');
-      Log.d('last_window_position:${_lastWindowPosition?.dx}__${_lastWindowPosition?.dy}');
+      Log.d(
+        'last_window_size:${_lastWindowSize?.width}__${_lastWindowSize?.height}',
+      );
+      Log.d(
+        'last_window_position:${_lastWindowPosition?.dx}__${_lastWindowPosition?.dy}',
+      );
       // 翻转 Q5：必须先 await 让平台侧「隐藏标题栏」样式就绪，随后 measureFrameInsets
       // 才能采到隐藏态的真实客户区（win32 读平台实时状态，与视图 metrics 解耦）。
       await windowManager.setTitleBarStyle(TitleBarStyle.hidden);
@@ -1304,9 +1319,7 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       }
 
       if (Platform.isIOS || Platform.isAndroid) {
-        await imageSaver.saveImage(
-          imageData,
-        );
+        await imageSaver.saveImage(imageData);
         M3EHaptics.success();
         SmartDialog.showToast("已保存截图至相册");
       } else {
@@ -1375,11 +1388,7 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
     } else {
       ratio = const Rational.landscape();
     }
-    await pip.enable(
-      ImmediatePiP(
-        aspectRatio: ratio,
-      ),
-    );
+    await pip.enable(ImmediatePiP(aspectRatio: ratio));
 
     _pipSubscription ??= pip.pipStatusStream.listen((event) {
       if (event == PiPStatus.disabled) {
@@ -1391,6 +1400,7 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
     });
   }
 }
+
 mixin PlayerGestureControlMixin on PlayerStateMixin, PlayerMixin, PlayerSystemMixin {
   /// 单击显示/隐藏控制器
   void onTap() {
@@ -1663,7 +1673,9 @@ class PlayerController extends BaseController
       checkVolumeNormalizeFailed(event);
     });
     _widthSubscription = player.stream.width.listen((event) {
-      Log.d('width:$event  W:${(player.state.width)}  H:${(player.state.height)}');
+      Log.d(
+        'width:$event  W:${(player.state.width)}  H:${(player.state.height)}',
+      );
       if (player.state.width == null) {
         return;
       } else {
@@ -1675,7 +1687,9 @@ class PlayerController extends BaseController
       }
     });
     _heightSubscription = player.stream.height.listen((event) {
-      Log.d('height:$event  W:${(player.state.width)}  H:${(player.state.height)}');
+      Log.d(
+        'height:$event  W:${(player.state.width)}  H:${(player.state.height)}',
+      );
       isVertical.value = (player.state.height ?? 9) > (player.state.width ?? 16);
     });
     // Esc 是窗口级操作：多开时四路都订阅会让一次 Esc 在每一格上都退一次全屏
@@ -1717,9 +1731,10 @@ class PlayerController extends BaseController
             showMPVOSDStats.value = false;
             if (player.platform is NativePlayer) {
               unawaited(
-                (player.platform as NativePlayer).command(
-                  ["script-binding", "stats/display-page-1-toggle"],
-                ),
+                (player.platform as NativePlayer).command([
+                  "script-binding",
+                  "stats/display-page-1-toggle",
+                ]),
               );
             }
           }
@@ -1796,7 +1811,9 @@ class PlayerController extends BaseController
     if (player.platform is! NativePlayer) {
       return false;
     }
-    final luaOption = await (player.platform as NativePlayer).getProperty('options/load-stats-overlay');
+    final luaOption = await (player.platform as NativePlayer).getProperty(
+      'options/load-stats-overlay',
+    );
     _mpvLuaSupported = luaOption == 'yes';
     return _mpvLuaSupported!;
   }
@@ -1832,16 +1849,41 @@ class PlayerController extends BaseController
     showOSDStats.value = false;
     if (player.platform is NativePlayer) {
       unawaited(
-        (player.platform as NativePlayer).command(
-          ["script-binding", "stats/display-page-1-toggle"],
-        ),
+        (player.platform as NativePlayer).command([
+          "script-binding",
+          "stats/display-page-1-toggle",
+        ]),
       );
     }
   }
 
-  void showDebugInfo() {
+  void showDebugInfo({
+    bool? rightPanel,
+    double? matchWidth,
+    double? bottomSheetMaxHeight,
+  }) {
+    final ctx = Get.context;
+    final useRight = rightPanel ?? (ctx != null && usesRightPanelForViewport(MediaQuery.sizeOf(ctx)));
+    if (useRight) {
+      Utils.showRightDialog(
+        title: "播放信息",
+        width: 360,
+        matchWidth: matchWidth,
+        child: buildDebugInfoBody(),
+      );
+      return;
+    }
     Utils.showBottomSheet(
       title: "播放信息",
+      maxHeight: bottomSheetMaxHeight,
+      child: buildDebugInfoBody(),
+    );
+  }
+
+  /// 「播放信息」面板本体，容器由调用方决定。
+  Widget buildDebugInfoBody() {
+    return Padding(
+      padding: EdgeInsets.zero,
       child: ListView(
         children: [
           Obx(
@@ -1868,9 +1910,7 @@ class PlayerController extends BaseController
             subtitle: Text(player.state.videoParams.toString()),
             onTap: () {
               Clipboard.setData(
-                ClipboardData(
-                  text: "VideoParams\n${player.state.videoParams}",
-                ),
+                ClipboardData(text: "VideoParams\n${player.state.videoParams}"),
               );
             },
           ),
@@ -1879,9 +1919,7 @@ class PlayerController extends BaseController
             subtitle: Text(player.state.audioParams.toString()),
             onTap: () {
               Clipboard.setData(
-                ClipboardData(
-                  text: "AudioParams\n${player.state.audioParams}",
-                ),
+                ClipboardData(text: "AudioParams\n${player.state.audioParams}"),
               );
             },
           ),
@@ -1890,9 +1928,7 @@ class PlayerController extends BaseController
             subtitle: Text(player.state.playlist.toString()),
             onTap: () {
               Clipboard.setData(
-                ClipboardData(
-                  text: "Media\n${player.state.playlist}",
-                ),
+                ClipboardData(text: "Media\n${player.state.playlist}"),
               );
             },
           ),
@@ -1901,9 +1937,7 @@ class PlayerController extends BaseController
             subtitle: Text(player.state.track.audio.toString()),
             onTap: () {
               Clipboard.setData(
-                ClipboardData(
-                  text: "AudioTrack\n${player.state.track.audio}",
-                ),
+                ClipboardData(text: "AudioTrack\n${player.state.track.audio}"),
               );
             },
           ),
@@ -1912,9 +1946,7 @@ class PlayerController extends BaseController
             subtitle: Text(player.state.track.video.toString()),
             onTap: () {
               Clipboard.setData(
-                ClipboardData(
-                  text: "VideoTrack\n${player.state.track.audio}",
-                ),
+                ClipboardData(text: "VideoTrack\n${player.state.track.audio}"),
               );
             },
           ),
@@ -1934,9 +1966,7 @@ class PlayerController extends BaseController
             subtitle: Text(player.state.volume.toString()),
             onTap: () {
               Clipboard.setData(
-                ClipboardData(
-                  text: "Volume\n${player.state.volume}",
-                ),
+                ClipboardData(text: "Volume\n${player.state.volume}"),
               );
             },
           ),
