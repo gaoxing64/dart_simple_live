@@ -183,26 +183,35 @@ class MigrationService {
       }),
     };
 
+    const legacySiteKeyMap = <String, List<String>>{
+      Constant.kBiliBili: [LocalStorageService.kBilibiliCookie],
+      Constant.kDouyin: [LocalStorageService.kDouyinCookie],
+      Constant.kDouyu: [
+        LocalStorageService.kDouyuCookie,
+        LocalStorageService.kDouyuDyDid,
+        LocalStorageService.kDouyuLTP0,
+      ],
+    };
+    final legacyKeysToDelete = <String>[];
     for (final entry in legacySiteCredentials.entries) {
       if (entry.value.isEmpty) {
+        legacyKeysToDelete.addAll(legacySiteKeyMap[entry.key] ?? const []);
         continue;
       }
       final account = accounts.where((a) => a.siteId == entry.key).firstOrNull;
-      if (account != null) {
-        final existing = vault.getAccountCredential(account.id);
-        if (!PlatformService.hasConfiguredCookie(existing)) {
-          await vault.setAccountCredential(account.id, entry.value);
+      if (account == null) {
+        // 缺少对应账号行时不删除遗留凭据，避免静默丢失登录态。
+        continue;
+      }
+      final existing = vault.getAccountCredential(account.id);
+      if (!PlatformService.hasConfiguredCookie(existing)) {
+        await vault.setAccountCredential(account.id, entry.value);
+        if (!PlatformService.hasConfiguredCookie(vault.getAccountCredential(account.id))) {
+          continue;
         }
       }
+      legacyKeysToDelete.addAll(legacySiteKeyMap[entry.key] ?? const []);
     }
-
-    const legacyKeysToDelete = [
-      LocalStorageService.kBilibiliCookie,
-      LocalStorageService.kDouyinCookie,
-      LocalStorageService.kDouyuCookie,
-      LocalStorageService.kDouyuDyDid,
-      LocalStorageService.kDouyuLTP0,
-    ];
     for (final key in legacyKeysToDelete) {
       if (settingsBox.containsKey(key)) {
         await settingsBox.delete(key);
@@ -210,11 +219,12 @@ class MigrationService {
       }
     }
 
-    // 3. 迁移并删除 settingsBox 中的 WebDAV 凭据
+    // 3. 迁移并删除 settingsBox 中的 WebDAV 凭据（确认写入 vault 后再删）
     final legacyUri = _readLegacyString(settingsBox.get(LocalStorageService.kWebDAVUri));
     final legacyUser = _readLegacyString(settingsBox.get(LocalStorageService.kWebDAVUser));
     final legacyPassword = _readLegacyString(settingsBox.get(LocalStorageService.kWebDAVPassword));
     final legacyDir = _readLegacyString(settingsBox.get(LocalStorageService.kWebDAVDirectory));
+    var canDeleteWebDavLegacy = true;
     if (legacyUri.isNotEmpty || legacyUser.isNotEmpty || legacyPassword.isNotEmpty) {
       if (vault.getWebDavCredentials().isEmpty) {
         await vault.setWebDavCredentials(
@@ -223,6 +233,7 @@ class MigrationService {
           password: legacyPassword,
           directory: legacyDir.isNotEmpty ? legacyDir : '/golive_app',
         );
+        canDeleteWebDavLegacy = vault.getWebDavCredentials().isNotEmpty;
       }
     }
     const webDavSecretKeys = [
@@ -230,10 +241,12 @@ class MigrationService {
       LocalStorageService.kWebDAVUser,
       LocalStorageService.kWebDAVPassword,
     ];
-    for (final key in webDavSecretKeys) {
-      if (settingsBox.containsKey(key)) {
-        await settingsBox.delete(key);
-        settingsMutated = true;
+    if (canDeleteWebDavLegacy) {
+      for (final key in webDavSecretKeys) {
+        if (settingsBox.containsKey(key)) {
+          await settingsBox.delete(key);
+          settingsMutated = true;
+        }
       }
     }
 

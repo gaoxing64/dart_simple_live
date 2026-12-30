@@ -63,6 +63,14 @@ class SettingsSyncResource implements SyncResource<Map<String, dynamic>> {
 
   @override
   Map<String, dynamic> merge(Map<String, dynamic> local, Map<String, dynamic> remote) {
-    return {...local, ...remote};
+    final merged = <String, dynamic>{...local};
+    for (final entry in remote.entries) {
+      if (entry.key == LocalStorageService.kHiveDbVer) {
+        merged[entry.key] = entry.value;
+      } else if (entry.value is Map) {
+        merged[entry.key] = SettingsExportPolicy.filterForImport(entry.value as Map);
+      }
+    }
+    return merged;
   }
 }

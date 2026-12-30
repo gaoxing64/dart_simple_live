@@ -144,6 +144,13 @@ class OtherSettingsController extends BaseController {
     loadLogFiles();
   }
 
+  Future<Uint8List> _readSanitizedLogBytes(LogFileModel item) async {
+    final rawBytes = await File(item.path).readAsBytes();
+    final rawText = utf8.decode(rawBytes, allowMalformed: true);
+    final redacted = LogSanitizer.redactText(rawText);
+    return Uint8List.fromList(utf8.encode(redacted));
+  }
+
   Future<void> shareLogFile(LogFileModel item) async {
     final confirmed = await Utils.showAlertDialog(
       "日志已自动脱敏敏感凭证，但仍可能包含直播间标题或访问记录等排障信息，是否继续分享？",
@@ -153,7 +160,21 @@ class OtherSettingsController extends BaseController {
     if (!confirmed) {
       return;
     }
-    SharePlus.instance.share(ShareParams(files: [XFile(item.path)]));
+    try {
+      final bytes = await _readSanitizedLogBytes(item);
+      final tempDir = await getTemporaryDirectory();
+      final exportDir = Directory(p.join(tempDir.path, 'sanitized_logs'));
+      if (!await exportDir.exists()) {
+        await exportDir.create(recursive: true);
+      }
+      final tempFile = File(p.join(exportDir.path, p.basename(item.path)));
+      await tempFile.writeAsBytes(bytes, flush: true);
+      await SharePlus.instance.share(ShareParams(files: [XFile(tempFile.path)]));
+    } catch (e) {
+      Log.logPrint(LogSanitizer.sanitizeError(e));
+      M3EHaptics.error();
+      SmartDialog.showToast("分享失败");
+    }
   }
 
   void saveLogFile(LogFileModel item) async {
@@ -166,8 +187,7 @@ class OtherSettingsController extends BaseController {
       if (!confirmed) {
         return;
       }
-      var file = File(item.path);
-      var bytes = await file.readAsBytes();
+      var bytes = await _readSanitizedLogBytes(item);
 
       // Android/iOS/Web 上 FilePicker 会直接写入，必须把内容一并传过去
       var inlineSave = Platform.isAndroid || Platform.isIOS || kIsWeb;

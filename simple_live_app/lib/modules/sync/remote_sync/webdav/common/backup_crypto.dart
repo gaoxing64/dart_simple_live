@@ -66,6 +66,9 @@ class BackupCrypto {
     if (passphrase.isEmpty) {
       throw const BackupCryptoException('加密口令不能为空');
     }
+    if (iterations < 10000 || iterations > 2000000) {
+      throw const BackupCryptoException('加密参数超出安全范围');
+    }
     return Isolate.run(() => _encryptSync(plainBytes, passphrase, iterations));
   }
 
@@ -145,6 +148,9 @@ class BackupCrypto {
       final nonce = base64Decode(map['nonce'] as String);
       final macBytes = base64Decode(map['mac'] as String);
       final cipherText = base64Decode(map['ciphertext'] as String);
+      if (salt.length != saltLength || nonce.length != nonceLength || macBytes.length != 16) {
+        throw const BackupCryptoException('加密备份参数长度无效');
+      }
 
       final secretKey = await _deriveKey(passphrase, salt, iterations);
       final aesGcm = AesGcm.with256bits();

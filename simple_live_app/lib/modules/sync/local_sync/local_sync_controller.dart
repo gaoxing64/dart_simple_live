@@ -53,6 +53,7 @@ class LocalSyncController extends BaseController {
     final parsed = SyncService.parsePairingPayload(rawAddress);
     var host = parsed.addresses.isNotEmpty ? parsed.addresses.first : rawAddress;
     var token = parsed.token.isNotEmpty ? parsed.token : _pendingToken;
+    _pendingToken = '';
 
     if (host.startsWith('http')) {
       var uri = Uri.tryParse(host);

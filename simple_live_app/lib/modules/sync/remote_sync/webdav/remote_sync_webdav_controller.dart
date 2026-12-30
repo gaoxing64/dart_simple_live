@@ -285,7 +285,7 @@ class RemoteSyncWebDAVController extends BaseController {
     }
   }
 
-  Future<void> doWebDAVRecovery() async {
+  Future<void> doWebDAVRecovery({int retryCount = 0}) async {
     if (davClient == null) {
       SmartDialog.showToast("请先登录 WebDAV");
       return;
@@ -304,9 +304,13 @@ class RemoteSyncWebDAVController extends BaseController {
       }
     } on BackupPassphraseRequiredException {
       SmartDialog.dismiss();
+      if (retryCount >= 3) {
+        SmartDialog.showToast('口令尝试次数过多，请检查后重试');
+        return;
+      }
       final entered = await configureBackupPassphrase(forRestore: true);
       if (entered) {
-        await doWebDAVRecovery();
+        await doWebDAVRecovery(retryCount: retryCount + 1);
       }
     } on BackupCryptoException catch (e) {
       SmartDialog.dismiss();

@@ -127,28 +127,44 @@ class SyncExecutor {
     );
   }
 
+  bool _isNotFoundError(Object error) {
+    final msg = error.toString().toLowerCase();
+    return msg.contains('404') || msg.contains('not found');
+  }
+
   Future<_FetchOutcome> _doWebDAVFetch() async {
     // 1. 优先拉取加密备份
+    var encryptedMissing = false;
     try {
       final encryptedData = await _davClient.recoveryEncrypted();
-      if (BackupCrypto.isEncryptedEnvelope(encryptedData)) {
-        if (_passphrase.isEmpty) {
-          throw const BackupPassphraseRequiredException('检测到云端加密备份，请输入备份加密口令');
-        }
-        final zipBytes = await BackupCrypto.decrypt(
-          Uint8List.fromList(encryptedData),
-          _passphrase,
-        );
-        final archive = await Isolate.run<Archive>(() => ZipDecoder().decodeBytes(zipBytes));
-        return _FetchOutcome(archive: archive, isEncrypted: true);
+      if (!BackupCrypto.isEncryptedEnvelope(encryptedData)) {
+        throw const BackupCryptoException('云端加密备份文件格式无效或已损坏');
       }
+      if (_passphrase.isEmpty) {
+        throw const BackupPassphraseRequiredException('检测到云端加密备份，请输入备份加密口令');
+      }
+      final zipBytes = await BackupCrypto.decrypt(
+        Uint8List.fromList(encryptedData),
+        _passphrase,
+      );
+      final archive = await Isolate.run<Archive>(() => ZipDecoder().decodeBytes(zipBytes));
+      return _FetchOutcome(archive: archive, isEncrypted: true);
     } on BackupPassphraseRequiredException {
       rethrow;
     } on BackupCryptoException {
       rethrow;
     } catch (e) {
-      // 远端可能尚无 golive_backup.enc，继续兼容探测旧版 backup.zip
-      Log.d("未读取到加密备份，尝试兼容旧版备份: ${LogSanitizer.sanitizeError(e)}");
+      if (!_isNotFoundError(e)) {
+        // 仅在远端确认不存在 golive_backup.enc (404) 时才回退旧版明文备份。
+        Log.e("读取加密备份失败: ${LogSanitizer.sanitizeError(e)}", StackTrace.current);
+        rethrow;
+      }
+      encryptedMissing = true;
+      Log.d("远端尚无加密备份，尝试兼容旧版备份: ${LogSanitizer.sanitizeError(e)}");
+    }
+
+    if (!encryptedMissing) {
+      return const _FetchOutcome();
     }
 
     // 2. 兼容读取旧版明文 backup.zip

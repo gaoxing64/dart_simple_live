@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
@@ -76,10 +77,11 @@ class Log {
 
   static void e(String message, StackTrace stackTrace, [bool writeFile = true]) {
     final sanitized = LogSanitizer.redactText(message);
-    addDebugLog('$sanitized\r\n\r\n$stackTrace', Colors.red);
-    logger.e("${DateTime.now().toString()}\n$sanitized", stackTrace: stackTrace);
+    final sanitizedStack = LogSanitizer.redactText(stackTrace.toString());
+    addDebugLog('$sanitized\r\n\r\n$sanitizedStack', Colors.red);
+    logger.e("${DateTime.now().toString()}\n$sanitized", stackTrace: StackTrace.fromString(sanitizedStack));
     if (writeFile) {
-      writeLog("$sanitized\n$stackTrace", Level.error);
+      writeLog("$sanitized\n$sanitizedStack", Level.error);
     }
   }
 
@@ -162,7 +164,7 @@ class LogFileWriter {
       return;
     }
     final line = "$content\r\n";
-    final size = line.length;
+    final size = utf8.encode(line).length;
     if (_writtenBytes + size > maxFileBytes) {
       if (!_truncatedNotified) {
         _truncatedNotified = true;

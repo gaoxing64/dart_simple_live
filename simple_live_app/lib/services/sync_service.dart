@@ -171,14 +171,30 @@ class SyncService extends GetxService {
     });
   }
 
+  Future<void>? _startingFuture;
+
   Future<void> startServer() async {
     if (httpRunning.value && server != null) {
       return;
     }
-    pairingToken.value = generatePairingToken();
-    _authFailures.clear();
-    await listenUDP();
-    await initServer();
+    final existing = _startingFuture;
+    if (existing != null) {
+      return existing;
+    }
+    final future = () async {
+      pairingToken.value = generatePairingToken();
+      _authFailures.clear();
+      await listenUDP();
+      await initServer();
+    }();
+    _startingFuture = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_startingFuture, future)) {
+        _startingFuture = null;
+      }
+    }
   }
 
   Future<void> stopServer() async {
@@ -471,20 +487,29 @@ class SyncService extends GetxService {
           headers: {'Content-Type': 'application/json'},
         );
       }
-      final jsonBody = json.decode(body) as List;
-      Log.d('_syncFollowUserRequest: count=${jsonBody.length}, overlay=$overlay');
+      final decoded = json.decode(body);
+      if (decoded is! List) {
+        return toJsonResponse({'status': false, 'message': '数据格式无效：需要数组'});
+      }
+      final parsedUsers = <FollowUser>[];
+      for (final item in decoded) {
+        if (item is! Map) {
+          return toJsonResponse({'status': false, 'message': '数据格式无效：关注项格式错误'});
+        }
+        parsedUsers.add(FollowUser.fromJson(Map<String, dynamic>.from(item)));
+      }
+      Log.d('_syncFollowUserRequest: count=${parsedUsers.length}, overlay=$overlay');
       if (overlay) {
         final allowed = await _confirmAction(
           '确认覆盖关注列表',
-          '来自 ${_remoteAddress(request)} 的设备请求覆盖本地关注列表（共 ${jsonBody.length} 条），是否允许？',
+          '来自 ${_remoteAddress(request)} 的设备请求覆盖本地关注列表（共 ${parsedUsers.length} 条），是否允许？',
         );
         if (!allowed) {
           return toJsonResponse({'status': false, 'message': '接收端已拒绝覆盖'});
         }
         await DBService.instance.followBox.clear();
       }
-      for (var item in jsonBody) {
-        var user = FollowUser.fromJson(item);
+      for (final user in parsedUsers) {
         await DBService.instance.followBox.put(user.id, user);
       }
 
@@ -509,20 +534,29 @@ class SyncService extends GetxService {
           headers: {'Content-Type': 'application/json'},
         );
       }
-      final jsonBody = json.decode(body) as List;
-      Log.d('_syncFollowUserTagRequest: count=${jsonBody.length}, overlay=$overlay');
+      final decoded = json.decode(body);
+      if (decoded is! List) {
+        return toJsonResponse({'status': false, 'message': '数据格式无效：需要数组'});
+      }
+      final parsedTags = <FollowUserTag>[];
+      for (final item in decoded) {
+        if (item is! Map) {
+          return toJsonResponse({'status': false, 'message': '数据格式无效：分组项格式错误'});
+        }
+        parsedTags.add(FollowUserTag.fromJson(Map<String, dynamic>.from(item)));
+      }
+      Log.d('_syncFollowUserTagRequest: count=${parsedTags.length}, overlay=$overlay');
       if (overlay) {
         final allowed = await _confirmAction(
           '确认覆盖分组列表',
-          '来自 ${_remoteAddress(request)} 的设备请求覆盖本地分组列表（共 ${jsonBody.length} 条），是否允许？',
+          '来自 ${_remoteAddress(request)} 的设备请求覆盖本地分组列表（共 ${parsedTags.length} 条），是否允许？',
         );
         if (!allowed) {
           return toJsonResponse({'status': false, 'message': '接收端已拒绝覆盖'});
         }
         await DBService.instance.tagBox.clear();
       }
-      for (var item in jsonBody) {
-        var tag = FollowUserTag.fromJson(item);
+      for (final tag in parsedTags) {
         await DBService.instance.tagBox.put(tag.id, tag);
       }
 
@@ -547,20 +581,29 @@ class SyncService extends GetxService {
           headers: {'Content-Type': 'application/json'},
         );
       }
-      final jsonBody = json.decode(body) as List;
-      Log.d('_syncHistoryRequest: count=${jsonBody.length}, overlay=$overlay');
+      final decoded = json.decode(body);
+      if (decoded is! List) {
+        return toJsonResponse({'status': false, 'message': '数据格式无效：需要数组'});
+      }
+      final parsedHistories = <History>[];
+      for (final item in decoded) {
+        if (item is! Map) {
+          return toJsonResponse({'status': false, 'message': '数据格式无效：观看记录格式错误'});
+        }
+        parsedHistories.add(History.fromJson(Map<String, dynamic>.from(item)));
+      }
+      Log.d('_syncHistoryRequest: count=${parsedHistories.length}, overlay=$overlay');
       if (overlay) {
         final allowed = await _confirmAction(
           '确认覆盖观看记录',
-          '来自 ${_remoteAddress(request)} 的设备请求覆盖本地观看记录（共 ${jsonBody.length} 条），是否允许？',
+          '来自 ${_remoteAddress(request)} 的设备请求覆盖本地观看记录（共 ${parsedHistories.length} 条），是否允许？',
         );
         if (!allowed) {
           return toJsonResponse({'status': false, 'message': '接收端已拒绝覆盖'});
         }
         await DBService.instance.historyBox.clear();
       }
-      for (var item in jsonBody) {
-        var history = History.fromJson(item);
+      for (final history in parsedHistories) {
         if (DBService.instance.historyBox.containsKey(history.id)) {
           var old = DBService.instance.historyBox.get(history.id);
           if (old!.updateTime.isAfter(history.updateTime)) {
@@ -591,20 +634,24 @@ class SyncService extends GetxService {
           headers: {'Content-Type': 'application/json'},
         );
       }
-      final jsonBody = json.decode(body) as List;
-      Log.d('_syncBlockedWordRequest: count=${jsonBody.length}, overlay=$overlay');
+      final decoded = json.decode(body);
+      if (decoded is! List) {
+        return toJsonResponse({'status': false, 'message': '数据格式无效：需要数组'});
+      }
+      final parsedWords = decoded.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList();
+      Log.d('_syncBlockedWordRequest: count=${parsedWords.length}, overlay=$overlay');
       if (overlay) {
         final allowed = await _confirmAction(
           '确认覆盖屏蔽词',
-          '来自 ${_remoteAddress(request)} 的设备请求覆盖本地屏蔽词（共 ${jsonBody.length} 条），是否允许？',
+          '来自 ${_remoteAddress(request)} 的设备请求覆盖本地屏蔽词（共 ${parsedWords.length} 条），是否允许？',
         );
         if (!allowed) {
           return toJsonResponse({'status': false, 'message': '接收端已拒绝覆盖'});
         }
         AppSettingsController.instance.clearShieldList();
       }
-      for (var keyword in jsonBody) {
-        AppSettingsController.instance.addShieldList(keyword.toString().trim());
+      for (final keyword in parsedWords) {
+        AppSettingsController.instance.addShieldList(keyword);
       }
       _notify('已同步弹幕屏蔽词');
       return toJsonResponse({'status': true, 'message': 'success'});

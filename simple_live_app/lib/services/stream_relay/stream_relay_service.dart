@@ -440,14 +440,16 @@ class _RelayPipe {
     final url = await session.resolveUrl();
     final initialUri = Uri.parse(url);
     var currentUri = initialUri;
-    var crossedOrigin = false;
 
     for (var hop = 0; hop <= _maxRedirects; hop++) {
+      final isCrossOrigin = currentUri.host.toLowerCase() != initialUri.host.toLowerCase() ||
+          currentUri.scheme.toLowerCase() != initialUri.scheme.toLowerCase() ||
+          currentUri.port != initialUri.port;
       final request = await _client.getUrl(currentUri).timeout(session.service.openTimeout);
       request.followRedirects = false;
       request.headers.set(HttpHeaders.userAgentHeader, StreamRelayService.defaultUserAgent);
       session.headers?.forEach((key, value) {
-        if (crossedOrigin && _crossHostStripHeaders.contains(key.toLowerCase())) {
+        if (isCrossOrigin && _crossHostStripHeaders.contains(key.toLowerCase())) {
           return;
         }
         request.headers.set(key, value);
@@ -464,13 +466,7 @@ class _RelayPipe {
         if (location == null || location.isEmpty || hop == _maxRedirects) {
           throw HttpException("上游重定向无效 ($status)", uri: Uri.parse(LogSanitizer.redactUrl(currentUri.toString())));
         }
-        final nextUri = currentUri.resolve(location);
-        if (nextUri.host.toLowerCase() != initialUri.host.toLowerCase() ||
-            nextUri.scheme.toLowerCase() != initialUri.scheme.toLowerCase() ||
-            nextUri.port != initialUri.port) {
-          crossedOrigin = true;
-        }
-        currentUri = nextUri;
+        currentUri = currentUri.resolve(location);
         continue;
       }
       if (status != HttpStatus.ok) {

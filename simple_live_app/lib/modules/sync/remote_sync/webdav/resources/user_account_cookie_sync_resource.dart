@@ -32,12 +32,32 @@ class UserAccountCookieSyncResource implements SyncResource<List<Account>> {
   @override
   Future<void> saveLocal(List<Account> data) async {
     final vault = SecureVaultService.maybeInstance;
-    await DBService.instance.accountBox.clear();
-    for (final item in data) {
-      await vault?.setAccountCredential(item.id, item.credential);
-      await DBService.instance.addAccount(item);
+    final box = DBService.instance.accountBox;
+    final previousAccounts = box.values.toList(growable: false);
+    final previousCreds = <String, String>{
+      if (vault != null)
+        for (final acc in previousAccounts) acc.id: vault.getAccountCredential(acc.id),
+    };
+    try {
+      for (final item in data) {
+        await vault?.setAccountCredential(item.id, item.credential);
+      }
+      await box.clear();
+      for (final item in data) {
+        await DBService.instance.addAccount(item);
+      }
+      await box.compact();
+    } catch (_) {
+      // 回滚本地账号表与已修改的 vault 凭证，避免半途失败导致数据丢失。
+      await box.clear();
+      for (final acc in previousAccounts) {
+        await DBService.instance.addAccount(acc);
+        if (vault != null) {
+          await vault.setAccountCredential(acc.id, previousCreds[acc.id] ?? '');
+        }
+      }
+      rethrow;
     }
-    await DBService.instance.accountBox.compact();
     EventBus.instance.emit(Constant.kUpdateAccount, 0);
   }
 
