@@ -111,8 +111,12 @@ abstract final class M3EHaptics {
 
   static Future<void> _vibrate(HapticsType type) async {
     if (!_supported) return;
-    _canVibrate ??= await Haptics.canVibrate();
-    if (_canVibrate ?? false) await Haptics.vibrate(type);
+    try {
+      _canVibrate ??= await Haptics.canVibrate();
+      if (_canVibrate ?? false) await Haptics.vibrate(type);
+    } catch (_) {
+      // 触觉反馈属于非关键增强，吞掉平台异常避免逃逸为未捕获异步错误。
+    }
   }
 }
 

@@ -121,15 +121,10 @@ class RecordingRecovery {
           }
           if (outcome.partial) partial++;
           if (outcome.failed) failed++;
-        } catch (e) {
+        } catch (_) {
           failed++;
-          updatedSegments.add(
-            seg.copyWith(
-              videoOk: false,
-              danmakuOk: false,
-              errorMessage: '恢复扫描失败：$e',
-            ),
-          );
+          // 保留原有 finalized 事实标记，避免已 rename 的视频在下一次扫描时被误判回临时态。
+          updatedSegments.add(seg);
         }
       }
 
@@ -182,16 +177,27 @@ class RecordingRecovery {
     final videoFinalPath = _safeResolvePath(manifest.baseDirectory, seg.videoFinalRelativePath);
     if (videoTempPath == null || videoFinalPath == null) {
       return (
-        segment: seg.copyWith(videoOk: false, danmakuOk: false, errorMessage: '恢复清单路径非法，已拒绝访问'),
+        segment: seg.copyWith(videoFinalized: false, danmakuFinalized: false),
         result: null,
         partial: false,
         failed: true,
       );
     }
-    final danmakuTempPath =
-        seg.danmakuTempRelativePath != null ? _safeResolvePath(manifest.baseDirectory, seg.danmakuTempRelativePath!) : null;
-    final danmakuFinalPath =
-        seg.danmakuFinalRelativePath != null ? _safeResolvePath(manifest.baseDirectory, seg.danmakuFinalRelativePath!) : null;
+    final danmakuTempPath = seg.danmakuTempRelativePath != null
+        ? _safeResolvePath(manifest.baseDirectory, seg.danmakuTempRelativePath!)
+        : null;
+    final danmakuFinalPath = seg.danmakuFinalRelativePath != null
+        ? _safeResolvePath(manifest.baseDirectory, seg.danmakuFinalRelativePath!)
+        : null;
+    if ((seg.danmakuTempRelativePath != null && danmakuTempPath == null) ||
+        (seg.danmakuFinalRelativePath != null && danmakuFinalPath == null)) {
+      return (
+        segment: seg.copyWith(videoFinalized: false, danmakuFinalized: false),
+        result: null,
+        partial: false,
+        failed: true,
+      );
+    }
 
     var videoFinalized = seg.videoFinalized || await File(videoFinalPath).exists();
     var videoBytes = seg.videoBytes;

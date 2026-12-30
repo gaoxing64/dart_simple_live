@@ -132,7 +132,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final unfollowedHeight = tester.getSize(find.byType(FilledButton)).height;
+        final unfollowedHeight = tester
+            .getSize(find.ancestor(of: find.text('关注'), matching: find.byWidgetPredicate((w) => w is FilledButton)))
+            .height;
         expect(_renderedLineCount(tester, find.text('关注')), 1);
         expect(_renderedLineCount(tester, find.text('刷新')), 1);
         expect(_renderedLineCount(tester, find.text('分享')), 1);
@@ -140,7 +142,9 @@ void main() {
         room.followed.value = true;
         await tester.pumpAndSettle();
 
-        final followedHeight = tester.getSize(find.byType(FilledButton)).height;
+        final followedHeight = tester
+            .getSize(find.ancestor(of: find.text('取消关注'), matching: find.byWidgetPredicate((w) => w is FilledButton)))
+            .height;
         expect(_renderedLineCount(tester, find.text('取消关注')), 1);
         expect(_renderedLineCount(tester, find.text('刷新')), 1);
         expect(_renderedLineCount(tester, find.text('分享')), 1);

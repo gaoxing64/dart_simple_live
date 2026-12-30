@@ -54,10 +54,8 @@ class _LivePlayerOsdState extends State<LivePlayerOsd> {
           pageBuilder: (_, __, ___) => PlayerLayoutWorkbench(
               host: host, liveBounds: _bounds, liveItems: renderer, liveTarget: target, tileIndex: tileIndex));
     } finally {
-      if (!page.isClosed) {
-        page.editingLayout.value = false;
-        if (mounted) widget.onInteract();
-      }
+      page.editingLayout.value = false;
+      if (!page.isClosed && mounted) widget.onInteract();
     }
   }
 

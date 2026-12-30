@@ -6,6 +6,7 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:livecore/livecore.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/models/db/account.dart';
@@ -417,7 +418,8 @@ class DouyinQrLoginController extends GetxController {
       } else {
         Get.back(result: true);
       }
-    } catch (_) {
+    } catch (e) {
+      Log.w('抖音扫码账号校验失败: ${LogSanitizer.sanitizeError(e)}');
       if (_disposed) return;
       _isFinalizing = false;
       phase.value = DouyinQrPhase.error;

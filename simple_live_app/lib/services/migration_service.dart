@@ -233,7 +233,7 @@ class MigrationService {
           password: legacyPassword,
           directory: legacyDir.isNotEmpty ? legacyDir : '/golive_app',
         );
-        canDeleteWebDavLegacy = vault.getWebDavCredentials().isNotEmpty;
+        canDeleteWebDavLegacy = !vault.getWebDavCredentials().isEmpty;
       }
     }
     const webDavSecretKeys = [

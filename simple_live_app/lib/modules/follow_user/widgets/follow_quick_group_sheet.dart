@@ -66,9 +66,17 @@ class _FollowQuickGroupSheetState extends State<FollowQuickGroupSheet> {
   }
 
   Future<void> _moveTo(FollowUserTag tag) async {
-    await widget.onMoveTo(tag);
-    if (mounted) {
-      Get.back();
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await widget.onMoveTo(tag);
+      if (mounted) {
+        Get.back();
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
     }
   }
 

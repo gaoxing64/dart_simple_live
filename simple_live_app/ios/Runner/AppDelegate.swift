@@ -21,7 +21,7 @@ import Flutter
         result(FlutterMethodNotImplemented)
         return
       }
-      let externalDisplay = UIScreen.screens.count > 1
+      let externalDisplay = UIScreen.screens.dropFirst().contains { $0.mirrored == nil }
       result([
         "hostTransportHud": externalDisplay,
         "kind": externalDisplay ? "external_display" : "none",

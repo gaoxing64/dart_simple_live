@@ -17,19 +17,23 @@ class HomePage extends GetView<HomeController> {
     return AnimatedBuilder(
       animation: controller.tabController,
       builder: (context, _) {
+        final sites = Sites.supportSites;
         final int index = controller.tabController.index;
-        final String siteId = Sites.supportSites[index].id;
-        final HomeListController listController = Get.find<HomeListController>(
-          tag: siteId,
+        final String? siteId = (index >= 0 && index < sites.length) ? sites[index].id : null;
+        final HomeListController? listController = siteId != null && Get.isRegistered<HomeListController>(tag: siteId)
+            ? Get.find<HomeListController>(tag: siteId)
+            : null;
+        final scaffold = CollapsibleTopBarScaffold(
+          appBar: _buildAppBar(context),
+          body: _buildBody(),
+          collapseSource: Get.find<IndexedController>(),
         );
-
+        if (listController == null) {
+          return scaffold;
+        }
         return PrimaryScrollController(
           controller: listController.scrollController,
-          child: CollapsibleTopBarScaffold(
-            appBar: _buildAppBar(context),
-            body: _buildBody(),
-            collapseSource: Get.find<IndexedController>(),
-          ),
+          child: scaffold,
         );
       },
     );

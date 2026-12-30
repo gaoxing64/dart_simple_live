@@ -52,8 +52,8 @@ class UserAccountCookieSyncResource implements SyncResource<List<Account>> {
       await box.clear();
       for (final acc in previousAccounts) {
         await DBService.instance.addAccount(acc);
-        if (vault != null) {
-          await vault.setAccountCredential(acc.id, previousCreds[acc.id] ?? '');
+        if (vault != null && previousCreds.containsKey(acc.id)) {
+          await vault.setAccountCredential(acc.id, previousCreds[acc.id]!);
         }
       }
       rethrow;

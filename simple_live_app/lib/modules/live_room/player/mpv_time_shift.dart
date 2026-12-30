@@ -9,8 +9,11 @@ import 'live_time_shift.dart';
 mpv.mpv_node? _field(mpv.mpv_node? node, String key) {
   if (node == null || node.format != mpv.mpv_format.MPV_FORMAT_NODE_MAP || node.u.list == nullptr) return null;
   final map = node.u.list.ref;
+  if (map.keys == nullptr) return null;
   for (var i = 0; i < map.num; i++) {
-    if (map.keys[i].cast<Utf8>().toDartString() == key) return map.values[i];
+    final keyPtr = map.keys[i];
+    if (keyPtr == nullptr) continue;
+    if (keyPtr.cast<Utf8>().toDartString() == key) return map.values[i];
   }
   return null;
 }

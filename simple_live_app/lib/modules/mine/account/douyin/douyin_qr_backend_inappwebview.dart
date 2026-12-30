@@ -43,6 +43,7 @@ class DouyinQrBackendInAppWebView implements DouyinQrBackend {
   bool _readyToMount = false;
   bool _disposed = false;
   bool _interactive = false;
+  int _startEpoch = 0;
 
   @override
   bool get isEmbeddedInPage => true;
@@ -53,13 +54,14 @@ class DouyinQrBackendInAppWebView implements DouyinQrBackend {
     required String interceptScript,
     required String entryUrl,
   }) async {
+    final epoch = ++_startEpoch;
     _config = config;
     _interceptScript = interceptScript;
     _entryUrl = entryUrl;
 
     if (Platform.isWindows) {
       final version = await WebViewEnvironment.getAvailableVersion();
-      if (_disposed) return;
+      if (_disposed || epoch != _startEpoch) return;
       if (version == null || version.isEmpty) {
         _callbacks.onError(
           '未检测到 Microsoft Edge WebView2 运行时，请安装 WebView2 Runtime 后重试。',
@@ -69,7 +71,7 @@ class DouyinQrBackendInAppWebView implements DouyinQrBackend {
     }
 
     await _clearDouyinCookies(config);
-    if (_disposed) return;
+    if (_disposed || epoch != _startEpoch) return;
 
     _readyToMount = true;
     _mountGeneration.value += 1;
@@ -187,9 +189,11 @@ class DouyinQrBackendInAppWebView implements DouyinQrBackend {
             userAgent: isMobile ? _mobileDesktopUa : null,
           ),
           onWebViewCreated: (controller) {
+            final activeConfig = _config;
+            if (_disposed || activeConfig == null) return;
             _webController = controller;
             controller.addJavaScriptHandler(
-              handlerName: _config!.bridgeHandlerName,
+              handlerName: activeConfig.bridgeHandlerName,
               callback: (args) {
                 if (_disposed || args.isEmpty) return;
                 final raw = args.first;

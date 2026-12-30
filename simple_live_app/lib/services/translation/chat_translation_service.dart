@@ -103,6 +103,7 @@ class ChatTranslationService extends GetxService {
     _backoffClearTimer = Timer(duration, () {
       if (!_closed && !_isAutoBackoffActive()) {
         autoBackoffActive.value = false;
+        _drainQueue();
       }
     });
   }

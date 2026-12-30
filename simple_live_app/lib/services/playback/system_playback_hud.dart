@@ -21,18 +21,24 @@ class SystemPlaybackHud {
   /// 系统 HUD 已经占用的动作。应用 OSD 与编辑器都从这里取得同一份名单。
   static Set<PlayerActionId> get hostOwnedActions => active.value ? const {PlayerActionId.playPause} : const {};
 
+  static int _refreshToken = 0;
+
   /// 由 `main()` 在首帧前调用；App resume 时再刷新一次，覆盖外接屏热插拔。
   static Future<void> refresh() async {
+    final token = ++_refreshToken;
     if (!Platform.isAndroid && !Platform.isIOS) {
       _setActive(false);
       return;
     }
     try {
       final result = await _channel.invokeMapMethod<String, dynamic>('getPlaybackHost');
+      if (token != _refreshToken) return;
       _setActive(result?['hostTransportHud'] == true);
     } on MissingPluginException {
+      if (token != _refreshToken) return;
       _setActive(false);
     } catch (error) {
+      if (token != _refreshToken) return;
       Log.logPrint(error);
       _setActive(false);
     }

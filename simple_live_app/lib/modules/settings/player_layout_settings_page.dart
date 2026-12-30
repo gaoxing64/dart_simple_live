@@ -340,8 +340,9 @@ class _WorkbenchState extends State<PlayerLayoutWorkbench> with WidgetsBindingOb
       );
 
   Widget tools(PlayerActionId id) {
-    final slot = editor.slotOf(id)!;
-    final ids = editor.layout[slot]!;
+    final slot = editor.slotOf(id);
+    if (slot == null) return const SizedBox.shrink();
+    final ids = editor.layout[slot] ?? const <PlayerActionId>[];
     final i = ids.indexOf(id);
     final canMove = id != PlayerActionId.more;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

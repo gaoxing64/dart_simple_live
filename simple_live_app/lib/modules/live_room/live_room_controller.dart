@@ -197,11 +197,13 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   );
 
   @override
-  bool get hideLiveDanmaku => timeShift.behind;
+  bool get hideLiveDanmaku => !isSecondaryTile && timeShift.behind;
 
   @override
   void onPlayingChanged(bool playing) {
-    timeShift.playingChanged(playing);
+    if (!isSecondaryTile) {
+      timeShift.playingChanged(playing);
+    }
     _handleRecordingPlayingChanged(playing);
   }
 
@@ -1105,7 +1107,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     autoExitEnable.value = previous.autoExitEnable.value;
     autoExitMinutes.value = previous.autoExitMinutes.value;
     delayAutoExit.value = previous.delayAutoExit.value;
-    if (autoExitEnable.value) setAutoExit(remaining: previous.countdown.value);
+    if (autoExitEnable.value) {
+      final safeRemaining = previous.countdown.value > 0 ? previous.countdown.value : autoExitMinutes.value * 60;
+      setAutoExit(remaining: safeRemaining > 0 ? safeRemaining : 1);
+    }
     initMediaControls();
     syncMediaControls();
   }
@@ -3800,9 +3805,8 @@ class _FollowBlockShieldBodyState extends State<_FollowBlockShieldBody> {
         ),
         AppStyle.vGap12,
         Obx(() {
-          var len = blockWords
-              ? room.followUserBlock.value!.blockWords.length
-              : room.followUserBlock.value!.blockAccounts.length;
+          final block = room.followUserBlock.value;
+          final len = block == null ? 0 : (blockWords ? block.blockWords.length : block.blockAccounts.length);
           return Text(
             "已添加${len.humanizedCount(locale: 'zh_CN')}个${blockWords ? "关键词" : "用户"}（点击移除）",
             style: Get.textTheme.titleSmall,
@@ -3810,7 +3814,10 @@ class _FollowBlockShieldBodyState extends State<_FollowBlockShieldBody> {
         }),
         AppStyle.vGap12,
         Obx(() {
-          final block = room.followUserBlock.value!;
+          final block = room.followUserBlock.value;
+          if (block == null) {
+            return const SizedBox.shrink();
+          }
 
           final List<({String label, VoidCallback onTap})> items = blockWords
               ? block.blockWords

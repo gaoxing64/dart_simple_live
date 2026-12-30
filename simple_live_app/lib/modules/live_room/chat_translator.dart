@@ -145,6 +145,9 @@ class RoomChatTranslator {
         if (roomGen != _roomGeneration || autoGen != _autoGeneration || !_isMessageAlive(msg)) {
           return;
         }
+        if (peekEntry(msg)?.manual == true) {
+          return;
+        }
         if (result.ok && isMeaningfulTranslation(text, result.translatedText)) {
           entryOf(msg).value = ChatTranslationEntry(
             status: ChatTranslationStatus.translated,

@@ -127,14 +127,17 @@ class SyncExecutor {
     );
   }
 
+  static final RegExp _notFoundPattern = RegExp(
+    r'(?:status(?:\s+code)?\s*(?:of|:|=)?\s*404\b|\bhttp\s+404\b|\bnot\s+found\b|\bno\s+such\s+file\b)',
+    caseSensitive: false,
+  );
+
   bool _isNotFoundError(Object error) {
-    final msg = error.toString().toLowerCase();
-    return msg.contains('404') || msg.contains('not found');
+    return _notFoundPattern.hasMatch(error.toString());
   }
 
   Future<_FetchOutcome> _doWebDAVFetch() async {
     // 1. 优先拉取加密备份
-    var encryptedMissing = false;
     try {
       final encryptedData = await _davClient.recoveryEncrypted();
       if (!BackupCrypto.isEncryptedEnvelope(encryptedData)) {
@@ -159,12 +162,7 @@ class SyncExecutor {
         Log.e("读取加密备份失败: ${LogSanitizer.sanitizeError(e)}", StackTrace.current);
         rethrow;
       }
-      encryptedMissing = true;
       Log.d("远端尚无加密备份，尝试兼容旧版备份: ${LogSanitizer.sanitizeError(e)}");
-    }
-
-    if (!encryptedMissing) {
-      return const _FetchOutcome();
     }
 
     // 2. 兼容读取旧版明文 backup.zip

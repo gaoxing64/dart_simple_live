@@ -1,5 +1,6 @@
 import 'package:simple_live_app/modules/live_room/multi_play/multi_play_session.dart';
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:floating/floating.dart';
@@ -172,7 +173,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
             if (SmartDialog.checkExist(
               dialogTypes: const {SmartAllDialogType.custom},
             )) {
-              Utils.hideRightDialog();
+              unawaited(Utils.hideRightDialogAsync());
               return;
             }
             controller.exitFull();
@@ -236,7 +237,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
       builder: (context) => Obx(() {
         final multiActive = controller.multiPlay.isActive;
         final rec = Get.isRegistered<RecordingService>() ? RecordingService.instance : null;
-        final singleRecording = !multiActive && rec != null && rec.isRecordingTile(controller.tileId);
+        final singleRecording = !multiActive && rec != null && rec.snapshot.value.isRecordingTile(controller.tileId);
         if (!multiActive && !singleRecording) {
           return page;
         }
@@ -249,7 +250,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
             if (SmartDialog.checkExist(
               dialogTypes: const {SmartAllDialogType.custom},
             )) {
-              Utils.hideRightDialog();
+              unawaited(Utils.hideRightDialogAsync());
               return;
             }
             if (multiActive) {
@@ -1969,8 +1970,8 @@ class _ChatMessageBubbleState extends State<_ChatMessageBubble> {
 
         final translatedText = entry?.status == ChatTranslationStatus.translated ? entry?.translatedText?.trim() : null;
         final isTranslated = translatedText != null && translatedText.isNotEmpty;
-        final isManualLoading = entry?.status == ChatTranslationStatus.translating && entry!.manual;
-        final isManualFailed = entry?.status == ChatTranslationStatus.failed && entry!.manual;
+        final isManualLoading = entry?.status == ChatTranslationStatus.translating && (entry?.manual == true);
+        final isManualFailed = entry?.status == ChatTranslationStatus.failed && (entry?.manual == true);
 
         Widget buildOriginalText() => SelectableText.rich(
               TextSpan(
@@ -2118,8 +2119,7 @@ class _ChatMessageBubbleState extends State<_ChatMessageBubble> {
             Flexible(
               child: Container(
                 decoration: BoxDecoration(
-                  color:
-                      theme.brightness == Brightness.dark ? scheme.surfaceContainerHigh : scheme.surfaceContainerLow,
+                  color: theme.brightness == Brightness.dark ? scheme.surfaceContainerHigh : scheme.surfaceContainerLow,
                   borderRadius: const BorderRadius.only(
                     topLeft: Radius.circular(M3EShape.extraSmall),
                     topRight: Radius.circular(M3EShape.large),
@@ -2171,11 +2171,9 @@ class _ChatTranslateQuickButton extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Obx(() {
       final active = room.isChatAutoTranslateActive;
-      final backoff = Get.isRegistered<ChatTranslationService>() &&
-          ChatTranslationService.instance.autoBackoffActive.value;
-      final tooltip = active
-          ? (backoff ? "聊天翻译限流冷却中，稍后自动恢复" : "关闭当前房间聊天翻译（长按设置）")
-          : "开启当前房间聊天翻译（长按设置）";
+      final backoff =
+          Get.isRegistered<ChatTranslationService>() && ChatTranslationService.instance.autoBackoffActive.value;
+      final tooltip = active ? (backoff ? "聊天翻译限流冷却中，稍后自动恢复" : "关闭当前房间聊天翻译（长按设置）") : "开启当前房间聊天翻译（长按设置）";
 
       return Tooltip(
         message: tooltip,

@@ -26,7 +26,7 @@ class DouyinQrBackendLinux implements DouyinQrBackend {
   String _interceptScript = '';
   String _entryUrl = '';
   int _sessionToken = 0;
-  bool _closingIntentionally = false;
+  final Set<WebkitWebview> _expectedCloseViews = <WebkitWebview>{};
   bool _disposed = false;
   bool _isInteractive = false;
 
@@ -113,8 +113,17 @@ class DouyinQrBackendLinux implements DouyinQrBackend {
     if (view == null) return const [];
     try {
       final cookies = await view.getAllCookies();
+      final domains = config.cookieDomains.map((d) => d.toLowerCase()).toList(growable: false);
       return cookies
-          .where((c) => c.value.isNotEmpty)
+          .where((c) {
+            if (c.value.isEmpty) return false;
+            if (domains.isEmpty) return true;
+            final domain = c.domain.toLowerCase();
+            return domains.any((allowed) {
+              final cleanAllowed = allowed.startsWith('.') ? allowed.substring(1) : allowed;
+              return domain == cleanAllowed || domain.endsWith('.$cleanAllowed');
+            });
+          })
           .map(
             (c) => DouyinQrCookie(
               name: c.name,
@@ -200,7 +209,8 @@ class DouyinQrBackendLinux implements DouyinQrBackend {
     });
     unawaited(
       view.onClose.then((_) {
-        if (_disposed || _closingIntentionally || token != _sessionToken) {
+        final expected = _expectedCloseViews.remove(view);
+        if (_disposed || expected || token != _sessionToken) {
           return;
         }
         _webview = null;
@@ -224,10 +234,11 @@ class DouyinQrBackendLinux implements DouyinQrBackend {
     if (listener != null) {
       view.isNavigating.removeListener(listener);
     }
-    _closingIntentionally = true;
+    _expectedCloseViews.add(view);
     try {
       view.close();
-    } catch (_) {}
-    _closingIntentionally = false;
+    } catch (_) {
+      _expectedCloseViews.remove(view);
+    }
   }
 }

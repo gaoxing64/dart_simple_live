@@ -84,14 +84,16 @@ class LiveTimeShiftController extends ChangeNotifier {
   }
 
   void reset() {
-    if (!active || _disposed) return;
+    if (_disposed) return;
     _session++;
+    _busy = false;
+    if (!active) return;
     _timer?.cancel();
     _timer = null;
     _window = null;
     _pausedAt = _settlingUntil = _lastAdvance = null;
     _lastEnd = null;
-    _busy = _behind = _verifyLive = false;
+    _behind = _verifyLive = false;
     cancelDrag();
     notifyListeners();
   }
@@ -181,7 +183,7 @@ class LiveTimeShiftController extends ChangeNotifier {
   }
 
   void cancelDrag() {
-    if (!dragging) return;
+    if (_disposed || !dragging) return;
     _preview = null;
     onDrag(false);
     notifyListeners();

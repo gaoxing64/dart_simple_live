@@ -72,12 +72,26 @@ class ChangelogService extends GetxService {
       return;
     }
 
-    if (Version.parse(lastSeen) >= Version.parse(current)) {
+    Version? parsedCurrent;
+    try {
+      parsedCurrent = Version.parse(current);
+    } on FormatException {
       return;
     }
 
+    Version? parsedLast;
+    try {
+      parsedLast = Version.parse(lastSeen);
+    } on FormatException {
+      parsedLast = null;
+    }
+    if (parsedLast != null && parsedLast >= parsedCurrent) {
+      return;
+    }
+
+    final effectiveLast = parsedLast == null ? '0.0.0' : lastSeen;
     final changes = unseenChanges(
-      lastSeen: lastSeen,
+      lastSeen: effectiveLast,
       current: current,
     );
     unseen.value = changes.isEmpty ? null : changes;
@@ -90,42 +104,44 @@ class ChangelogService extends GetxService {
     }
 
     _dialogOpen = true;
-    await Get.dialog<void>(
-      AlertDialog(
-        title: const Text('本次更新内容'),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final change in changes)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('•  '),
-                        Expanded(child: Text(change)),
-                      ],
+    try {
+      await Get.dialog<void>(
+        AlertDialog(
+          title: const Text('本次更新内容'),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final change in changes)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('•  '),
+                          Expanded(child: Text(change)),
+                        ],
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
+          actions: [
+            FilledButton(
+              onPressed: Get.back,
+              child: const Text('知道了'),
+            ),
+          ],
         ),
-        actions: [
-          FilledButton(
-            onPressed: Get.back,
-            child: const Text('知道了'),
-          ),
-        ],
-      ),
-      barrierDismissible: false,
-    );
-
-    _dialogOpen = false;
+        barrierDismissible: false,
+      );
+    } finally {
+      _dialogOpen = false;
+    }
     await dismiss();
   }
 

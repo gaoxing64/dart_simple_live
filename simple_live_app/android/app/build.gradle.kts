@@ -45,25 +45,31 @@ android {
         versionName = flutter.versionName
     }
 
-    val hasReleaseKeystore = keystorePropertiesFile.exists()
+    val requiredSigningKeys = listOf("keyAlias", "keyPassword", "storeFile", "storePassword")
+    val missingSigningKeys = requiredSigningKeys.filter { keystoreProperties.getProperty(it).isNullOrBlank() }
+    val hasReleaseKeystore = keystorePropertiesFile.exists() && missingSigningKeys.isEmpty()
+    if (keystorePropertiesFile.exists() && missingSigningKeys.isNotEmpty()) {
+        logger.warn("key.properties 缺少签名字段: ${missingSigningKeys.joinToString(", ")}，release 将回退至 debug 签名。")
+    }
 
     signingConfigs {
         if (hasReleaseKeystore) {
             create("release") {
-                keyAlias = keystoreProperties["keyAlias"] as? String
-                keyPassword = keystoreProperties["keyPassword"] as? String
-                storeFile = (keystoreProperties["storeFile"] as? String)?.let { File(it) }
-                storePassword = keystoreProperties["storePassword"] as? String
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storeFile = File(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
             }
         }
     }
 
     buildTypes {
         release {
-            // 本地无 key.properties 时回退到 debug 签名，避免 assembleDebug 在配置阶段因空转型失败。
+            // 本地无完整 key.properties 时回退到 debug 签名并显式告警，避免 assembleDebug 配置阶段失败。
             signingConfig = if (hasReleaseKeystore) {
                 signingConfigs.getByName("release")
             } else {
+                logger.warn("未检测到有效 release 签名配置，release 构建将使用 debug 签名。")
                 signingConfigs.getByName("debug")
             }
             isMinifyEnabled = true

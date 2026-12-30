@@ -109,7 +109,7 @@ void main() {
         isTrue,
       );
       expect(
-        RegExp(r'M3EHaptics\.error\(\);\s*SmartDialog\.showToast\("保存失败:\$e"\);')
+        RegExp(r'M3EHaptics\.error\(\);\s*SmartDialog\.showToast\("保存失败"\);')
             .hasMatch(_source('lib/modules/settings/other/other_settings_controller.dart')),
         isTrue,
       );

@@ -136,7 +136,7 @@ Map<String, String> buildLiveCacheProperties({
       'cache-on-disk': 'no',
       'demuxer-seekable-cache': 'yes',
       'demuxer-donate-buffer': 'yes',
-      'demuxer-max-bytes': ((timeShift.budgetMiB - 1) * mib).toString(),
+      'demuxer-max-bytes': (((timeShift.budgetMiB - 1).clamp(1, 1024)) * mib).toString(),
       'demuxer-max-back-bytes': mib.toString(),
       'cache-secs': (timeShift.seconds + cacheSecs).toString(),
     };
@@ -199,6 +199,7 @@ mixin PlayerMixin {
 
   Future<void> applyLiveCache() async {
     final generation = _initializeGeneration;
+    if (player.platform is! NativePlayer) return;
     final pp = player.platform as NativePlayer;
     final doubleBuffering = AppSettingsController.instance.videoDoubleBuffering.value;
     final options = timeShiftOptions;
@@ -208,13 +209,13 @@ mixin PlayerMixin {
       cacheSecs: resolvePlayerCacheSecs(doubleBuffering),
       timeShift: options,
     );
-    // 换房会沿用同一个 mpv。关闭时移时还原原值，尤其是 Android 默认不写的键。
+    // 换房会沿用同一个 mpv。关闭时移时还原原值（含空串默认值），尤其是 Android 默认不写的键。
     if (options != null) {
       for (final key in props.keys) {
         if (_beforeTimeShift.containsKey(key)) continue;
         final previous = await pp.getProperty(key);
         if (generation != _initializeGeneration || pp.disposed) return;
-        if (previous.isNotEmpty) _beforeTimeShift[key] = previous;
+        _beforeTimeShift[key] = previous;
       }
     }
     final values = options == null ? {..._beforeTimeShift, ...props} : props;

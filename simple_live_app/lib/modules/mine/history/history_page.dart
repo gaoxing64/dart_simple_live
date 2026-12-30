@@ -505,11 +505,12 @@ class _HistoryRecordCard extends StatefulWidget {
 }
 
 class _HistoryRecordCardState extends State<_HistoryRecordCard> with SingleTickerProviderStateMixin {
-  late final SlidableController _slideController = SlidableController(this);
+  late final SlidableController _slideController;
 
   @override
   void initState() {
     super.initState();
+    _slideController = SlidableController(this);
     if (widget.isFirst) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _previewSwipe());
     }

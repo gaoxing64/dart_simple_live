@@ -16,17 +16,24 @@ class CategoryPage extends GetView<CategoryController> {
     return AnimatedBuilder(
       animation: controller.tabController,
       builder: (context, _) {
+        final sites = Sites.supportSites;
         final int index = controller.tabController.index;
-        final String siteId = Sites.supportSites[index].id;
-        final CategoryListController listController = Get.find<CategoryListController>(tag: siteId);
-
+        final String? siteId = (index >= 0 && index < sites.length) ? sites[index].id : null;
+        final CategoryListController? listController =
+            siteId != null && Get.isRegistered<CategoryListController>(tag: siteId)
+                ? Get.find<CategoryListController>(tag: siteId)
+                : null;
+        final scaffold = CollapsibleTopBarScaffold(
+          appBar: _buildAppBar(),
+          body: _buildBody(),
+          collapseSource: Get.find<IndexedController>(),
+        );
+        if (listController == null) {
+          return scaffold;
+        }
         return PrimaryScrollController(
           controller: listController.scrollController,
-          child: CollapsibleTopBarScaffold(
-            appBar: _buildAppBar(),
-            body: _buildBody(),
-            collapseSource: Get.find<IndexedController>(),
-          ),
+          child: scaffold,
         );
       },
     );
