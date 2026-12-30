@@ -12,6 +12,7 @@ Format: Each version section starts with `## x.x.x`, followed by change lines st
 - feat: 全平台统一接入 r31 libmpv（mpv 0.42.0 / FFmpeg 9.0.3），Windows 迁移至 render_d3d11.h，Linux 静态链入 libXpresent，Apple 接入单动态 xcframework（iOS 15+ / macOS 12+）
 - fix: 修复 Android 自定义录像保存位置与导出时未申请文件访问权限导致不可写的问题
 - ci: 恢复发布工作流的 iOS 未签名 IPA 与 macOS DMG/ZIP 并行构建（macos-15-intel）
+- chore: 升级 Flutter SDK 至 3.50.4
 
 ## 2.0.3
 
