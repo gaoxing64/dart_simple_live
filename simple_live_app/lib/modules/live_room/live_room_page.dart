@@ -34,7 +34,6 @@ import 'package:simple_live_app/services/recording/recording_service.dart';
 import 'package:simple_live_app/services/translation/chat_translation_filter.dart';
 import 'package:simple_live_app/services/translation/chat_translation_models.dart';
 import 'package:simple_live_app/services/translation/chat_translation_service.dart';
-import 'package:simple_live_app/widgets/bottom_padding.dart';
 import 'package:simple_live_app/widgets/context_menu.dart';
 import 'package:simple_live_app/widgets/desktop_refresh_button.dart';
 import 'package:simple_live_app/widgets/follow_user_item.dart';
@@ -219,10 +218,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
           return Scaffold(
             appBar: AppBar(
               title: Obx(() => Text(room.detail.value?.title ?? "直播间")),
-              actions: buildAppbarActions(
-                // 竖屏没有右侧面板，收起/展开无从谈起；横屏才给这颗开关。
-                showChatToggle: orientation == Orientation.landscape,
-              ),
+              actions: buildAppbarActions(orientation: orientation),
             ),
             body: PrimaryScrollController.none(
               child: orientation == Orientation.portrait ? buildPhoneUI(context) : buildTabletUI(context),
@@ -282,53 +278,66 @@ class LiveRoomPage extends GetView<LiveRoomController> {
   /// 三、四路会按两格的高度硬排，每格都低于下限而被折叠。
   Widget buildPhoneUI(BuildContext context) {
     final multiPlay = controller.multiPlay;
-    return Obx(() {
-      final active = multiPlay.isActive;
-      final size = MediaQuery.sizeOf(context);
-      // 单画面：16/9 条带。多开：按格数定高，夹不出来（屏太矮）时退回 16/9 ——
-      // 此时网格会被引擎折成 1 格，比硬排几格各自低于下限要好。
-      final videoHeight = !active
-          ? null
-          : (resolvePortraitVideoHeight(
-                screenW: size.width,
-                screenH: size.height,
-                rows: multiPlay.slots.length,
-              ) ??
-              size.width * 9 / 16);
+    return Column(
+      children: [
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, stageConstraints) {
+              return Obx(() {
+                final active = multiPlay.isActive;
+                final chatVisible = controller.sidebarVisible.value;
+                final size = MediaQuery.sizeOf(context);
+                final stageHeight = stageConstraints.maxHeight;
+                // 单画面：16/9 条带。多开：按格数定高，夹不出来（屏太矮）时退回 16/9 ——
+                // 此时网格会被引擎折成 1 格，比硬排几格各自低于下限要好。
+                final desiredVideoHeight = !active
+                    ? stageConstraints.maxWidth * 9 / 16
+                    : (resolvePortraitVideoHeight(
+                          screenW: size.width,
+                          screenH: size.height,
+                          rows: multiPlay.slots.length,
+                        ) ??
+                        stageConstraints.maxWidth * 9 / 16);
+                final expandedVideoHeight = desiredVideoHeight.clamp(0.0, stageHeight).toDouble();
+                final expandedChatHeight = (stageHeight - expandedVideoHeight).clamp(0.0, stageHeight).toDouble();
 
-      final video = videoHeight == null
-          ? AspectRatio(aspectRatio: 16 / 9, child: buildLiveRoomVideoArea())
-          : SizedBox(height: videoHeight, child: buildLiveRoomVideoArea());
-      final double videoAreaHeight = videoHeight ?? size.width * 9 / 16;
-
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          Column(
-            children: [
-              video,
-              // 侧栏与竖屏共用同一列（`Expanded` 给它有界高度——`buildMessageArea`
-              // 内部是Expanded，套进无界高度会直接抛错）。
-              Expanded(child: buildChatColumn(context)),
-              buildBottomActions(context),
-            ],
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Column(
+                      children: [
+                        Expanded(child: buildLiveRoomVideoArea()),
+                        CollapsiblePanel(
+                          axis: Axis.vertical,
+                          visible: chatVisible,
+                          extent: expandedChatHeight,
+                          child: buildChatColumn(context),
+                        ),
+                      ],
+                    ),
+                    // 窄屏竖屏非全屏时 OSD 不放在视频区里：通栏表单一进 16:9 条带就会
+                    // 把整块画面盖住。聊天展开时下移到视频下沿，只盖聊天区；收起后
+                    // 放开至 0（面板自身贴底），避免矮竖屏窗口下高度受限。
+                    // 多开保持原样（格子没有完整播放控件，页面也不替它出 OSD）。
+                    if (!active)
+                      Positioned.fill(
+                        top: chatVisible ? expandedVideoHeight : 0,
+                        child: SafeArea(
+                          top: false,
+                          left: false,
+                          right: false,
+                          child: buildPageOsdOverlay(context, controller),
+                        ),
+                      ),
+                  ],
+                );
+              });
+            },
           ),
-          // 窄屏竖屏非全屏时 OSD 不放在视频区里：通栏表单一进 16:9 条带就会
-          // 把整块画面盖住。下移到视频下沿，只盖聊天区；全屏/宽屏仍走视频内浮层。
-          // 多开保持原样（格子没有完整播放控件，页面也不替它出 OSD）。
-          if (!active)
-            Positioned.fill(
-              top: videoAreaHeight,
-              child: SafeArea(
-                top: false,
-                left: false,
-                right: false,
-                child: buildPageOsdOverlay(context, controller),
-              ),
-            ),
-        ],
-      );
-    });
+        ),
+        buildBottomActions(context),
+      ],
+    );
   }
 
   /// 横屏骨架：左视频、右聊天栏。侧栏宽度可拖拽（约束见 [sidebar_layout]），
@@ -900,7 +909,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                           height: AppSettingsController.instance.chatTextGap.value * 2,
                         ),
                       ),
-                      padding: AppStyle.edgeInsetsA12.copyWith(bottom: 56),
+                      padding: AppStyle.edgeInsetsA12,
                       itemCount: room.messages.length,
                       // 到上限后头部会裁掉旧消息、所有下标整体前移。没有这个回调，
                       // 每个可见项都会因 key 对不上被销毁重建（入场动画状态、文字
@@ -924,25 +933,16 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                         );
                       },
                     ),
-                    Positioned(
-                      right: 12,
-                      bottom: 12,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          if (room.disableAutoScroll.value) ...[
-                            FilledButton.tonalIcon(
-                              onPressed: () => room.resumeChatFollow(),
-                              icon: const Icon(Icons.expand_more_rounded, size: 18),
-                              label: const Text("最新", maxLines: 1, softWrap: false),
-                            ),
-                            AppStyle.vGap8,
-                          ],
-                          _ChatTranslateQuickButton(room: room),
-                        ],
+                    if (room.disableAutoScroll.value)
+                      Positioned(
+                        right: 12,
+                        bottom: 12,
+                        child: FilledButton.tonalIcon(
+                          onPressed: () => room.resumeChatFollow(),
+                          icon: const Icon(Icons.expand_more_rounded, size: 18),
+                          label: const Text("最新", maxLines: 1, softWrap: false),
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -1254,14 +1254,18 @@ class LiveRoomPage extends GetView<LiveRoomController> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Obx(
-                () => SettingsSwitch(
+              Obx(() {
+                final active = room.isChatAutoTranslateActive;
+                final backoff = Get.isRegistered<ChatTranslationService>() &&
+                    ChatTranslationService.instance.autoBackoffActive.value;
+                final subtitle = active && backoff ? "聊天翻译限流冷却中，稍后自动恢复" : "使用哔哩哔哩 Index-Translate 免费接口";
+                return SettingsSwitch(
                   title: "当前房间自动翻译",
-                  subtitle: "使用哔哩哔哩 Index-Translate 免费接口",
-                  value: room.isChatAutoTranslateActive,
+                  subtitle: subtitle,
+                  value: active,
                   onChanged: (_) => room.toggleChatAutoTranslate(),
-                ),
-              ),
+                );
+              }),
               AppStyle.divider,
               Obx(
                 () => SettingsMenu<int>(
@@ -1424,19 +1428,20 @@ class LiveRoomPage extends GetView<LiveRoomController> {
   /// 标题栏是这个面板唯一的常驻入口——OSD 会随播放自动隐藏，收起来以后就再也
   /// 找不到地方把它叫回来。
   ///
-  /// 只在横屏出现：竖屏的聊天在视频下方，没有「右侧面板」可收。
-  List<Widget> buildAppbarActions({required bool showChatToggle}) {
-    if (!showChatToggle) {
-      return const [];
-    }
+  /// 横竖屏均展示，保持与左上角返回键的视觉平衡：横屏控制右侧侧栏（左右双箭头），
+  /// 竖屏控制视频下方聊天面板（上下双箭头）。
+  List<Widget> buildAppbarActions({required Orientation orientation}) {
+    final isLandscape = orientation == Orientation.landscape;
     return [
       Obx(() {
         final visible = controller.sidebarVisible.value;
+        final tooltip = isLandscape ? (visible ? "收起右侧聊天面板" : "展开右侧聊天面板") : (visible ? "收起聊天面板" : "展开聊天面板");
+        final icon = isLandscape
+            ? (visible ? Icons.keyboard_double_arrow_right : Icons.keyboard_double_arrow_left)
+            : (visible ? Icons.keyboard_double_arrow_down : Icons.keyboard_double_arrow_up);
         return IconButton(
           key: const ValueKey("live-room-chat-toggle"),
-          // tooltip 说的是**按下去会发生什么**，与图标方向同一侧语义：面板开着
-          // 时箭头朝右＝收进右边，关掉时朝左＝从右边展开。
-          tooltip: visible ? "收起右侧聊天面板" : "展开右侧聊天面板",
+          tooltip: tooltip,
           onPressed: controller.toggleSidebar,
           icon: AnimatedSwitcher(
             duration: const Duration(milliseconds: 180),
@@ -1447,8 +1452,8 @@ class LiveRoomPage extends GetView<LiveRoomController> {
               child: FadeTransition(opacity: animation, child: child),
             ),
             child: Icon(
-              visible ? Icons.keyboard_double_arrow_right : Icons.keyboard_double_arrow_left,
-              key: ValueKey(visible),
+              icon,
+              key: ValueKey((isLandscape, visible)),
             ),
           ),
         );
@@ -1568,31 +1573,32 @@ class _SidebarResizeHandleState extends State<_SidebarResizeHandle> {
   }
 }
 
-/// 可收起的右侧聊天面板。
+/// 可沿横向或纵向收起的面板。
 ///
-/// 收起只动**宽度**、内容保持展开时的排版（`OverflowBox` 固定按目标宽度布局再
-/// `ClipRect` 裁掉），所以动画途中聊天气泡不会跟着变窄重排——宽度从 320 掉到 0
-/// 的 220ms 里若实时重排，每一帧的文字回流与滚动位置跳动比「面板滑出去」更显眼。
+/// 收起只动主轴尺寸、内容保持展开时的排版（`OverflowBox` 固定按目标尺寸布局再
+/// `ClipRect` 裁掉），所以动画途中内容不会跟着变窄/变矮重排。
 ///
-/// 宽度由动画自己插值，不用 `AnimatedContainer`：拖分隔条时 [width] 每帧都在变，
+/// 尺寸由动画自己插值，不用 `AnimatedContainer`：拖分隔条时 [extent] 每帧都在变，
 /// 隐式动画会去追一个一直在跑的目标，手感会发黏。
-class CollapsibleSidebar extends StatefulWidget {
-  const CollapsibleSidebar({
+class CollapsiblePanel extends StatefulWidget {
+  const CollapsiblePanel({
     super.key,
+    required this.axis,
     required this.visible,
-    required this.width,
+    required this.extent,
     required this.child,
   });
 
+  final Axis axis;
   final bool visible;
-  final double width;
+  final double extent;
   final Widget child;
 
   @override
-  State<CollapsibleSidebar> createState() => _CollapsibleSidebarState();
+  State<CollapsiblePanel> createState() => _CollapsiblePanelState();
 }
 
-class _CollapsibleSidebarState extends State<CollapsibleSidebar> with SingleTickerProviderStateMixin {
+class _CollapsiblePanelState extends State<CollapsiblePanel> with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 220),
@@ -1604,7 +1610,7 @@ class _CollapsibleSidebarState extends State<CollapsibleSidebar> with SingleTick
   );
 
   @override
-  void didUpdateWidget(covariant CollapsibleSidebar oldWidget) {
+  void didUpdateWidget(covariant CollapsiblePanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.visible != oldWidget.visible) {
       widget.visible ? _controller.forward() : _controller.reverse();
@@ -1619,12 +1625,13 @@ class _CollapsibleSidebarState extends State<CollapsibleSidebar> with SingleTick
 
   @override
   Widget build(BuildContext context) {
+    final isHorizontal = widget.axis == Axis.horizontal;
     return AnimatedBuilder(
       animation: _progress,
       child: widget.child,
       builder: (context, child) {
-        final width = widget.width * _progress.value;
-        // 宽度到 0 也不摘掉 child：聊天列表的状态（滚动位置、局部 State）应该在
+        final currentExtent = widget.extent * _progress.value;
+        // 尺寸到 0 也不摘掉 child：聊天列表的状态（滚动位置、局部 State）应该在
         // 再展开时还在，而这里一换 `SizedBox.shrink` 就会把整棵子树卸载。
         //
         // 但只裁剪是不够的：`ClipRect` 不管语义、焦点与 Ticker，收起后 Tab 仍能
@@ -1632,14 +1639,17 @@ class _CollapsibleSidebarState extends State<CollapsibleSidebar> with SingleTick
         // 一并停掉这四条通路（与 `widgets/ticker_offstage.dart` 同一思路），展开
         // 时立刻恢复。
         return SizedBox(
-          width: width,
+          width: isHorizontal ? currentExtent : double.infinity,
+          height: isHorizontal ? null : currentExtent,
           child: ClipRect(
             child: OverflowBox(
-              // 左对齐：面板宽度收缩时内容跟着交界线一起往右滑出去，
-              // 而不是先被画面从左边盖住一半。
-              alignment: Alignment.centerLeft,
-              minWidth: widget.width,
-              maxWidth: widget.width,
+              // 横向贴左：面板收起时内容跟着交界线往右滑出；
+              // 纵向贴顶：面板收起时内容跟着交界线往下滑出。
+              alignment: isHorizontal ? Alignment.centerLeft : Alignment.topCenter,
+              minWidth: isHorizontal ? widget.extent : null,
+              maxWidth: isHorizontal ? widget.extent : null,
+              minHeight: isHorizontal ? null : widget.extent,
+              maxHeight: isHorizontal ? null : widget.extent,
               child: TickerMode(
                 enabled: widget.visible,
                 child: ExcludeSemantics(
@@ -1654,6 +1664,30 @@ class _CollapsibleSidebarState extends State<CollapsibleSidebar> with SingleTick
           ),
         );
       },
+    );
+  }
+}
+
+/// 可收起的右侧聊天面板（[CollapsiblePanel] 的横向封装）。
+class CollapsibleSidebar extends StatelessWidget {
+  const CollapsibleSidebar({
+    super.key,
+    required this.visible,
+    required this.width,
+    required this.child,
+  });
+
+  final bool visible;
+  final double width;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return CollapsiblePanel(
+      axis: Axis.horizontal,
+      visible: visible,
+      extent: width,
+      child: child,
     );
   }
 }
@@ -2158,142 +2192,4 @@ class _ChatMessageBubbleState extends State<_ChatMessageBubble> {
       }),
     );
   }
-}
-
-/// 聊天区右下角快捷翻译按钮：单击切换当前房间自动翻译，长按打开快捷设置面板。
-class _ChatTranslateQuickButton extends StatelessWidget {
-  const _ChatTranslateQuickButton({required this.room});
-
-  final LiveRoomController room;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Obx(() {
-      final active = room.isChatAutoTranslateActive;
-      final backoff =
-          Get.isRegistered<ChatTranslationService>() && ChatTranslationService.instance.autoBackoffActive.value;
-      final tooltip = active ? (backoff ? "聊天翻译限流冷却中，稍后自动恢复" : "关闭当前房间聊天翻译（长按设置）") : "开启当前房间聊天翻译（长按设置）";
-
-      return Tooltip(
-        message: tooltip,
-        child: Material(
-          color: active ? scheme.primaryContainer : scheme.surfaceContainerHighest.withValues(alpha: 0.9),
-          shape: const CircleBorder(),
-          elevation: 1,
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: () {
-              M3EHaptics.selection();
-              final enabled = room.toggleChatAutoTranslate();
-              SmartDialog.showToast(enabled ? "已开启当前房间聊天翻译" : "已关闭当前房间聊天翻译");
-            },
-            onLongPress: () {
-              M3EHaptics.medium();
-              _showChatTranslateQuickSheet(context, room);
-            },
-            child: SizedBox(
-              width: 36,
-              height: 36,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Icon(
-                    Remix.translate_2,
-                    size: 18,
-                    color: active ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
-                  ),
-                  if (active && backoff)
-                    Positioned(
-                      top: 6,
-                      right: 6,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Colors.orange,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const SizedBox(width: 7, height: 7),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    });
-  }
-}
-
-void _showChatTranslateQuickSheet(BuildContext context, LiveRoomController room) {
-  showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    useSafeArea: true,
-    isScrollControlled: true,
-    constraints: const BoxConstraints(maxWidth: 520),
-    builder: (sheetContext) {
-      final settings = AppSettingsController.instance;
-      return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 12),
-              child: Text(
-                "聊天区翻译",
-                style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-              ),
-            ),
-            SettingsCard(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Obx(
-                    () => SettingsSwitch(
-                      title: "当前房间自动翻译",
-                      subtitle: "使用哔哩哔哩 Index-Translate 免费接口",
-                      value: room.isChatAutoTranslateActive,
-                      onChanged: (_) => room.toggleChatAutoTranslate(),
-                    ),
-                  ),
-                  AppStyle.divider,
-                  Obx(
-                    () => SettingsMenu<int>(
-                      title: "译文展示",
-                      value: settings.chatTranslateDisplayMode.value,
-                      valueMap: ChatTranslateDisplayMode.menuMap,
-                      onChanged: settings.setChatTranslateDisplayMode,
-                    ),
-                  ),
-                  AppStyle.divider,
-                  Obx(
-                    () => SettingsMenu<String>(
-                      title: "目标语言",
-                      value: settings.chatTranslateTargetLang.value,
-                      valueMap: ChatTranslationLanguage.menuMap,
-                      onChanged: settings.setChatTranslateTargetLang,
-                    ),
-                  ),
-                  AppStyle.divider,
-                  Obx(
-                    () => SettingsMenu<String>(
-                      title: "翻译模型",
-                      value: settings.chatTranslateModel.value,
-                      valueMap: IndexTranslateModel.menuMap,
-                      onChanged: settings.setChatTranslateModel,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const BottomPadding(minimum: 8),
-          ],
-        ),
-      );
-    },
-  );
 }

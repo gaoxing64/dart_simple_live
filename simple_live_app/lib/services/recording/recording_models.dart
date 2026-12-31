@@ -20,6 +20,15 @@ enum RecordingContentMode {
 
   const RecordingContentMode(this.storageValue, this.danmakuFormat);
 
+  /// 设置项中用于表示「未记忆偏好，下次录制时询问」的哨兵值。
+  static const int askEveryTimeStorageValue = -1;
+
+  /// 供设置页 [SettingsMenu] 使用的选项表（含「下次录制时询问」）。
+  static Map<int, String> get settingsMenuMap => {
+        askEveryTimeStorageValue: '下次录制时询问',
+        for (final mode in values) mode.storageValue: mode.label,
+      };
+
   final int storageValue;
   final DanmakuFormat? danmakuFormat;
   String get label => danmakuFormat == null ? '仅视频' : '视频和弹幕（${danmakuFormat!.label}）';

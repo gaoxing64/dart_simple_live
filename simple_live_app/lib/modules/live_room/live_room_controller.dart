@@ -452,10 +452,10 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     }
   }
 
-  /// 横屏右侧聊天面板是否展开。
+  /// 聊天面板是否展开（横屏为右侧侧栏，竖屏为视频下方聊天区）。
   ///
   /// 页面级、会话内、不落盘：这是「这一场想不想看聊天」的临时选择，按房间记住反而
-  /// 会让下次进来莫名其妙少一块面板。竖屏没有右侧面板，这个值不参与那里的布局。
+  /// 会让下次进来莫名其妙少一块面板。横竖屏切换时沿用同一状态。
   final RxBool sidebarVisible = true.obs;
 
   void toggleSidebar() => sidebarVisible.value = !sidebarVisible.value;

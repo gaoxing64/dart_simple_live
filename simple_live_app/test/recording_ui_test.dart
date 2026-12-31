@@ -1,10 +1,24 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/live_time_shift.dart';
 import 'package:simple_live_app/modules/live_room/player/recording_ui.dart';
+import 'package:simple_live_app/modules/settings/play_settings_page.dart';
 import 'package:simple_live_app/services/recording/recording_models.dart';
 import 'package:simple_live_app/services/recording/recording_service.dart';
+import 'package:simple_live_app/widgets/settings/settings_menu.dart';
+
+class _FakeSettings extends AppSettingsController {
+  @override
+  // ignore: must_call_super
+  Future<void> onInit() async {}
+
+  @override
+  void setRecordingContentMode(int? mode) {
+    recordingContentMode.value = RecordingContentMode.fromStorageValue(mode)?.storageValue;
+  }
+}
 
 void main() {
   setUp(() {
@@ -87,6 +101,45 @@ void main() {
       await tester.pumpAndSettle();
       expect(stored, expected);
       expect(find.text(label), findsOneWidget);
+    }
+  });
+
+  testWidgets('PlaySettingsPage 录制内容使用底部弹出 SettingsMenu 并适配窄屏', (tester) async {
+    final settings = Get.put<AppSettingsController>(_FakeSettings());
+    settings.setRecordingContentMode(1);
+
+    for (final width in [360.0, 320.0]) {
+      tester.view.physicalSize = Size(width, 4000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(const GetMaterialApp(home: PlaySettingsPage()));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(DropdownButton<int>), findsNothing);
+      final menuFinder = find.ancestor(
+        of: find.text('录制内容'),
+        matching: find.byType(SettingsMenu<int>),
+      );
+      expect(menuFinder, findsOneWidget);
+
+      if (width == 360.0) {
+        for (final (label, expected) in [
+          ('视频和弹幕（ASS）', 2),
+          ('视频和弹幕（XML）', 0),
+          ('仅视频', 1),
+          ('下次录制时询问', null),
+        ]) {
+          await tester.tap(menuFinder);
+          await tester.pumpAndSettle();
+          expect(find.byType(BottomSheet), findsOneWidget);
+          await tester.tap(find.text(label).last);
+          await tester.pumpAndSettle();
+          expect(settings.recordingContentMode.value, expected);
+          expect(find.text(label), findsOneWidget);
+        }
+      }
     }
   });
 

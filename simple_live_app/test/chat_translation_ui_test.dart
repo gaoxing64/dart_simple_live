@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:livecore/livecore.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:remixicon/remixicon.dart';
+import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
@@ -245,5 +247,55 @@ void main() {
       find.ancestor(of: find.text('当前房间自动翻译'), matching: find.byType(SettingsSwitch)),
     );
     expect(roomSwitch.value, isTrue);
+  });
+
+  testWidgets('chat message area removes floating translate button and extra bottom padding', (tester) async {
+    final room = Get.put<LiveRoomController>(_FakeRoom());
+    room.messages.add(_msg('Hello'));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              Builder(builder: const LiveRoomPage().buildMessageArea),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Remix.translate_2), findsNothing);
+    expect(find.text('最新'), findsNothing);
+    final listView = tester.widget<ListView>(find.byType(ListView));
+    expect(listView.padding, AppStyle.edgeInsetsA12);
+
+    room.disableAutoScroll.value = true;
+    await tester.pump();
+    expect(find.text('最新'), findsOneWidget);
+    expect(find.byIcon(Remix.translate_2), findsNothing);
+  });
+
+  testWidgets('buildSettings shows cooldown subtitle when auto translation is backed off', (tester) async {
+    tester.view.physicalSize = const Size(900, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final settings = Get.find<AppSettingsController>();
+    settings.setChatTranslateEnabled(true);
+    final service = Get.put(
+        ChatTranslationService(client: _StubClient((t) async => ChatTranslationResult(ok: true, translatedText: t))));
+    service.autoBackoffActive.value = true;
+    Get.put<LiveRoomController>(_FakeRoom());
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(builder: (context) => Scaffold(body: const LiveRoomPage().buildSettings(context))),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('聊天翻译限流冷却中，稍后自动恢复'), findsOneWidget);
   });
 }

@@ -328,27 +328,18 @@ class PlaySettingsPage extends GetView<AppSettingsController> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text("录制内容", style: Theme.of(context).textTheme.bodyLarge),
-                      Obx(
-                        () => RecordingContentDropdown(
-                          value: RecordingContentMode.fromStorageValue(controller.recordingContentMode.value),
-                          allowReset: true,
-                          onChanged: (mode) => controller.setRecordingContentMode(mode?.storageValue),
-                        ),
-                      ),
-                      Text(
-                        "下次录制生效，当前任务的弹幕格式保持不变",
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodySmall
-                            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-                      ),
-                    ],
+                Obx(
+                  () => SettingsMenu<int>(
+                    title: "录制内容",
+                    subtitle: "下次录制生效，当前任务的弹幕格式保持不变",
+                    value: RecordingContentMode.fromStorageValue(
+                          controller.recordingContentMode.value,
+                        )?.storageValue ??
+                        RecordingContentMode.askEveryTimeStorageValue,
+                    valueMap: RecordingContentMode.settingsMenuMap,
+                    onChanged: (id) => controller.setRecordingContentMode(
+                      RecordingContentMode.fromStorageValue(id)?.storageValue,
+                    ),
                   ),
                 ),
                 AppStyle.divider,
