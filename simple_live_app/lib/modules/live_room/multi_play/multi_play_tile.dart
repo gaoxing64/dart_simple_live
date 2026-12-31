@@ -160,7 +160,7 @@ class MultiPlayTile extends StatelessWidget {
   Widget _buildStates() {
     return Obx(() {
       if (tile.loadError.value) {
-        return _buildCenterLabel("加载失败", tile.error?.toString());
+        return _buildCenterLabel("加载失败", tile.errorMessage);
       }
       if (tile.detail.value == null) {
         return const PlayerLoadingOverlay(size: 32);

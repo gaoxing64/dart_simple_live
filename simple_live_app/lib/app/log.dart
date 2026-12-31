@@ -5,6 +5,7 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
+import 'package:livecore/livecore.dart';
 import 'package:logger/logger.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -94,8 +95,19 @@ class Log {
     }
   }
 
+  /// 将异常对象转为可读文本（展开 Rust 侧 `CoreError`，避免出现 `Instance of 'CoreError'`）。
+  static String formatError(Object? obj) {
+    if (obj == null) {
+      return '';
+    }
+    if (obj is CoreError) {
+      return obj.statusCode != 0 ? 'CoreError(${obj.statusCode}): ${obj.message}' : obj.message;
+    }
+    return obj.toString();
+  }
+
   static void logPrint(dynamic obj, [bool writeFile = true]) {
-    final sanitized = LogSanitizer.redactText(obj.toString());
+    final sanitized = LogSanitizer.redactText(formatError(obj));
     addDebugLog(sanitized, Colors.red);
     if (writeFile) {
       writeLog(sanitized, Level.info);

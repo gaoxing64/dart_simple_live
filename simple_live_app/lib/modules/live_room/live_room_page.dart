@@ -113,7 +113,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                       ),
                       AppStyle.vGap4,
                       Text(
-                        controller.error?.toString() ?? "未知错误",
+                        controller.errorMessage ?? "未知错误",
                         textAlign: TextAlign.center,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,

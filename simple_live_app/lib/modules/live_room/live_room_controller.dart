@@ -19,6 +19,7 @@ import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/app/utils/deep_link.dart';
+import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/app/utils/permission_handler.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/sandbox.dart';
@@ -763,7 +764,17 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
 
   /// 直播间加载失败
   var loadError = false.obs;
-  Error? error;
+  Object? error;
+  StackTrace? errorStackTrace;
+
+  /// 可读且已脱敏的加载失败错误信息（兼容 `CoreError` 等非 `Error` 异常）。
+  String? get errorMessage {
+    final e = error;
+    if (e == null) {
+      return null;
+    }
+    return LogSanitizer.redactText(Log.formatError(e));
+  }
 
   int _count = 0;
 
@@ -823,9 +834,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       EventBus.kProxyChanged,
       (_) {
         if (_mediaReleased) return;
-        final target = (currentLineIndex >= 0 && currentLineIndex < playerUrls.length)
-            ? playerUrls[currentLineIndex]
-            : null;
+        final target =
+            (currentLineIndex >= 0 && currentLineIndex < playerUrls.length) ? playerUrls[currentLineIndex] : null;
         final proxyUrl = target == null ? null : ProxyService.maybeInstance?.resolvePlayerProxyForUrl(target);
         unawaited(applyPlayerProxy(proxyUrl));
       },
@@ -1427,6 +1437,8 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     final generation = ++_playbackSelectionGeneration;
     try {
       loadError.value = false;
+      error = null;
+      errorStackTrace = null;
       addSysMsg("正在读取直播间信息");
       // 本次加载针对哪一路；换台时上一次的请求可能更晚落地
       final target = roomId;
@@ -1503,14 +1515,13 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       if (detail.value!.isRecord) {
         addSysMsg("当前主播未开播，正在轮播录像");
       }
-    } catch (e) {
+    } catch (e, st) {
       if (_mediaReleased || generation != _playbackSelectionGeneration) return;
-      Log.logPrint(e);
+      error = e;
+      errorStackTrace = st;
+      Log.e(errorMessage ?? e.toString(), st);
       //SmartDialog.showToast(e.toString());
       loadError.value = true;
-      if (e is Error) {
-        error = e;
-      }
     }
   }
 
@@ -3317,12 +3328,14 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
   }
 
   void copyErrorDetail() {
+    final trace = errorStackTrace ?? (error is Error ? (error as Error).stackTrace : null);
+    final sanitizedTrace = trace == null ? '' : LogSanitizer.redactText(trace.toString());
     Utils.copyToClipboard('''直播平台：${rxSite.value.name}
 房间号：${rxRoomId.value}
 错误信息：
-${error?.toString()}
+${errorMessage ?? '未知错误'}
 ----------------
-${error?.stackTrace}''');
+$sanitizedTrace''');
     SmartDialog.showToast("已复制错误信息");
   }
 
