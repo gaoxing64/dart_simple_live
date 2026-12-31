@@ -946,7 +946,7 @@ packages:
     description:
       path: "."
       ref: future
-      resolved-ref: 9391a2b4dc703674434a9f4a5e39e017f171a9ef
+      resolved-ref: ef574f0741a160235076b668b9e5c7ffab174445
       url: "https://github.com/gaoxing64/livecore.git"
     source: git
     version: "2.0.0"
@@ -1372,7 +1372,7 @@ packages:
     description:
       path: rust_builder
       ref: future
-      resolved-ref: 9391a2b4dc703674434a9f4a5e39e017f171a9ef
+      resolved-ref: ef574f0741a160235076b668b9e5c7ffab174445
       url: "https://github.com/gaoxing64/livecore.git"
     source: git
     version: "0.0.1"
