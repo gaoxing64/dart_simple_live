@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:auto_orientation_v2/auto_orientation_v2.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:file_picker/file_picker.dart';
@@ -22,8 +23,12 @@ import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/custom_throttle.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/utils/log_sanitizer.dart';
+import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/utils.dart';
+import 'package:simple_live_app/models/layout/live_room_panel_layout.dart';
 import 'package:simple_live_app/modules/live_room/player/danmaku_emoticon.dart';
+import 'package:simple_live_app/modules/live_room/player/live_time_shift.dart';
 import 'package:simple_live_app/modules/live_room/player/playback_error_policy.dart';
 import 'package:simple_live_app/modules/live_room/player/playback_starvation_detector.dart';
 import 'package:simple_live_app/modules/live_room/player/player_fit.dart';
@@ -99,7 +104,7 @@ const List<String> _kPlayerConfigProps = [
 /// 直播缓存策略：本场景要下发给 mpv 的**完整属性表**（键 → 值，插入顺序即写入顺序）。
 ///
 /// 抽成纯函数是为了可测：`test/player_cache_policy_test.dart` 直接钉住这张表的
-/// 最终键值，覆盖三种形态（桌面、Android+双重缓冲开、Android+关）。
+/// 最终键值，覆盖时移策略和原有的桌面、Android 双重缓冲策略。
 /// [initializePlayer] 只负责按序 `setProperty`，**别再在别处补写这些键**——
 /// 绕过本函数的写入不会被测试覆盖。
 ///
@@ -107,20 +112,35 @@ const List<String> _kPlayerConfigProps = [
 /// - `cache=<yes|no|auto>`：前向预读开关。设 no 省不了多少内存，却会让预读退回
 ///   `--demuxer-readahead-secs`（约 1s），且 mpv 不再上报 cache-buffering-state /
 ///   paused-for-cache，网络抖动时只能硬卡。
-/// - `cache-secs=<seconds>`：预读秒数，直接决定直播延迟。值由
+/// - `cache-secs=<seconds>`：预读上限。基础值由
 ///   `PlayerMixin.resolvePlayerCacheSecs` 按站点解析后以 [cacheSecs] 传入。
 /// - `demuxer-max-back-bytes`：回退缓存，直播不 seek → 0 省内存；双重缓冲再复位。
-/// - 内存上限由 media_kit 的 `PlayerConfiguration.bufferSize` 写入
+/// - 未开启时移时，内存上限由 media_kit 的 `PlayerConfiguration.bufferSize` 写入
 ///   `demuxer-max-bytes` 封顶，不在本表内。
 ///
 /// 平台差异是刻意的（Android 的 force-seekable 属同一组 temporary fix）：
-/// **Android 且关双重缓冲时整表为空**，一个键都不写——那是改前既有行为，
+/// **Android 且关闭时移和双重缓冲时整表为空**，一个键都不写——那是改前既有行为，
 /// cache-secs 留在 mpv 默认值上；在这里"顺手补写"会静默改变手机端的实际延迟。
 Map<String, String> buildLiveCacheProperties({
   required bool isAndroid,
   required bool doubleBuffering,
   required int cacheSecs,
+  TimeShiftOptions? timeShift,
 }) {
+  if (timeShift != null) {
+    // 回退后，刚看过的包会变成前向数据。保留 1 MiB 后向额度以启用共享，
+    // 其余预算按需在预读和历史之间移动。预读上限不充当起播等待阈值。
+    const mib = 1024 * 1024;
+    return {
+      'cache': 'yes',
+      'cache-on-disk': 'no',
+      'demuxer-seekable-cache': 'yes',
+      'demuxer-donate-buffer': 'yes',
+      'demuxer-max-bytes': (((timeShift.budgetMiB - 1).clamp(1, 1024)) * mib).toString(),
+      'demuxer-max-back-bytes': mib.toString(),
+      'cache-secs': (timeShift.seconds + cacheSecs).toString(),
+    };
+  }
   final props = <String, String>{};
   if (!isAndroid) {
     props['cache'] = 'yes';
@@ -172,7 +192,50 @@ Map<String, String> buildAndroidBilibiliProperties({
   };
 }
 
+/// 构造播放器 `http-proxy` 属性表（纯函数，便于单测验证清除与回环直连行为）。
+///
+/// 当 [proxyUrl] 为空时显式写入空串 `""`，避免复用的 `mpv` 实例残留上一房间或旧配置。
+Map<String, String> buildPlayerProxyProperties({required String? proxyUrl}) {
+  final trimmed = proxyUrl?.trim() ?? '';
+  return {'http-proxy': trimmed};
+}
+
 mixin PlayerMixin {
+  TimeShiftOptions? get timeShiftOptions => null;
+  TimeShiftOptions? appliedTimeShift;
+  final _beforeTimeShift = <String, String>{};
+
+  Future<void> applyLiveCache() async {
+    final generation = _initializeGeneration;
+    if (player.platform is! NativePlayer) return;
+    final pp = player.platform as NativePlayer;
+    final doubleBuffering = AppSettingsController.instance.videoDoubleBuffering.value;
+    final options = timeShiftOptions;
+    final props = buildLiveCacheProperties(
+      isAndroid: Platform.isAndroid,
+      doubleBuffering: doubleBuffering,
+      cacheSecs: resolvePlayerCacheSecs(doubleBuffering),
+      timeShift: options,
+    );
+    // 换房会沿用同一个 mpv。关闭时移时还原原值（含空串默认值），尤其是 Android 默认不写的键。
+    if (options != null) {
+      for (final key in props.keys) {
+        if (_beforeTimeShift.containsKey(key)) continue;
+        final previous = await pp.getProperty(key);
+        if (generation != _initializeGeneration || pp.disposed) return;
+        _beforeTimeShift[key] = previous;
+      }
+    }
+    final values = options == null ? {..._beforeTimeShift, ...props} : props;
+    for (final entry in values.entries) {
+      if (generation != _initializeGeneration || pp.disposed) return;
+      await pp.setProperty(entry.key, entry.value);
+    }
+    if (generation != _initializeGeneration || pp.disposed) return;
+    if (options == null) _beforeTimeShift.clear();
+    appliedTimeShift = options;
+  }
+
   GlobalKey<VideoState> globalPlayerKey = GlobalKey<VideoState>();
   GlobalKey globalDanmuKey = GlobalKey();
 
@@ -241,6 +304,21 @@ mixin PlayerMixin {
 
   bool _configuredBilibili = false;
   int _initializeGeneration = 0;
+
+  /// 把当前目标 URL 解析出的代理地址写入 mpv 的 `http-proxy` 属性（空串表示直连）。
+  Future<void> applyPlayerProxy(String? proxyUrl) async {
+    if (player.platform is! NativePlayer) {
+      return;
+    }
+    final pp = player.platform as NativePlayer;
+    if (pp.disposed) {
+      return;
+    }
+    final props = buildPlayerProxyProperties(proxyUrl: proxyUrl);
+    for (final entry in props.entries) {
+      await pp.setProperty(entry.key, entry.value);
+    }
+  }
 
   /// 初始化播放器并设置 ao 参数
   Future<void> initializePlayer({bool androidBilibili = false}) async {
@@ -330,15 +408,8 @@ mixin PlayerMixin {
     // test/player_cache_policy_test.dart 钉住），这里只按序下发。
     // hls流/令牌流/.. 根据mdk-sdk作者回复, rtsp 在 ffmpeg存在内存泄露, 这意味着我们只能等待修复
     // temporary fix of android platform
-    final doubleBuffering = AppSettingsController.instance.videoDoubleBuffering.value;
-    final cacheProps = buildLiveCacheProperties(
-      isAndroid: Platform.isAndroid,
-      doubleBuffering: doubleBuffering,
-      cacheSecs: resolvePlayerCacheSecs(doubleBuffering),
-    );
-    for (final entry in cacheProps.entries) {
-      await pp.setProperty(entry.key, entry.value);
-    }
+    await applyLiveCache();
+    if (pp.disposed || generation != _initializeGeneration) return;
     // bili/douyin流存在时间戳跳变问题
     // 真机建议-空间换内存-暂时不需要
     //  windows:
@@ -449,7 +520,8 @@ mixin PlayerMixin {
       } catch (e) {
         value = '<读取异常: $e>';
       }
-      lines.add('  $name = ${value.isEmpty ? '<空>' : value}');
+      final safeValue = name == 'http-proxy' ? LogSanitizer.redactUrl(value) : value;
+      lines.add('  $name = ${safeValue.isEmpty ? '<空>' : safeValue}');
     }
     Log.d(lines.join('\n'));
   }
@@ -530,6 +602,13 @@ mixin PlayerMixin {
 const Duration kPlayerTipDuration = Duration(milliseconds: 900);
 
 mixin PlayerStateMixin on PlayerMixin {
+  bool draggingTimeShift = false;
+
+  void setDraggingTimeShift(bool dragging) {
+    draggingTimeShift = dragging;
+    resetHideControlsTimer();
+  }
+
   ///音量控制条计时器
   Timer? hidevolumeTimer;
 
@@ -614,6 +693,7 @@ mixin PlayerStateMixin on PlayerMixin {
   RxString bottomTipText = "".obs;
 
   /// 自动隐藏控制器计时器
+  final editingLayout = false.obs;
   Timer? hideControlsTimer;
 
   /// 自动隐藏提示计时器
@@ -655,13 +735,10 @@ mixin PlayerStateMixin on PlayerMixin {
   /// - 当点击控制器上时功能时需要重新计时
   void resetHideControlsTimer() {
     hideControlsTimer?.cancel();
+    if (draggingTimeShift) return;
+    if (editingLayout.value) return;
 
-    hideControlsTimer = Timer(
-      const Duration(
-        seconds: 5,
-      ),
-      hideControls,
-    );
+    hideControlsTimer = Timer(const Duration(seconds: 5), hideControls);
   }
 
   void updateScaleMode() {
@@ -681,9 +758,12 @@ mixin PlayerStateMixin on PlayerMixin {
   /// 基类（非直播间控制器）就读全局。
   int effectiveScaleModeForFit() => AppSettingsController.instance.scaleMode.value;
 }
+
 mixin PlayerDanmakuMixin on PlayerStateMixin {
   /// 弹幕控制器
-  late DanmakuController? danmakuController;
+  DanmakuController? danmakuController;
+
+  bool get hideLiveDanmaku => false;
 
   /// 强制指定的弹幕字号（逻辑像素）。
   ///
@@ -766,9 +846,11 @@ mixin PlayerDanmakuMixin on PlayerStateMixin {
     danmakuFontSizeOverride = null;
     final option = danmakuController?.option;
     if (option != null) {
-      updateDanmuOption(option.copyWith(
-        fontSize: lastAreaScaledDanmakuFontSize ?? AppSettingsController.instance.danmuSize.value,
-      ));
+      updateDanmuOption(
+        option.copyWith(
+          fontSize: lastAreaScaledDanmakuFontSize ?? AppSettingsController.instance.danmuSize.value,
+        ),
+      );
     }
   }
 
@@ -785,7 +867,7 @@ mixin PlayerDanmakuMixin on PlayerStateMixin {
   }
 
   void addDanmaku(List<DanmakuContentItem> items) {
-    if (!showDanmakuState.value) {
+    if (hideLiveDanmaku || !showDanmakuState.value) {
       return;
     }
     for (var item in items) {
@@ -816,13 +898,16 @@ mixin PlayerDanmakuMixin on PlayerStateMixin {
     if (controller == null) {
       return;
     }
-    unawaited(DanmakuEmoticonRenderer.apply(
-      controller: controller,
-      content: item,
-      emoticons: extra as List<LiveMessageEmoticon>,
-    ));
+    unawaited(
+      DanmakuEmoticonRenderer.apply(
+        controller: controller,
+        content: item,
+        emoticons: extra as List<LiveMessageEmoticon>,
+      ),
+    );
   }
 }
+
 mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
   final DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
   final VolumeController volumeController = VolumeController.instance;
@@ -924,6 +1009,7 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
   /// 退出全屏
   void exitFull() async {
     // todo: 还应该关闭所有的dialog
+    Utils.hideRightDialog();
     SmartDialog.dismiss();
     // 小窗态下 fullScreenState 同样为 true，双击/ESC/返回键都会汇入本方法。
     // 小窗清理（置顶、纵横比锁定、最小尺寸、isPIP）只在 exitSmallWindow 里，
@@ -935,7 +1021,10 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
     if (Platform.isAndroid || Platform.isIOS) {
       // 系统栏即将恢复：若设备不再上报恢复后的 inset，用进全屏前的高度兜底
       SystemUiBottomInset.markRestoring();
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge, overlays: SystemUiOverlay.values);
+      SystemChrome.setEnabledSystemUIMode(
+        SystemUiMode.edgeToEdge,
+        overlays: SystemUiOverlay.values,
+      );
       setPortraitOrientation();
     } else {
       // 应用内全屏进去的那一次没碰过 OS 窗口：没有要退的全屏、没有要还原的
@@ -976,8 +1065,12 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
             await windowManager.setPosition(_lastWindowPosition!);
           }
         }
-        Log.d('last_window_size:${_lastWindowSize?.width}__${_lastWindowSize?.height}');
-        Log.d('last_window_position:${_lastWindowPosition?.dx}__${_lastWindowPosition?.dy}');
+        Log.d(
+          'last_window_size:${_lastWindowSize?.width}__${_lastWindowSize?.height}',
+        );
+        Log.d(
+          'last_window_position:${_lastWindowPosition?.dx}__${_lastWindowPosition?.dy}',
+        );
         windowManager.setTitleBarStyle(TitleBarStyle.normal);
         _consumeNormalGeometry();
         _osFullScreenApplied = false;
@@ -1126,8 +1219,12 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       // 反过来，从这里开始的 setTitleBarStyle(hidden)/applyPipAspect/setSize 期间
       // isPIP 必须为真——那几次落盘的才是真正该记的小窗几何。
       WindowService.instance.isPIP = smallWindowState.value;
-      Log.d('last_window_size:${_lastWindowSize?.width}__${_lastWindowSize?.height}');
-      Log.d('last_window_position:${_lastWindowPosition?.dx}__${_lastWindowPosition?.dy}');
+      Log.d(
+        'last_window_size:${_lastWindowSize?.width}__${_lastWindowSize?.height}',
+      );
+      Log.d(
+        'last_window_position:${_lastWindowPosition?.dx}__${_lastWindowPosition?.dy}',
+      );
       // 翻转 Q5：必须先 await 让平台侧「隐藏标题栏」样式就绪，随后 measureFrameInsets
       // 才能采到隐藏态的真实客户区（win32 读平台实时状态，与视图 metrics 解耦）。
       await windowManager.setTitleBarStyle(TitleBarStyle.hidden);
@@ -1232,6 +1329,7 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       //检查相册权限,仅iOS需要
       var permission = await Utils.checkPhotoPermission();
       if (!permission) {
+        M3EHaptics.warning();
         SmartDialog.showToast("没有相册权限");
         SmartDialog.dismiss(status: SmartStatus.loading);
         return;
@@ -1239,15 +1337,15 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
 
       var imageData = await player.screenshot();
       if (imageData == null) {
+        M3EHaptics.error();
         SmartDialog.showToast("截图失败,数据为空");
         SmartDialog.dismiss(status: SmartStatus.loading);
         return;
       }
 
       if (Platform.isIOS || Platform.isAndroid) {
-        await imageSaver.saveImage(
-          imageData,
-        );
+        await imageSaver.saveImage(imageData);
+        M3EHaptics.success();
         SmartDialog.showToast("已保存截图至相册");
       } else {
         //全屏下先退出全屏，避免原生文件对话框被全屏窗口遮挡
@@ -1267,10 +1365,12 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
         }
         var file = File(path);
         await file.writeAsBytes(imageData);
+        M3EHaptics.success();
         SmartDialog.showToast("已保存截图至${file.path}");
       }
     } catch (e) {
       Log.logPrint(e);
+      M3EHaptics.error();
       SmartDialog.showToast("截图失败");
     } finally {
       SmartDialog.dismiss(status: SmartStatus.loading);
@@ -1313,11 +1413,7 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
     } else {
       ratio = const Rational.landscape();
     }
-    await pip.enable(
-      ImmediatePiP(
-        aspectRatio: ratio,
-      ),
-    );
+    await pip.enable(ImmediatePiP(aspectRatio: ratio));
 
     _pipSubscription ??= pip.pipStatusStream.listen((event) {
       if (event == PiPStatus.disabled) {
@@ -1329,6 +1425,7 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
     });
   }
 }
+
 mixin PlayerGestureControlMixin on PlayerStateMixin, PlayerMixin, PlayerSystemMixin {
   /// 单击显示/隐藏控制器
   void onTap() {
@@ -1347,7 +1444,7 @@ mixin PlayerGestureControlMixin on PlayerStateMixin, PlayerMixin, PlayerSystemMi
   }
 
   void onExit(PointerExitEvent event) {
-    if (showControlsState.value) {
+    if (showControlsState.value && !draggingTimeShift) {
       hideControls();
     }
   }
@@ -1557,7 +1654,7 @@ class PlayerController extends BaseController
 
   void initStream() {
     _errorSubscription = player.stream.error.listen((event) {
-      Log.d("播放器错误：$event");
+      Log.d("播放器错误：${LogSanitizer.redactText(event)}");
       // 跳过无音频输出的错误
       // Could not open/initialize audio device -> no sound.
       if (event.contains('no sound.')) {
@@ -1577,6 +1674,7 @@ class PlayerController extends BaseController
     playingState.value = player.state.playing && !player.state.completed;
     _playingSubscription = player.stream.playing.listen((event) {
       playingState.value = event && !player.state.completed;
+      onPlayingChanged(event);
       if (event) {
         // 起播成功说明本次挂载的 af 链存活，结束「等待挂载结果」窗口。
         // 否则 pending 永久为 true，之后任何一条 af 失败日志（如流中途
@@ -1596,11 +1694,13 @@ class PlayerController extends BaseController
       }
     });
     _logSubscription = player.stream.log.listen((event) {
-      Log.d("播放器日志：$event");
+      Log.d("播放器日志：${LogSanitizer.redactText(event.toString())}");
       checkVolumeNormalizeFailed(event);
     });
     _widthSubscription = player.stream.width.listen((event) {
-      Log.d('width:$event  W:${(player.state.width)}  H:${(player.state.height)}');
+      Log.d(
+        'width:$event  W:${(player.state.width)}  H:${(player.state.height)}',
+      );
       if (player.state.width == null) {
         return;
       } else {
@@ -1612,15 +1712,13 @@ class PlayerController extends BaseController
       }
     });
     _heightSubscription = player.stream.height.listen((event) {
-      Log.d('height:$event  W:${(player.state.width)}  H:${(player.state.height)}');
+      Log.d(
+        'height:$event  W:${(player.state.width)}  H:${(player.state.height)}',
+      );
       isVertical.value = (player.state.height ?? 9) > (player.state.width ?? 16);
     });
     // Esc 是窗口级操作：多开时四路都订阅会让一次 Esc 在每一格上都退一次全屏
-    if (allowsWindowOps) {
-      _escSubscription = EventBus.instance.listen(EventBus.kEscapePressed, (event) {
-        exitFull();
-      });
-    }
+    if (allowsWindowOps) bindPageEvents();
     _volumeNormalizeSubscription = EventBus.instance.listen(
       EventBus.kVolumeNormalizeChanged,
       (event) {
@@ -1633,9 +1731,15 @@ class PlayerController extends BaseController
         applyPlayerMaxVolume();
       },
     );
-    // OSD 是页面级的东西，只有主格需要收尾；多开时四格都订阅会让一次切换
-// 触发 4 次探测（缺 Lua 时还会弹 4 条回退提示）。
+  }
+
+  void bindPageEvents() {
+    _escSubscription?.cancel();
+    _escSubscription = EventBus.instance.listen(EventBus.kEscapePressed, (_) {
+      if (!editingLayout.value) exitFull();
+    });
     if (allowsWindowOps) {
+      _osdBackendSubscription?.cancel();
       _osdBackendSubscription = EventBus.instance.listen(
         EventBus.kOSDBackendChanged,
         (event) async {
@@ -1652,15 +1756,38 @@ class PlayerController extends BaseController
             showMPVOSDStats.value = false;
             if (player.platform is NativePlayer) {
               unawaited(
-                (player.platform as NativePlayer).command(
-                  ["script-binding", "stats/display-page-1-toggle"],
-                ),
+                (player.platform as NativePlayer).command([
+                  "script-binding",
+                  "stats/display-page-1-toggle",
+                ]),
               );
             }
           }
         },
       );
     }
+  }
+
+  /// 窗口属于路由，接任的播放器沿用原窗口的全屏还原点。
+  void inheritWindowState(PlayerController previous) {
+    fullScreenState.value = previous.fullScreenState.value;
+    windowMaxState.value = previous.windowMaxState.value;
+    smallWindowState.value = previous.smallWindowState.value;
+    if (smallWindowState.value) {
+      // 小窗的系统约束和置顶属于窗口，不随被关闭的播放器释放。
+      // 先转交标志，旧实例收尾时就不会再退出新实例仍在使用的窗口。
+      previous.smallWindowState.value = false;
+      if (WindowService.instance.pipAspectLocked) {
+        _bindPipAspectListener();
+      }
+    }
+    lockControlsState.value = previous.lockControlsState.value;
+    _lastWindowPosition = previous._lastWindowPosition;
+    _lastWindowSize = previous._lastWindowSize;
+    _lastWindowMaximized = previous._lastWindowMaximized;
+    _normalGeometryCaptured = previous._normalGeometryCaptured;
+    _osFullScreenApplied = previous._osFullScreenApplied;
+    bindPageEvents();
   }
 
   void disposeStream() {
@@ -1680,6 +1807,8 @@ class PlayerController extends BaseController
   /// 播放结束（EOS）钩子，由直播间控制器覆写以执行断线自愈。
   /// 此处不释放屏幕常亮，交由 [ScreenAwakeService] 在播放终态释放。
   void mediaEnd() {}
+
+  void onPlayingChanged(bool playing) {}
 
   void mediaError(String error) {
     // 播放失败只做弱网提示与自愈（宿主 mediaError 覆写）；屏幕常亮不在此处释放，
@@ -1707,7 +1836,9 @@ class PlayerController extends BaseController
     if (player.platform is! NativePlayer) {
       return false;
     }
-    final luaOption = await (player.platform as NativePlayer).getProperty('options/load-stats-overlay');
+    final luaOption = await (player.platform as NativePlayer).getProperty(
+      'options/load-stats-overlay',
+    );
     _mpvLuaSupported = luaOption == 'yes';
     return _mpvLuaSupported!;
   }
@@ -1743,16 +1874,41 @@ class PlayerController extends BaseController
     showOSDStats.value = false;
     if (player.platform is NativePlayer) {
       unawaited(
-        (player.platform as NativePlayer).command(
-          ["script-binding", "stats/display-page-1-toggle"],
-        ),
+        (player.platform as NativePlayer).command([
+          "script-binding",
+          "stats/display-page-1-toggle",
+        ]),
       );
     }
   }
 
-  void showDebugInfo() {
+  void showDebugInfo({
+    bool? rightPanel,
+    double? matchWidth,
+    double? bottomSheetMaxHeight,
+  }) {
+    final ctx = Get.context;
+    final useRight = rightPanel ?? (ctx != null && usesRightPanelForViewport(MediaQuery.sizeOf(ctx)));
+    if (useRight) {
+      Utils.showRightDialog(
+        title: "播放信息",
+        width: 360,
+        matchWidth: matchWidth,
+        child: buildDebugInfoBody(),
+      );
+      return;
+    }
     Utils.showBottomSheet(
       title: "播放信息",
+      maxHeight: bottomSheetMaxHeight,
+      child: buildDebugInfoBody(),
+    );
+  }
+
+  /// 「播放信息」面板本体，容器由调用方决定。
+  Widget buildDebugInfoBody() {
+    return Padding(
+      padding: EdgeInsets.zero,
       child: ListView(
         children: [
           Obx(
@@ -1779,9 +1935,7 @@ class PlayerController extends BaseController
             subtitle: Text(player.state.videoParams.toString()),
             onTap: () {
               Clipboard.setData(
-                ClipboardData(
-                  text: "VideoParams\n${player.state.videoParams}",
-                ),
+                ClipboardData(text: "VideoParams\n${player.state.videoParams}"),
               );
             },
           ),
@@ -1790,9 +1944,7 @@ class PlayerController extends BaseController
             subtitle: Text(player.state.audioParams.toString()),
             onTap: () {
               Clipboard.setData(
-                ClipboardData(
-                  text: "AudioParams\n${player.state.audioParams}",
-                ),
+                ClipboardData(text: "AudioParams\n${player.state.audioParams}"),
               );
             },
           ),
@@ -1801,9 +1953,7 @@ class PlayerController extends BaseController
             subtitle: Text(player.state.playlist.toString()),
             onTap: () {
               Clipboard.setData(
-                ClipboardData(
-                  text: "Media\n${player.state.playlist}",
-                ),
+                ClipboardData(text: "Media\n${player.state.playlist}"),
               );
             },
           ),
@@ -1812,9 +1962,7 @@ class PlayerController extends BaseController
             subtitle: Text(player.state.track.audio.toString()),
             onTap: () {
               Clipboard.setData(
-                ClipboardData(
-                  text: "AudioTrack\n${player.state.track.audio}",
-                ),
+                ClipboardData(text: "AudioTrack\n${player.state.track.audio}"),
               );
             },
           ),
@@ -1823,9 +1971,7 @@ class PlayerController extends BaseController
             subtitle: Text(player.state.track.video.toString()),
             onTap: () {
               Clipboard.setData(
-                ClipboardData(
-                  text: "VideoTrack\n${player.state.track.audio}",
-                ),
+                ClipboardData(text: "VideoTrack\n${player.state.track.audio}"),
               );
             },
           ),
@@ -1845,9 +1991,7 @@ class PlayerController extends BaseController
             subtitle: Text(player.state.volume.toString()),
             onTap: () {
               Clipboard.setData(
-                ClipboardData(
-                  text: "Volume\n${player.state.volume}",
-                ),
+                ClipboardData(text: "Volume\n${player.state.volume}"),
               );
             },
           ),
@@ -1860,13 +2004,16 @@ class PlayerController extends BaseController
   void onClose() async {
     Log.w("播放器关闭");
     centerTipTimer?.cancel();
+    hideControlsTimer?.cancel();
+    hideSeekTipTimer?.cancel();
+    hidevolumeTimer?.cancel();
     if (smallWindowState.value) {
       await exitSmallWindow();
     }
     _unbindPipAspectListener();
     disposeStream();
     disposeDanmakuController();
-    await resetSystem();
+    if (allowsWindowOps) await resetSystem();
     // todo: https://github.com/media-kit/media-kit/issues/1443
     // only in debug mode
     await player.dispose();

@@ -54,21 +54,7 @@ String playerLayoutHostTitle(PlayerHost host) => switch (host) {
       PlayerHost.tile => "多开格子",
     };
 
-/// 这个宿主在设置页里可编辑的槽位。
-///
-/// 小窗／格子没有右上角那一簇，就不给它一个「设了也渲染不出来」的槽位；
-/// 它们的 `topRight` 项在投影里会并到右下（与默认口径一致）。
-List<PlayerLayoutSlot> playerLayoutSlotsFor(PlayerHost host) => playerHostSpec(host).hasTopBar
-    ? const [
-        PlayerLayoutSlot.topLeft,
-        PlayerLayoutSlot.topRight,
-        PlayerLayoutSlot.barLeft,
-        PlayerLayoutSlot.barRight,
-      ]
-    : const [
-        PlayerLayoutSlot.barLeft,
-        PlayerLayoutSlot.barRight,
-      ];
+List<PlayerLayoutSlot> playerLayoutSlotsFor(PlayerHost host) => PlayerLayoutSlot.values;
 
 String playerLayoutSlotTitle(PlayerLayoutSlot slot) => switch (slot) {
       PlayerLayoutSlot.topLeft => "左上角",
@@ -88,11 +74,11 @@ bool playerLayoutCanPlace(
 ) {
   switch (id) {
     case PlayerActionId.title:
-      return slot == PlayerLayoutSlot.topLeft && hasTopCluster(host);
+      return slot == PlayerLayoutSlot.topLeft && (host == PlayerHost.windowed || host == PlayerHost.fullscreen);
     case PlayerActionId.back:
-      return slot == PlayerLayoutSlot.topLeft && host == PlayerHost.fullscreen;
+      return slot == PlayerLayoutSlot.topLeft;
     case PlayerActionId.more:
-      return slot == (hasTopCluster(host) ? PlayerLayoutSlot.topRight : PlayerLayoutSlot.barRight);
+      return slot == PlayerLayoutSlot.topRight;
     default:
       return slot != PlayerLayoutSlot.topLeft;
   }
@@ -106,14 +92,12 @@ List<PlayerActionId> playerLayoutAvailableFor(
   PlayerHost host, {
   bool isTouch = true,
   bool canSmallWindow = true,
-  bool canCloseTile = true,
 }) =>
     [
       for (final id in PlayerActionId.values)
         if (isPlayerActionAvailable(
           id,
           host,
-          canCloseTile: canCloseTile,
           hasQuality: true,
           hasLine: true,
           isTouch: isTouch,
@@ -130,12 +114,10 @@ Map<PlayerLayoutSlot, List<PlayerActionId>> playerLayoutDefaultFor(
   PlayerHost host, {
   bool isTouch = true,
   bool canSmallWindow = true,
-  bool canCloseTile = true,
 }) {
   final layout = resolvePlayerActions(
     host: host,
     availableWidth: double.infinity,
-    canCloseTile: canCloseTile,
     canSmallWindow: canSmallWindow,
     isTouch: isTouch,
   );
@@ -144,13 +126,7 @@ Map<PlayerLayoutSlot, List<PlayerActionId>> playerLayoutDefaultFor(
     for (final a in layout.bar)
       if (a.rightSide) a.id,
   ];
-  // 「更多」不在 resolver 的普通动作里，但它占着一个结构位：默认布局也要让
-  // 编辑器看得到、拖得走。
-  if (hasTopCluster(host)) {
-    topRight.add(PlayerActionId.more);
-  } else {
-    barRight.add(PlayerActionId.more);
-  }
+  topRight.add(PlayerActionId.more);
   return {
     PlayerLayoutSlot.topLeft: [for (final a in layout.topLeft) a.id],
     PlayerLayoutSlot.topRight: topRight,
@@ -162,24 +138,17 @@ Map<PlayerLayoutSlot, List<PlayerActionId>> playerLayoutDefaultFor(
   };
 }
 
-/// 把一份布局投影到 [host] 的槽位拓扑与设备能力——**唯一的渲染路径**。
-///
-/// 通用布局是四槽位的，小窗/格子只有底栏两簇，所以每条渲染路径都要过这里：
-/// 有顶栏的目标保留两簇；没有顶栏的把右上并进右下、丢掉左上；`more` 一律落到
-/// 目标自己的右簇。目标不可用的动作、非法落点、重复项都丢弃。输出恒包含目标
-/// 宿主的全部槽位键（空列表也是合法布局，不能退化成「没编辑过」）。
+/// 仅过滤当前宿主不可用的项，四个区域保留相同的顺序。
 PlayerLayoutOverride projectPlayerLayoutFor(
   PlayerHost host,
   PlayerLayoutOverride layout, {
   bool isTouch = true,
   bool canSmallWindow = true,
-  bool canCloseTile = true,
 }) {
   final available = playerLayoutAvailableFor(
     host,
     isTouch: isTouch,
     canSmallWindow: canSmallWindow,
-    canCloseTile: canCloseTile,
   ).toSet();
   final normalized = <PlayerLayoutSlot, List<PlayerActionId>>{
     for (final slot in playerLayoutSlotsFor(host)) slot: <PlayerActionId>[],
@@ -203,20 +172,7 @@ PlayerLayoutOverride projectPlayerLayoutFor(
     PlayerLayoutSlot.barRight,
   ]) {
     for (final id in layout[slot] ?? const <PlayerActionId>[]) {
-      if (id == PlayerActionId.more) {
-        place(
-          hasTopCluster(host) ? PlayerLayoutSlot.topRight : PlayerLayoutSlot.barRight,
-          id,
-        );
-        continue;
-      }
-      // 没有顶栏的目标没有左上/右上：那两簇的普通动作并到右下，结构项由
-      // `playerLayoutCanPlace` 丢掉（胶囊里没有标题/返回的位置）。
-      final targetSlot = switch (slot) {
-        PlayerLayoutSlot.topLeft || PlayerLayoutSlot.topRight => hasTopCluster(host) ? slot : PlayerLayoutSlot.barRight,
-        PlayerLayoutSlot.barLeft || PlayerLayoutSlot.barRight => slot,
-      };
-      place(targetSlot, id);
+      place(id == PlayerActionId.more ? PlayerLayoutSlot.topRight : slot, id);
     }
   }
   return normalized;
@@ -231,7 +187,6 @@ PlayerLayoutOverride effectivePlayerLayout(
   PlayerLayoutState state, {
   bool isTouch = true,
   bool canSmallWindow = true,
-  bool canCloseTile = true,
 }) {
   final raw = state.exceptions[host] ??
       state.base ??
@@ -239,74 +194,37 @@ PlayerLayoutOverride effectivePlayerLayout(
         host,
         isTouch: isTouch,
         canSmallWindow: canSmallWindow,
-        canCloseTile: canCloseTile,
       );
   return projectPlayerLayoutFor(
     host,
     raw,
     isTouch: isTouch,
     canSmallWindow: canSmallWindow,
-    canCloseTile: canCloseTile,
   );
 }
 
-/// 把「在某个宿主视角下编辑出的布局」折回通用布局。
-///
-/// 通用布局是四槽位的，而小窗/格子的编辑器只有底栏两簇。直接拿两簇覆盖会丢掉
-/// 顶栏两簇，所以这里做一次 diff：
-/// * 有顶栏的宿主四簇齐全，编辑结果本身就是新的通用布局（顺序也照原样保留）；
-/// * 无顶栏的宿主：从通用布局里摘掉「投影里有、编辑结果里没有」的动作（删除
-///   因此是全局生效的），再按编辑结果的顺序重放各槽位；原本属于 `topRight`
-///   的项被并到右下后仍放回 `topRight`，不会因为改小窗就把窗口化的顶栏拆了。
+/// 将不可见的宿主专用动作留在原位置，防止跨场景编辑时丢失。
 PlayerLayoutOverride foldLayoutIntoBase(
   PlayerHost host,
   PlayerLayoutOverride edited,
   PlayerLayoutOverride base, {
   bool isTouch = true,
   bool canSmallWindow = true,
-  bool canCloseTile = true,
 }) {
-  if (hasTopCluster(host)) {
-    return {
-      for (final slot in PlayerLayoutSlot.values) slot: List<PlayerActionId>.of(edited[slot] ?? const []),
-    };
-  }
-  final projected = projectPlayerLayoutFor(
-    host,
-    base,
-    isTouch: isTouch,
-    canSmallWindow: canSmallWindow,
-    canCloseTile: canCloseTile,
-  );
-  final removed = _flatten(projected).difference(_flatten(edited));
-  final touched = _flatten(edited);
-  final next = <PlayerLayoutSlot, List<PlayerActionId>>{
-    for (final slot in PlayerLayoutSlot.values)
-      slot: [
-        for (final id in base[slot] ?? const <PlayerActionId>[])
-          if (!removed.contains(id) && !touched.contains(id)) id,
-      ],
-  };
-  for (final slot in playerLayoutSlotsFor(host)) {
-    for (final id in edited[slot] ?? const <PlayerActionId>[]) {
-      final target = slot == PlayerLayoutSlot.barRight &&
-              (base[PlayerLayoutSlot.topRight] ?? const <PlayerActionId>[]).contains(id)
-          ? PlayerLayoutSlot.topRight
-          : slot;
-      if (next[target]!.contains(id)) {
-        continue;
-      }
-      next[target]!.add(id);
+  final available = playerLayoutAvailableFor(host, isTouch: isTouch, canSmallWindow: canSmallWindow).toSet();
+  final next = <PlayerLayoutSlot, List<PlayerActionId>>{};
+  for (final slot in PlayerLayoutSlot.values) {
+    final ids = List<PlayerActionId>.of(edited[slot] ?? const []);
+    final previous = base[slot] ?? const [];
+    for (var i = 0; i < previous.length; i++) {
+      final id = previous[i];
+      if (!available.contains(id) && !ids.contains(id)) ids.insert(i.clamp(0, ids.length), id);
     }
+    next[slot] = ids;
   }
   return next;
 }
 
-Set<PlayerActionId> _flatten(PlayerLayoutOverride layout) => {
-      for (final ids in layout.values) ...ids,
-    };
-
-/// 覆盖表 → 存盘 JSON。空表返回空串。
 String encodePlayerLayout(Map<PlayerHost, PlayerLayoutOverride> overrides) {
   if (overrides.isEmpty) {
     return '';
@@ -320,6 +238,7 @@ String encodePlayerLayoutState(PlayerLayoutState state) {
     return '';
   }
   return jsonEncode({
+    'version': 3,
     if (state.base != null) 'base': _slotsToJson(state.base!),
     if (state.exceptions.isNotEmpty) 'exceptions': _layoutsToJson(state.exceptions),
   });
@@ -356,10 +275,12 @@ PlayerLayoutState decodePlayerLayoutState(String raw) {
       return const PlayerLayoutState();
     }
     final decoded = parsed.cast<String, dynamic>();
+    final version = decoded['version'];
+    if (version != 2 && version != 3) _upgradeFourSlots(decoded);
+    if (version != 3) _mergeLegacyActions(decoded);
     if (decoded.containsKey('base') || decoded.containsKey('exceptions')) {
       final baseRaw = decoded['base'];
-      // 通用布局是全屏那套四簇的超集（它也可能含只有全屏才有的返回键），
-      // 所以按最宽松的有顶栏宿主校验落点；投影到具体宿主时再按能力过滤。
+      // 通用布局允许标题，投影到实际宿主时再过滤专用动作。
       final base = baseRaw is Map ? _slotsFromJson(baseRaw.cast<String, dynamic>(), PlayerHost.fullscreen) : null;
       final exceptionsRaw = decoded['exceptions'];
       final exceptions = exceptionsRaw is Map
@@ -515,7 +436,88 @@ PlayerLayoutOverride? _slotsFromJson(
       }
       ids.add(action);
     }
+    if (ids.remove(PlayerActionId.more)) ids.add(PlayerActionId.more);
     effective[slot] = ids;
   }
   return effective.isEmpty ? null : effective;
+}
+
+void _upgradeFourSlots(Map<String, dynamic> decoded) {
+  void convert(dynamic raw, PlayerHost? host) {
+    if (raw is! Map || !PlayerLayoutSlot.values.any((s) => raw[s.name] is List)) return;
+    final ids = <String>{};
+    for (final slot in PlayerLayoutSlot.values) {
+      final values = raw[slot.name];
+      if (values is! List) continue;
+      ids.addAll(values.whereType<String>());
+      values.removeWhere((id) => id == 'closeTile' || id == 'more');
+    }
+    List list(String key) => raw[key] is List ? raw[key] as List : (raw[key] = []);
+    if (ids.contains('more')) list('topRight').add('more');
+    // 旧版全屏可以主动移除返回，独立多开配置可以移除关闭。
+    final hadBack = host == PlayerHost.tile ? ids.contains('closeTile') : host != PlayerHost.fullscreen;
+    if (hadBack && !ids.contains('back')) list('topLeft').insert(0, 'back');
+  }
+
+  convert(decoded['base'], null);
+  final scenes = decoded['exceptions'] ?? decoded['layouts'] ?? decoded;
+  if (scenes is Map) {
+    for (final host in PlayerHost.values) {
+      convert(scenes[host.name], host);
+    }
+  }
+}
+
+/// v1/v2 → v3：把独立的弹幕开关、线路按钮折叠到对应设置入口。
+///
+/// 两套旧按钮同时存在时保留设置入口原有位置；只存在旧按钮时原地替换。
+/// 遍历整个配置树而不是假设固定层级，因此早期独立宿主表与 `layouts/follows`
+/// 也会一起升级。
+void _mergeLegacyActions(Map<String, dynamic> decoded) {
+  bool isLayoutMap(dynamic value) =>
+      value is Map && PlayerLayoutSlot.values.any((slot) => value.containsKey(slot.name));
+
+  void convertLayout(Map<dynamic, dynamic> layout) {
+    final hasSettings = PlayerLayoutSlot.values.any(
+      (slot) => layout[slot.name] is List && (layout[slot.name] as List).contains('danmakuSettings'),
+    );
+    final hasQuality = PlayerLayoutSlot.values.any(
+      (slot) => layout[slot.name] is List && (layout[slot.name] as List).contains('quality'),
+    );
+    for (final slot in PlayerLayoutSlot.values) {
+      final raw = layout[slot.name];
+      if (raw is! List) continue;
+      final converted = <dynamic>[];
+      final seen = <String>{};
+      for (final rawId in raw) {
+        if (rawId is! String) {
+          converted.add(rawId);
+          continue;
+        }
+        String? mapped = rawId;
+        if (rawId == 'danmakuToggle') {
+          mapped = hasSettings ? null : 'danmakuSettings';
+        } else if (rawId == 'line') {
+          mapped = hasQuality ? null : 'quality';
+        }
+        if (mapped != null && seen.add(mapped)) {
+          converted.add(mapped);
+        }
+      }
+      layout[slot.name] = converted;
+    }
+  }
+
+  void visit(dynamic node) {
+    if (node is! Map) return;
+    if (isLayoutMap(node)) {
+      convertLayout(node);
+      return;
+    }
+    for (final value in node.values) {
+      visit(value);
+    }
+  }
+
+  visit(decoded);
 }

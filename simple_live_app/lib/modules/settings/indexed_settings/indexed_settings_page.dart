@@ -93,6 +93,7 @@ class IndexedSettingsPage extends GetView<IndexedSettingsController> {
             child: Obx(
               () => ReorderableListView(
                 shrinkWrap: true,
+                padding: EdgeInsets.zero,
                 physics: const NeverScrollableScrollPhysics(),
                 onReorderItem: controller.updateHomeSort,
                 children: controller.homeSort.map(
@@ -115,9 +116,10 @@ class IndexedSettingsPage extends GetView<IndexedSettingsController> {
             child: Obx(
               () => ReorderableListView(
                 shrinkWrap: true,
+                padding: EdgeInsets.zero,
                 physics: const NeverScrollableScrollPhysics(),
                 onReorderItem: controller.updateSiteSort,
-                children: controller.siteSort.where((key) => Sites.allSites[key]?.name != 'Twitch').map(
+                children: controller.siteSort.map(
                   (key) {
                     var e = Sites.allSites[key]!;
                     return ListTile(

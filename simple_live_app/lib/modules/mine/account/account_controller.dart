@@ -4,6 +4,7 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/constant.dart';
+import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/db/account.dart';
@@ -85,6 +86,10 @@ class AccountController extends GetxController {
           value: '',
           label: 'cookie',
           hintText: 'dy_did=...; acf_did=...;etc',
+          obscureText: true,
+          allowToggleObscure: true,
+          enableSuggestions: false,
+          enableIMEPersonalizedLearning: false,
           key: 'cookie',
         ),
         if (site.id == Constant.kDouyu) ...[
@@ -92,14 +97,21 @@ class AccountController extends GetxController {
             value: '',
             label: 'dy_did',
             hintText: '10000000000000000000000000001501',
+            obscureText: true,
+            allowToggleObscure: true,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
             key: 'dy_did',
           ),
           TextEditItem(
             value: '',
-            label: 'ltp0',
+            label: 'LTP0',
             hintText: '自动更新cookie',
             obscureText: true,
-            key: 'ltp0',
+            allowToggleObscure: true,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
+            key: 'LTP0',
           ),
         ]
       ],
@@ -110,8 +122,10 @@ class AccountController extends GetxController {
     }
     var res = await PlatformService.instance.accountLogin(curAccount.copyWith(credential: jsonEncode(params)));
     if (res) {
+      M3EHaptics.success();
       SmartDialog.showToast('${site.name}登录成功!');
     } else {
+      M3EHaptics.error();
       SmartDialog.showToast('${site.name}参数认证错误，请重新设置');
     }
   }

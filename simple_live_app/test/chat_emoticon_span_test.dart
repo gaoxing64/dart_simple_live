@@ -12,6 +12,7 @@
 //   3. 取图失败时回退显示占位符文本，不丢字；
 //   4. 关掉表情包开关时整段退回纯文本，同样不丢字。
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_fade/image_fade.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/modules/live_room/chat_emoticon_span.dart';
 import 'package:simple_live_app/modules/live_room/player/danmaku_emoticon.dart';
@@ -85,7 +86,7 @@ void main() {
       await tester.pumpWidget(_host(_message('哈哈哈[doge]笑死', const [_doge])));
 
       // 这一条是本次测试的核心：行内 widget 在 SelectableText 里必须真的生效
-      final image = tester.widget<Image>(find.byType(Image));
+      final image = tester.widget<ImageFade>(find.byType(ImageFade));
       final emoteHeight = _fontSize * 1.2;
       expect(image.height, closeTo(emoteHeight, 0.001));
       expect(
@@ -95,10 +96,10 @@ void main() {
       );
     });
 
-    testWidgets('缺尺寸的大表情按两行高 + 图片固有比例', (tester) async {
+    testWidgets('缺尺寸的大表情按两行高预留正方形占位', (tester) async {
       // 抖音会员表情 / 守护表情都不下发宽高，且画布比例并不统一
-      // （会员表情 170x128、守护表情 331x116）；高度走大表情的两行上限，
-      // 宽度交给解码后的固有比例，不能按 1:1 硬定宽把图片压扁。
+      // （会员表情 170x128、守护表情 331x116）；解码前没有可用比例，
+      // 先用两行高形成的正方形占位，图片到达后再在固定盒内等比绘制。
       const noDims = LiveMessageEmoticon(
         name: '[表情]',
         url: 'https://example.com/emoji.png',
@@ -106,18 +107,18 @@ void main() {
       );
       await tester.pumpWidget(_host(_message('[表情]', const [noDims])));
 
-      final image = tester.widget<Image>(find.byType(Image));
+      final image = tester.widget<ImageFade>(find.byType(ImageFade));
       expect(
         image.height,
         closeTo(_fontSize * 1.2 * kMaxEmoteLines, 0.001),
       );
-      expect(image.width, isNull, reason: '宽度应由解码后的图片固有比例决定');
+      expect(image.width, closeTo(image.height!, 0.001));
     });
 
     testWidgets('没有表情的消息返回纯文本', (tester) async {
       await tester.pumpWidget(_host(_message('哈哈哈笑死', null)));
 
-      expect(find.byType(Image), findsNothing);
+      expect(find.byType(ImageFade), findsNothing);
       expect(find.textContaining('哈哈哈笑死'), findsOneWidget);
     });
 
@@ -126,7 +127,7 @@ void main() {
       await tester.pumpWidget(_host(_message('哈哈哈[doge]笑死', const [_doge])));
       await tester.pumpAndSettle();
 
-      expect(find.byType(Image), findsOneWidget);
+      expect(find.byType(ImageFade), findsOneWidget);
       expect(
         find.textContaining('[doge]'),
         findsOneWidget,
@@ -174,7 +175,7 @@ void main() {
       );
       await tester.pumpWidget(_host(_message('冲鸭', const [big])));
 
-      var image = tester.widget<Image>(find.byType(Image));
+      var image = tester.widget<ImageFade>(find.byType(ImageFade));
       expect(image.height, closeTo(50 / 2, 0.001));
       expect(image.width, closeTo(50 / 2, 0.001));
 
@@ -187,7 +188,7 @@ void main() {
         large: true,
       );
       await tester.pumpWidget(_host(_message('冲鸭', const [absurd])));
-      image = tester.widget<Image>(find.byType(Image));
+      image = tester.widget<ImageFade>(find.byType(ImageFade));
       final twoLines = _fontSize * 1.2 * kMaxEmoteLines;
       expect(image.height, closeTo(twoLines, 0.001));
       expect(image.width, closeTo(twoLines * kMaxEmoteAspectRatio, 0.001));
@@ -289,7 +290,7 @@ void main() {
         ),
       );
 
-      final image = ((spans[1] as WidgetSpan).child as Padding).child as Image;
+      final image = (((spans[1] as WidgetSpan).child as Padding).child as SizedBox).child as ImageFade;
       expect(image.height, closeTo(28 * 1.2, 0.001));
     });
 

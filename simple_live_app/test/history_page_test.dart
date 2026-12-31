@@ -7,6 +7,7 @@ import 'package:simple_live_app/modules/mine/history/history_controller.dart';
 import 'package:simple_live_app/modules/mine/history/history_page.dart';
 import 'package:simple_live_app/services/db_service.dart';
 import 'package:simple_live_app/services/history_service.dart';
+import 'package:simple_live_app/services/local_storage_service.dart';
 
 class _FakeHistoryDBService extends DBService {
   final Map<String, History> store = <String, History>{};
@@ -28,6 +29,20 @@ class _FakeHistoryDBService extends DBService {
     for (final id in ids) {
       store.remove(id);
     }
+  }
+}
+
+class _MemoryLocalStorage extends LocalStorageService {
+  final Map<dynamic, dynamic> values = <dynamic, dynamic>{};
+
+  @override
+  T getValue<T>(dynamic key, T defaultValue) {
+    return values[key] as T? ?? defaultValue;
+  }
+
+  @override
+  Future setValue<T>(dynamic key, T value) async {
+    values[key] = value;
   }
 }
 
@@ -91,10 +106,10 @@ void main() {
 
     // 段头标题、副标题与条数
     expect(find.text('今天'), findsAtLeastNWidgets(2)); // 跳转胶囊 + 段头
-    expect(find.text('12月7日 周一'), findsOneWidget);
+    expect(find.text('12月7日 星期一'), findsOneWidget);
     expect(find.text('2 条'), findsOneWidget);
     expect(find.text('昨天'), findsAtLeastNWidgets(2));
-    expect(find.text('12月6日 周日'), findsOneWidget);
+    expect(find.text('12月6日 星期日'), findsOneWidget);
     expect(find.text('11月'), findsAtLeastNWidgets(2));
 
     // 按日分组卡片去重日期前缀，按月分组保留月日
@@ -121,6 +136,38 @@ void main() {
     // 只有段头里的一个「今天」，没有跳转胶囊重复出现
     expect(find.text('今天'), findsOneWidget);
     expect(find.text('14:00'), findsOneWidget);
+  });
+
+  testWidgets('首次进入观看记录会演示一次滑删操作', (tester) async {
+    tester.view.physicalSize = const Size(900, 700);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final storage = _MemoryLocalStorage();
+    Get.put<LocalStorageService>(storage);
+    final item = _history(
+      id: 'hint',
+      name: '滑删提示主播',
+      time: DateTime(2026, 12, 7, 14, 0),
+    );
+    db.store[item.id] = item;
+    controller.list.assignAll([item]);
+
+    await tester.pumpWidget(buildApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    expect(find.text('删除'), findsOneWidget);
+    await tester.pump();
+    expect(
+      storage.values[LocalStorageService.kHistorySwipeHintShown],
+      isTrue,
+    );
+
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('点击顶部日期胶囊会平滑滚向对应分段并更新高亮', (tester) async {

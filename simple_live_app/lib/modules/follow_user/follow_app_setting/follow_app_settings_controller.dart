@@ -5,6 +5,7 @@ import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/event_bus.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/sites.dart';
+import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/common/duration_2_str_utils.dart';
 import 'package:simple_live_app/models/common/dynamic_filter.dart';
@@ -128,7 +129,11 @@ class FollowAppSettingsController extends FollowTagManagerController {
     // 且是**异步**抛的 —— 同步 try/catch 抓不到，会变成未 await 的 Future 错误
     // 把测试炸红。不能让它把「已经清完脏数据」这件事翻案。
     try {
-      await Future(() => SmartDialog.showToast("已清理 ${matched.length} 个同名平台分组"));
+      await Future(
+        () => SmartDialog.showToast(
+          "已清理 ${matched.length.humanizedCount(locale: 'zh_CN')} 个同名平台分组",
+        ),
+      );
     } catch (_) {
       Log.i('清理同名平台分组：toast 无可用的 context，跳过');
     }

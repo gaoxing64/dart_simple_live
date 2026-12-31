@@ -7,6 +7,7 @@ import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/sites.dart';
+import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/modules/follow_user/follow_tag_manager.dart';
 import 'package:simple_live_app/modules/follow_user/follow_user_controller.dart';
@@ -34,19 +35,30 @@ class FollowUserPage extends GetView<FollowUserController> {
     final iconButtonStyle = AppStyle.iconButtonStyle(
       Theme.of(context).colorScheme,
     );
-    final page = CollapsibleTopBarScaffold(
-      appBar: _buildAppBar(iconButtonStyle),
-      collapseSource: Get.find<IndexedController>(),
-      // 侧栏宽度由它自己的内容决定（见 [FollowSidebar]），列数不能在这层
-      // 用「整窗宽 - 固定侧栏宽」算；把可用宽度传下去，由内容列在剩余空间
-      // 里自己量（见 [_buildBody]）。
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final compact = FollowSidebar.isCompact(constraints.maxWidth);
-          return _buildBody(context, constraints.maxWidth, compact);
-        },
-      ),
-    );
+    final page = Obx(() {
+      final ScrollController activeController = switch (controller.activeTab.value) {
+        1 => controller.liveScrollController,
+        2 => controller.offlineScrollController,
+        _ => controller.scrollController,
+      };
+
+      return PrimaryScrollController(
+        controller: activeController,
+        child: CollapsibleTopBarScaffold(
+          appBar: _buildAppBar(iconButtonStyle),
+          collapseSource: Get.find<IndexedController>(),
+          // 侧栏宽度由它自己的内容决定（见 [FollowSidebar]），列数不能在这层
+          // 用「整窗宽 - 固定侧栏宽」算；把可用宽度传下去，由内容列在剩余空间
+          // 里自己量（见 [_buildBody]）。
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = FollowSidebar.isCompact(constraints.maxWidth);
+              return _buildBody(context, constraints.maxWidth, compact);
+            },
+          ),
+        ),
+      );
+    });
     // 搜索展开时，系统返回 / 鼠标侧键先收起搜索。
     // 必须同时限定关注页当前可见：本页被 KeepAlive 保活，切到别的 Tab 后仍
     // 在树上，无条件 PopScope 会吞掉其他 Tab 的返回操作。
@@ -188,7 +200,9 @@ class FollowUserPage extends GetView<FollowUserController> {
               // 否则光标与输入法组合态会丢。
               : Text(
                   key: const ValueKey('title'),
-                  controller.selectedIds.isEmpty ? "关注用户" : "已选择 ${controller.selectedIds.length} 位",
+                  controller.selectedIds.isEmpty
+                      ? "关注用户"
+                      : "已选择 ${controller.selectedIds.length.humanizedCount(locale: 'zh_CN')} 位",
                 ),
         ),
       ),

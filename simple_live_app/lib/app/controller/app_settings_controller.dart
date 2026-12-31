@@ -15,6 +15,9 @@ import 'package:simple_live_app/models/shortcut_binding.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_layout.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
+import 'package:simple_live_app/services/proxy/proxy_models.dart';
+import 'package:simple_live_app/services/recording/recording_models.dart';
+import 'package:simple_live_app/services/translation/chat_translation_models.dart';
 
 class AppSettingsController extends GetxController {
   static AppSettingsController get instance => Get.find<AppSettingsController>();
@@ -120,6 +123,37 @@ class AppSettingsController extends GetxController {
 
     chatTextGap.value = LocalStorageService.instance.getValue(LocalStorageService.kChatTextGap, 4.0);
 
+    chatTranslateEnabled.value =
+        LocalStorageService.instance.getValue(LocalStorageService.kChatTranslateEnabled, false);
+
+    chatTranslateScope.value = ChatTranslateScope.fromStorage(
+      LocalStorageService.instance.getValue(
+        LocalStorageService.kChatTranslateScope,
+        ChatTranslateScope.overseasOnly.storageValue,
+      ),
+    ).storageValue;
+
+    chatTranslateTargetLang.value = ChatTranslationLanguage.normalize(
+      LocalStorageService.instance.getValue(
+        LocalStorageService.kChatTranslateTargetLang,
+        ChatTranslationLanguage.defaultCode,
+      ),
+    );
+
+    chatTranslateDisplayMode.value = ChatTranslateDisplayMode.fromStorage(
+      LocalStorageService.instance.getValue(
+        LocalStorageService.kChatTranslateDisplayMode,
+        ChatTranslateDisplayMode.bilingual.storageValue,
+      ),
+    ).storageValue;
+
+    chatTranslateModel.value = IndexTranslateModel.normalize(
+      LocalStorageService.instance.getValue(
+        LocalStorageService.kChatTranslateModel,
+        IndexTranslateModel.kDefaultModel,
+      ),
+    );
+
     // 本机窗口宽度可能变过，存量值统一夹回可用范围，避免拖到极值的记录
     // 在窄窗里把视频区挤没。
     roomSidebarWidth.value = LocalStorageService.instance
@@ -157,6 +191,11 @@ class AppSettingsController extends GetxController {
     playerForceHttps.value = LocalStorageService.instance.getValue(LocalStorageService.kPlayerForceHttps, false);
 
     douyinHlsFirst.value = LocalStorageService.instance.getValue(LocalStorageService.kDouyinHlsFirst, false);
+
+    cdnStartupOptimize.value = LocalStorageService.instance.getValue(LocalStorageService.kCdnStartupOptimize, false);
+
+    cdnStallAutoOptimize.value =
+        LocalStorageService.instance.getValue(LocalStorageService.kCdnStallAutoOptimize, false);
 
     autoFullScreen.value = LocalStorageService.instance.getValue(LocalStorageService.kAutoFullScreen, false);
 
@@ -233,13 +272,34 @@ class AppSettingsController extends GetxController {
     bilibiliLoginTip.value = LocalStorageService.instance.getValue(LocalStorageService.kBilibiliLoginTip, true);
 
     playerBufferSize.value = LocalStorageService.instance.getValue(LocalStorageService.kPlayerBufferSize, 32);
+    final storage = LocalStorageService.instance;
+    timeShiftEnabled.value = storage.getValue(LocalStorageService.kTimeShiftEnabled, false);
+    final seconds = storage.getValue(LocalStorageService.kTimeShiftSeconds, 60);
+    final budget = storage.getValue(LocalStorageService.kTimeShiftMiB, 64);
+    timeShiftSeconds.value = timeShiftDurations.contains(seconds) ? seconds : 60;
+    timeShiftMiB.value = timeShiftBudgets.contains(budget) ? budget : 64;
+
+    final rawRecMode = storage.getNullValue<int>(LocalStorageService.kRecordingContentMode, null);
+    recordingContentMode.value = RecordingContentMode.fromStorageValue(rawRecMode)?.storageValue;
+    recordingDirectory.value = storage.getValue(LocalStorageService.kRecordingDirectory, '');
+
+    proxyMode.value = ProxyMode.fromStorage(
+      storage.getValue(LocalStorageService.kProxyMode, ProxyMode.system.storageValue),
+    ).storageValue;
+    proxyType.value = ProxyProtocol.fromStorage(
+      storage.getValue(LocalStorageService.kProxyType, ProxyProtocol.http.storageValue),
+    ).storageValue;
+    proxyHost.value = storage.getValue(LocalStorageService.kProxyHost, '');
+    final storedProxyPort = storage.getValue(LocalStorageService.kProxyPort, 7897);
+    proxyPort.value = (storedProxyPort >= 1 && storedProxyPort <= 65535) ? storedProxyPort : 7897;
+    proxyBypass.value = storage.getValue(LocalStorageService.kProxyBypass, '');
 
     logEnable.value = LocalStorageService.instance.getValue(LocalStorageService.kLogEnable, false);
     if (logEnable.value) {
       Log.initWriter();
     }
 
-    firebaseEnable.value = LocalStorageService.instance.getValue(LocalStorageService.kFirebaseEnable, true);
+    firebaseEnable.value = LocalStorageService.instance.getValue(LocalStorageService.kFirebaseEnable, false);
 
     customPlayerOutput.value = LocalStorageService.instance.getValue(LocalStorageService.kCustomPlayerOutput, false);
 
@@ -484,6 +544,50 @@ class AppSettingsController extends GetxController {
     LocalStorageService.instance.setValue(LocalStorageService.kChatTextGap, e);
   }
 
+  /// 聊天区自动翻译开关（默认关闭，不主动外发聊天文本）。
+  var chatTranslateEnabled = false.obs;
+
+  void setChatTranslateEnabled(bool e) {
+    chatTranslateEnabled.value = e;
+    LocalStorageService.instance.setValue(LocalStorageService.kChatTranslateEnabled, e);
+  }
+
+  /// 聊天区自动翻译生效范围（默认仅海外平台）。
+  var chatTranslateScope = ChatTranslateScope.overseasOnly.storageValue.obs;
+
+  void setChatTranslateScope(int e) {
+    final normalized = ChatTranslateScope.fromStorage(e).storageValue;
+    chatTranslateScope.value = normalized;
+    LocalStorageService.instance.setValue(LocalStorageService.kChatTranslateScope, normalized);
+  }
+
+  /// 聊天区翻译目标语言代码（默认简体中文）。
+  var chatTranslateTargetLang = ChatTranslationLanguage.defaultCode.obs;
+
+  void setChatTranslateTargetLang(String code) {
+    final normalized = ChatTranslationLanguage.normalize(code);
+    chatTranslateTargetLang.value = normalized;
+    LocalStorageService.instance.setValue(LocalStorageService.kChatTranslateTargetLang, normalized);
+  }
+
+  /// 聊天区译文展示模式（默认双语对照）。
+  var chatTranslateDisplayMode = ChatTranslateDisplayMode.bilingual.storageValue.obs;
+
+  void setChatTranslateDisplayMode(int mode) {
+    final normalized = ChatTranslateDisplayMode.fromStorage(mode).storageValue;
+    chatTranslateDisplayMode.value = normalized;
+    LocalStorageService.instance.setValue(LocalStorageService.kChatTranslateDisplayMode, normalized);
+  }
+
+  /// 聊天区翻译模型（默认 Index-Translate-2B）。
+  var chatTranslateModel = IndexTranslateModel.kDefaultModel.obs;
+
+  void setChatTranslateModel(String model) {
+    final normalized = IndexTranslateModel.normalize(model);
+    chatTranslateModel.value = normalized;
+    LocalStorageService.instance.setValue(LocalStorageService.kChatTranslateModel, normalized);
+  }
+
   /// 直播间横屏聊天侧栏宽度。
   ///
   /// 拖动过程中以 `persist: false` 高频更新内存值（每像素都写一次 Hive 没必要），
@@ -640,6 +744,96 @@ class AppSettingsController extends GetxController {
   }
 
   var playerBufferSize = 32.obs;
+
+  static const timeShiftDurations = [30, 60, 120, 180, 300];
+  static const timeShiftBudgets = [32, 64, 128, 256, 512];
+  final timeShiftEnabled = false.obs;
+  final timeShiftSeconds = 60.obs;
+  final timeShiftMiB = 64.obs;
+
+  void setTimeShiftEnabled(bool value) {
+    timeShiftEnabled.value = value;
+    LocalStorageService.instance.setValue(LocalStorageService.kTimeShiftEnabled, value);
+  }
+
+  void setTimeShiftSeconds(int value) {
+    if (!timeShiftDurations.contains(value)) return;
+    timeShiftSeconds.value = value;
+    LocalStorageService.instance.setValue(LocalStorageService.kTimeShiftSeconds, value);
+  }
+
+  void setTimeShiftMiB(int value) {
+    if (!timeShiftBudgets.contains(value)) return;
+    timeShiftMiB.value = value;
+    LocalStorageService.instance.setValue(LocalStorageService.kTimeShiftMiB, value);
+  }
+
+  /// 直播录制内容偏好：null 表示首次询问，其余值见 [RecordingContentMode]。
+  final RxnInt recordingContentMode = RxnInt();
+
+  /// 直播录制自定义保存目录（空串表示使用平台默认目录）。
+  final RxString recordingDirectory = ''.obs;
+
+  /// 应用内代理模式（默认跟随系统代理）。
+  final RxInt proxyMode = ProxyMode.system.storageValue.obs;
+
+  /// 自定义代理协议（HTTP / SOCKS5）。
+  final RxInt proxyType = ProxyProtocol.http.storageValue.obs;
+
+  /// 自定义代理服务器地址。
+  final RxString proxyHost = ''.obs;
+
+  /// 自定义代理端口。
+  final RxInt proxyPort = 7897.obs;
+
+  /// 绕过代理（直连）规则文本。
+  final RxString proxyBypass = ''.obs;
+
+  void setProxyMode(int mode) {
+    final normalized = ProxyMode.fromStorage(mode).storageValue;
+    proxyMode.value = normalized;
+    LocalStorageService.instance.setValue(LocalStorageService.kProxyMode, normalized);
+  }
+
+  void setProxyType(int type) {
+    final normalized = ProxyProtocol.fromStorage(type).storageValue;
+    proxyType.value = normalized;
+    LocalStorageService.instance.setValue(LocalStorageService.kProxyType, normalized);
+  }
+
+  void setProxyHost(String host) {
+    final normalized = host.trim();
+    proxyHost.value = normalized;
+    LocalStorageService.instance.setValue(LocalStorageService.kProxyHost, normalized);
+  }
+
+  void setProxyPort(int port) {
+    final clamped = port.clamp(1, 65535);
+    proxyPort.value = clamped;
+    LocalStorageService.instance.setValue(LocalStorageService.kProxyPort, clamped);
+  }
+
+  void setProxyBypass(String bypass) {
+    final normalized = bypass.trim();
+    proxyBypass.value = normalized;
+    LocalStorageService.instance.setValue(LocalStorageService.kProxyBypass, normalized);
+  }
+
+  void setRecordingContentMode(int? mode) {
+    final normalized = RecordingContentMode.fromStorageValue(mode)?.storageValue;
+    recordingContentMode.value = normalized;
+    if (normalized == null) {
+      LocalStorageService.instance.removeValue(LocalStorageService.kRecordingContentMode);
+    } else {
+      LocalStorageService.instance.setValue(LocalStorageService.kRecordingContentMode, normalized);
+    }
+  }
+
+  void setRecordingDirectory(String path) {
+    final normalized = path.trim();
+    recordingDirectory.value = normalized;
+    LocalStorageService.instance.setValue(LocalStorageService.kRecordingDirectory, normalized);
+  }
 
   void setPlayerBufferSize(int e) {
     playerBufferSize.value = e;
@@ -816,6 +1010,22 @@ class AppSettingsController extends GetxController {
         exceptions: playerLayoutScenes.value,
       );
 
+  PlayerLayoutState get playerLayoutSnapshot => _playerLayoutState;
+
+  /// 持久化完成后才更新所有观看中的宿主。失败时保留原设置。
+  Future<void> commitPlayerLayout(PlayerLayoutState state) async {
+    final normalized = PlayerLayoutState(
+      base: state.base == null ? null : _normalizeWrittenLayout(kPlayerLayoutBaseHost, state.base!),
+      exceptions: {
+        for (final entry in state.exceptions.entries) entry.key: _normalizeWrittenLayout(entry.key, entry.value),
+      },
+    );
+    final encoded = encodePlayerLayoutState(normalized);
+    await LocalStorageService.instance.setValue(LocalStorageService.kPlayerLayout, encoded);
+    playerLayoutBase.value = normalized.base;
+    playerLayoutScenes.value = normalized.exceptions;
+  }
+
   bool get hasCustomPlayerLayout => !_playerLayoutState.isEmpty;
 
   /// 这个宿主是否脱离了通用布局、单独设置过。
@@ -855,9 +1065,6 @@ class AppSettingsController extends GetxController {
 
   /// 渲染层问句：null＝既没配过通用布局、这个场景也没单独设置，resolver 继续走
   /// 默认的宽度策略。返回非空（哪怕某一簇为空列表）＝用户接管了排布，按槽位原样渲染。
-  ///
-  /// 签名与语义对播放器保持兼容：`player_controls.dart` / `multi_play_tile.dart`
-  /// 的六个调用点一行都不用改。
   PlayerLayoutOverride? playerLayoutOverrideFor(PlayerHost host) {
     final state = _playerLayoutState;
     if (state.base == null && !state.isScoped(host)) {
@@ -888,8 +1095,7 @@ class AppSettingsController extends GetxController {
   ///   普通动作不进左上角。
   ///
   /// 写入目标由作用域决定：场景已单独设置 → 只改它；否则写进**通用布局**，
-  /// 一次改动四个场景同时生效（无顶栏宿主只覆盖底栏两簇，见
-  /// [foldLayoutIntoBase]）。
+  /// 共享布局保留其他宿主的专用动作，见 [foldLayoutIntoBase]。
   void setPlayerLayout(PlayerHost host, PlayerLayoutOverride layout) {
     final normalized = _normalizeWrittenLayout(host, layout);
     if (playerLayoutScenes.value.containsKey(host)) {
@@ -1360,7 +1566,7 @@ class AppSettingsController extends GetxController {
     LocalStorageService.instance.setValue(LocalStorageService.kLogEnable, e);
   }
 
-  var firebaseEnable = true.obs;
+  var firebaseEnable = false.obs;
 
   void setFirebaseEnable(bool e) {
     firebaseEnable.value = e;
@@ -1476,6 +1682,20 @@ class AppSettingsController extends GetxController {
   void setDouyinHlsFirst(bool e) {
     douyinHlsFirst.value = e;
     LocalStorageService.instance.setValue(LocalStorageService.kDouyinHlsFirst, e);
+  }
+
+  var cdnStartupOptimize = false.obs;
+
+  void setCdnStartupOptimize(bool e) {
+    cdnStartupOptimize.value = e;
+    LocalStorageService.instance.setValue(LocalStorageService.kCdnStartupOptimize, e);
+  }
+
+  var cdnStallAutoOptimize = false.obs;
+
+  void setCdnStallAutoOptimize(bool e) {
+    cdnStallAutoOptimize.value = e;
+    LocalStorageService.instance.setValue(LocalStorageService.kCdnStallAutoOptimize, e);
   }
 
   var followSortMethod = SortMethod.watchDuration.obs;

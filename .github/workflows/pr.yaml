@@ -1,18 +1,19 @@
 name: PR Check
 
 on:
+  workflow_dispatch:
   pull_request:
     branches:
       - main
 
 jobs:
   build-mac-ios-android:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - name: Checkout PR code
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           submodules: recursive
 
       - name: Setup Java
@@ -51,11 +52,6 @@ jobs:
         with:
           xcode-version: latest-stable
 
-      - name: Build APK
-        run: |
-          cd simple_live_app
-          flutter build apk --debug
-
       - name: Build IPA
         run: |
           cd simple_live_app
@@ -65,6 +61,11 @@ jobs:
         run: |
           cd simple_live_app
           fastforge package --platform macos --targets dmg,zip --skip-clean
+
+      - name: Build APK
+        run: |
+          cd simple_live_app
+          flutter build apk --debug
 
   build-linux:
     strategy:
@@ -79,7 +80,7 @@ jobs:
       - name: Checkout PR code
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           submodules: recursive
 
       - name: Setup Flutter
@@ -103,7 +104,8 @@ jobs:
               libxkbcommon-dev libxrandr-dev libxss-dev libxv-dev libxvidcore-dev \
               linux-libc-dev nasm ninja-build pkg-config python3 python3-docutils wayland-protocols \
               x11proto-core-dev zlib1g-dev libfdk-aac-dev libtheora-dev libwebp-dev \
-              unixodbc-dev libpq-dev libxxhash-dev libaom-dev libbs2b-dev libcaca-dev libcdio-paranoia-dev
+              unixodbc-dev libpq-dev libxxhash-dev libaom-dev libbs2b-dev libcaca-dev libcdio-paranoia-dev \
+              libwebkit2gtk-4.1-dev libsecret-1-dev
 
       - name: Enable Flutter Desktop
         run: flutter config --enable-linux-desktop
@@ -134,7 +136,7 @@ jobs:
       - name: Checkout PR code
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           submodules: recursive
 
       - name: Setup Flutter
@@ -181,7 +183,7 @@ jobs:
       - name: Checkout PR code
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           submodules: recursive
       # 安装依赖
       - name: Install dependencies

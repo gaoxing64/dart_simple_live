@@ -30,7 +30,7 @@ class SettingsSwitch extends StatelessWidget {
       assert(false, 'SettingsSwitch: locked 时必须提供 lockedHint，否则点击没有任何反馈');
       return;
     }
-    M3EHaptics.light();
+    M3EHaptics.warning();
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) {
       Get.snackbar(title, hint, duration: const Duration(seconds: 2));

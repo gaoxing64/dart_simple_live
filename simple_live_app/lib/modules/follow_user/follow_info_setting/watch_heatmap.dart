@@ -1,5 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/app/utils/watch_history_stats.dart';
+import 'package:simple_live_app/widgets/horizontal_edge_fade.dart';
 
 const double _cellSize = 12;
 const double _cellGap = 3;
@@ -38,7 +40,7 @@ String formatWatchSeconds(int seconds) {
   return '$hours 小时 $minutes 分钟';
 }
 
-String _fullDate(DateTime date) => '${date.year} 年 ${date.month} 月 ${date.day} 日';
+String _fullDate(DateTime date) => date.formattedDate();
 
 class WatchHeatmap extends StatefulWidget {
   final int year;
@@ -209,10 +211,13 @@ class _WatchHeatmapState extends State<WatchHeatmap> {
                       ),
                     ),
                     Expanded(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        controller: _scrollController,
-                        child: grid,
+                      child: HorizontalEdgeFade(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          controller: _scrollController,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: grid,
+                        ),
                       ),
                     ),
                   ],

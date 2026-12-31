@@ -1,13 +1,19 @@
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/permission_handler.dart';
+import 'package:simple_live_app/modules/live_room/player/recording_ui.dart';
 import 'package:simple_live_app/routes/route_path.dart';
+import 'package:simple_live_app/services/translation/chat_translation_models.dart';
+import 'package:simple_live_app/services/recording/recording_models.dart';
+import 'package:simple_live_app/services/recording/recording_storage.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
 import 'package:simple_live_app/widgets/settings/settings_action.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
@@ -62,21 +68,36 @@ class PlaySettingsPage extends GetView<AppSettingsController> {
                     ),
                   ),
                 ),
-                // AppStyle.divider,
-                // Obx(
-                //   () => SettingsNumber(
-                //     title: "缓冲区大小",
-                //     subtitle: "若播放卡顿可尝试调高此选项",
-                //     value: controller.playerBufferSize.value,
-                //     min: 32,
-                //     max: 1024,
-                //     step: 4,
-                //     unit: "MB",
-                //     onChanged: (e) {
-                //       controller.setPlayerBufferSize(e);
-                //     },
-                //   ),
-                // ),
+                AppStyle.divider,
+                Obx(() => Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SettingsSwitch(
+                          title: "直播时移",
+                          subtitle: "拖动进度条回看本次直播。下次打开直播流时生效",
+                          value: controller.timeShiftEnabled.value,
+                          onChanged: controller.setTimeShiftEnabled,
+                        ),
+                        if (controller.timeShiftEnabled.value) ...[
+                          AppStyle.divider,
+                          SettingsMenu<int>(
+                            title: "最大回看时长",
+                            subtitle: "实际时长取决于码率和可用缓存",
+                            value: controller.timeShiftSeconds.value,
+                            valueMap: {for (final s in AppSettingsController.timeShiftDurations) s: "$s 秒"},
+                            onChanged: controller.setTimeShiftSeconds,
+                          ),
+                          AppStyle.divider,
+                          SettingsMenu<int>(
+                            title: "时移缓存预算",
+                            subtitle: "仅使用内存，前向预读自动调整",
+                            value: controller.timeShiftMiB.value,
+                            valueMap: {for (final m in AppSettingsController.timeShiftBudgets) m: "$m MiB"},
+                            onChanged: controller.setTimeShiftMiB,
+                          ),
+                        ],
+                      ],
+                    )),
                 AppStyle.divider,
                 Obx(
                   () => SettingsSwitch(
@@ -144,6 +165,28 @@ class PlaySettingsPage extends GetView<AppSettingsController> {
                       onChanged: (e) {
                         controller.setDouyinHlsFirst(e);
                       }),
+                ),
+                AppStyle.divider,
+                Obx(
+                  () => SettingsSwitch(
+                    title: "起播 CDN 优选",
+                    subtitle: "按历史表现排序并在首帧后测速与补充候选，不会因卡顿自动换线",
+                    value: controller.cdnStartupOptimize.value,
+                    onChanged: (e) {
+                      controller.setCdnStartupOptimize(e);
+                    },
+                  ),
+                ),
+                AppStyle.divider,
+                Obx(
+                  () => SettingsSwitch(
+                    title: "卡顿时自动优选",
+                    subtitle: "仅在连续缓冲满 10 秒或常规重试无效时尝试切换抖音 CDN，正常播放时不测速",
+                    value: controller.cdnStallAutoOptimize.value,
+                    onChanged: (e) {
+                      controller.setCdnStallAutoOptimize(e);
+                    },
+                  ),
                 ),
                 AppStyle.divider,
                 Obx(
@@ -280,6 +323,78 @@ class PlaySettingsPage extends GetView<AppSettingsController> {
               ],
             ),
           ),
+          const SettingsSectionHeader("直播录制"),
+          SettingsCard(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Obx(
+                  () => SettingsMenu<int>(
+                    title: "录制内容",
+                    subtitle: "下次录制生效，当前任务的弹幕格式保持不变",
+                    value: RecordingContentMode.fromStorageValue(
+                          controller.recordingContentMode.value,
+                        )?.storageValue ??
+                        RecordingContentMode.askEveryTimeStorageValue,
+                    valueMap: RecordingContentMode.settingsMenuMap,
+                    onChanged: (id) => controller.setRecordingContentMode(
+                      RecordingContentMode.fromStorageValue(id)?.storageValue,
+                    ),
+                  ),
+                ),
+                AppStyle.divider,
+                Obx(
+                  () {
+                    final customDir = controller.recordingDirectory.value;
+                    return SettingsAction(
+                      title: "保存位置",
+                      subtitle: customDir.isEmpty ? "默认目录（点此修改）" : customDir,
+                      onTap: () async {
+                        final picked = await FilePicker.getDirectoryPath(dialogTitle: "选择录像保存目录");
+                        if (picked == null || picked.isEmpty) return;
+                        final check = await RecordingStorage().ensureDirectoryWritableWithPermission(
+                          picked,
+                          requestPermission: Platform.isAndroid ? Utils.checkStorgePermission : null,
+                        );
+                        if (!check.ok) {
+                          if (!check.permissionDenied) {
+                            SmartDialog.showToast(check.error ?? "所选目录不可写");
+                          }
+                          return;
+                        }
+                        controller.setRecordingDirectory(picked);
+                        SmartDialog.showToast("已更新录像保存位置");
+                      },
+                    );
+                  },
+                ),
+                Obx(
+                  () => Visibility(
+                    visible: controller.recordingDirectory.value.isNotEmpty,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AppStyle.divider,
+                        SettingsAction(
+                          title: "恢复默认保存位置",
+                          onTap: () {
+                            controller.setRecordingDirectory("");
+                            SmartDialog.showToast("已恢复默认保存位置");
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                AppStyle.divider,
+                SettingsAction(
+                  title: "已保存录像",
+                  subtitle: Platform.isAndroid || Platform.isIOS ? "导出或分享已保存的视频与 XML" : "打开录像目录或用外部播放器观看",
+                  onTap: () => showRecordingsSheet(),
+                ),
+              ],
+            ),
+          ),
           const SettingsSectionHeader("聊天区"),
           SettingsCard(
             child: Column(
@@ -306,6 +421,66 @@ class PlaySettingsPage extends GetView<AppSettingsController> {
                     onChanged: (e) {
                       controller.setChatTextGap(e.toDouble());
                     },
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SettingsSectionHeader("聊天区翻译"),
+          SettingsCard(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Obx(
+                  () => SettingsSwitch(
+                    title: "聊天区自动翻译",
+                    subtitle: "使用哔哩哔哩 Index-Translate 免费接口自动翻译聊天消息",
+                    value: controller.chatTranslateEnabled.value,
+                    onChanged: controller.setChatTranslateEnabled,
+                  ),
+                ),
+                Obx(
+                  () => Visibility(
+                    visible: controller.chatTranslateEnabled.value,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AppStyle.divider,
+                        SettingsMenu<int>(
+                          title: "自动翻译平台",
+                          value: controller.chatTranslateScope.value,
+                          valueMap: ChatTranslateScope.menuMap,
+                          onChanged: controller.setChatTranslateScope,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                AppStyle.divider,
+                Obx(
+                  () => SettingsMenu<String>(
+                    title: "目标语言",
+                    value: controller.chatTranslateTargetLang.value,
+                    valueMap: ChatTranslationLanguage.menuMap,
+                    onChanged: controller.setChatTranslateTargetLang,
+                  ),
+                ),
+                AppStyle.divider,
+                Obx(
+                  () => SettingsMenu<int>(
+                    title: "译文展示",
+                    value: controller.chatTranslateDisplayMode.value,
+                    valueMap: ChatTranslateDisplayMode.menuMap,
+                    onChanged: controller.setChatTranslateDisplayMode,
+                  ),
+                ),
+                AppStyle.divider,
+                Obx(
+                  () => SettingsMenu<String>(
+                    title: "翻译模型",
+                    value: controller.chatTranslateModel.value,
+                    valueMap: IndexTranslateModel.menuMap,
+                    onChanged: controller.setChatTranslateModel,
                   ),
                 ),
               ],

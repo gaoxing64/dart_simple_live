@@ -26,8 +26,9 @@ class DBService extends GetxService {
     accountBox = await Hive.openBox("account");
   }
 
+  /// 持久化账号元数据（明文 Box 永不落盘 `credential`，凭证统一存放在 `SecureVaultService`）。
   Future addAccount(Account account) async {
-    await accountBox.put(account.id, account);
+    await accountBox.put(account.id, account.copyWith(credential: ''));
   }
 
   List<Account> getAllAccounts() {

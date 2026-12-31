@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/modules/settings/danmu_shield/danmu_shield_controller.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
@@ -68,7 +69,7 @@ class DanmuShieldPage extends GetView<DanmuShieldController> {
           ),
           Obx(
             () => SettingsSectionHeader(
-              "已添加 ${controller.settingsController.shieldList.length} 个关键词（点击移除）",
+              "已添加 ${controller.settingsController.shieldList.length.humanizedCount(locale: 'zh_CN')} 个关键词（点击移除）",
             ),
           ),
           Obx(() {

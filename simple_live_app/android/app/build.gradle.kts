@@ -45,20 +45,33 @@ android {
         versionName = flutter.versionName
     }
 
+    val requiredSigningKeys = listOf("keyAlias", "keyPassword", "storeFile", "storePassword")
+    val missingSigningKeys = requiredSigningKeys.filter { keystoreProperties.getProperty(it).isNullOrBlank() }
+    val hasReleaseKeystore = keystorePropertiesFile.exists() && missingSigningKeys.isEmpty()
+    if (keystorePropertiesFile.exists() && missingSigningKeys.isNotEmpty()) {
+        logger.warn("key.properties 缺少签名字段: ${missingSigningKeys.joinToString(", ")}，release 将回退至 debug 签名。")
+    }
+
     signingConfigs {
-        create("release") {
-            keyAlias = keystoreProperties["keyAlias"] as String
-            keyPassword = keystoreProperties["keyPassword"] as String
-            storeFile = keystoreProperties["storeFile"]?.let { File(it as String) }
-            storePassword = keystoreProperties["storePassword"] as String
+        if (hasReleaseKeystore) {
+            create("release") {
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storeFile = File(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+            }
         }
     }
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("release")
+            // 本地无完整 key.properties 时回退到 debug 签名并显式告警，避免 assembleDebug 配置阶段失败。
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.warn("未检测到有效 release 签名配置，release 构建将使用 debug 签名。")
+                signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

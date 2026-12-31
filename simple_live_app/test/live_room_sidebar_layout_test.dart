@@ -179,4 +179,114 @@ void main() {
       );
     });
   });
+
+  group('竖屏骨架与 AppBar 开关', () {
+    setUp(() {
+      Get.testMode = true;
+      Get.put<AppSettingsController>(_FakeSettings());
+      Get.put<AppStyleSettingController>(AppStyleSettingController());
+    });
+
+    tearDown(Get.reset);
+
+    testWidgets('横竖屏 AppBar 均展示聊天面板开关并切换图标方向与文案', (tester) async {
+      final room = Get.put<LiveRoomController>(_FakeRoom());
+      const page = _LayoutProbePage();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            appBar: AppBar(
+              actions: page.buildAppbarActions(orientation: Orientation.portrait),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final toggle = find.byKey(const ValueKey('live-room-chat-toggle'));
+      expect(toggle, findsOneWidget);
+      expect(find.byIcon(Icons.keyboard_double_arrow_down), findsOneWidget);
+      expect(tester.widget<IconButton>(toggle).tooltip, '收起聊天面板');
+
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(room.sidebarVisible.value, isFalse);
+      expect(find.byIcon(Icons.keyboard_double_arrow_up), findsOneWidget);
+      expect(tester.widget<IconButton>(toggle).tooltip, '展开聊天面板');
+
+      // 横屏使用左右箭头
+      room.sidebarVisible.value = true;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            appBar: AppBar(
+              actions: page.buildAppbarActions(orientation: Orientation.landscape),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.keyboard_double_arrow_right), findsOneWidget);
+      expect(tester.widget<IconButton>(toggle).tooltip, '收起右侧聊天面板');
+
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.keyboard_double_arrow_left), findsOneWidget);
+      expect(tester.widget<IconButton>(toggle).tooltip, '展开右侧聊天面板');
+    });
+
+    testWidgets('竖屏收起聊天面板后视频区扩展至底栏上方，再展开恢复 16:9', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final room = Get.put<LiveRoomController>(_FakeRoom());
+      const page = _LayoutProbePage();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            appBar: AppBar(
+              title: const Text('直播间'),
+              actions: page.buildAppbarActions(orientation: Orientation.portrait),
+            ),
+            body: Builder(builder: page.buildPhoneUI),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final initialVideo = tester.getRect(find.byKey(_LayoutProbePage.videoKey));
+      final initialPanel = tester.getSize(find.byType(CollapsiblePanel));
+      expect(
+        initialVideo.height,
+        moreOrLessEquals(390 * 9 / 16, epsilon: 0.5),
+        reason: '展开态视频区应保持 16:9 高度',
+      );
+      expect(initialPanel.height, greaterThan(0));
+      final totalStageHeight = initialVideo.height + initialPanel.height;
+
+      await tester.tap(find.byKey(const ValueKey('live-room-chat-toggle')));
+      await tester.pumpAndSettle();
+
+      final collapsedVideo = tester.getRect(find.byKey(_LayoutProbePage.videoKey));
+      final collapsedPanel = tester.getSize(find.byType(CollapsiblePanel));
+      expect(room.sidebarVisible.value, isFalse);
+      expect(collapsedPanel.height, lessThan(0.5));
+      expect(
+        collapsedVideo.height,
+        moreOrLessEquals(totalStageHeight, epsilon: 0.5),
+        reason: '收起态视频区应占满 AppBar 与底栏之间的高度',
+      );
+
+      await tester.tap(find.byKey(const ValueKey('live-room-chat-toggle')));
+      await tester.pumpAndSettle();
+
+      final restoredVideo = tester.getRect(find.byKey(_LayoutProbePage.videoKey));
+      final restoredPanel = tester.getSize(find.byType(CollapsiblePanel));
+      expect(restoredVideo.height, moreOrLessEquals(initialVideo.height, epsilon: 0.5));
+      expect(restoredPanel.height, moreOrLessEquals(initialPanel.height, epsilon: 0.5));
+    });
+  });
 }

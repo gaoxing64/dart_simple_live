@@ -26,35 +26,50 @@ class SettingsMenu<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return ListTile(
-      visualDensity: VisualDensity.compact,
-      title: Text(
-        title,
-        style: theme.textTheme.bodyLarge,
-      ),
-      contentPadding: AppStyle.edgeInsetsL16.copyWith(right: 10),
-      subtitle: subtitle == null
-          ? null
-          : Text(
-              subtitle!,
-              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-      trailing: trailing ??
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                (valueMap[value] ?? '').tr,
-                style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-              AppStyle.hGap4,
-              Icon(
-                Icons.chevron_right_rounded,
-                color: scheme.onSurfaceVariant,
-              ),
-            ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxTrailingWidth =
+            constraints.hasBoundedWidth && constraints.maxWidth.isFinite ? constraints.maxWidth * 0.55 : null;
+        return ListTile(
+          visualDensity: VisualDensity.compact,
+          title: Text(
+            title,
+            style: theme.textTheme.bodyLarge,
           ),
-      onTap: () => openMenu(context),
+          contentPadding: AppStyle.edgeInsetsL16.copyWith(right: 10),
+          subtitle: subtitle == null
+              ? null
+              : Text(
+                  subtitle!,
+                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+          trailing: trailing ??
+              ConstrainedBox(
+                constraints:
+                    maxTrailingWidth == null ? const BoxConstraints() : BoxConstraints(maxWidth: maxTrailingWidth),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        (valueMap[value] ?? '').tr,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ),
+                    AppStyle.hGap4,
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+          onTap: () => openMenu(context),
+        );
+      },
     );
   }
 

@@ -192,8 +192,11 @@ class LivePlaybackAudioHandler extends BaseAudioHandler {
       _publishIdle();
       return;
     }
-    await t.playbackStop();
-    await detach(t);
+    try {
+      await t.playbackStopFromSystem();
+    } finally {
+      await detach(t);
+    }
   }
 
   /// 从最近任务里划掉 app：停止播放并撤通知（产品决定）。
@@ -266,7 +269,7 @@ class LivePlaybackAudioHandler extends BaseAudioHandler {
     if (t == null) {
       return;
     }
-    unawaited(t.playbackPause().then((_) => refresh()));
+    unawaited(t.playbackPauseFromSystem().then((_) => refresh()));
   }
 }
 

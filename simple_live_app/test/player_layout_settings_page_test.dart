@@ -64,7 +64,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text("通用布局：在这里的改动同步到全部四个场景"),
+      find.text('修改将同步到所有使用通用布局的场景。'),
       findsOneWidget,
     );
     expect(
@@ -75,7 +75,7 @@ void main() {
       find.byKey(const ValueKey("player-layout-palette-copyUrl")),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey("player-layout-trash")), findsOneWidget);
+    expect(find.byKey(const ValueKey('player-layout-trash')), findsNothing);
 
     // 旧设置页的宿主卡片/编辑入口不再出现。
     expect(
@@ -96,6 +96,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(settings.playerLayoutBase.value, isNull);
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
     expect(settings.playerLayoutBase.value, isNotNull);
     expect(settings.playerLayoutScenes.value, isEmpty);
     for (final host in kPlayerLayoutHostOrder) {
@@ -117,26 +120,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey("player-layout-scope")));
     await tester.pumpAndSettle();
 
-    expect(settings.playerLayoutIsScoped(PlayerHost.windowed), isTrue);
-    expect(
-      find.text("「窗口化」单独设置中，改动只影响这个场景"),
-      findsOneWidget,
-    );
-
-    // 另一个场景仍写通用布局；已 fork 的窗口化不受影响。
-    settings.setPlayerLayoutSlot(
-      PlayerHost.fullscreen,
-      PlayerLayoutSlot.barLeft,
-      [PlayerActionId.refresh],
-    );
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.barLeft),
-      contains(PlayerActionId.copyUrl),
-    );
-    expect(
-      settings.playerLayoutSlot(PlayerHost.fullscreen, PlayerLayoutSlot.barLeft),
-      [PlayerActionId.refresh],
-    );
+    expect(settings.playerLayoutIsScoped(PlayerHost.windowed), isFalse);
+    expect(find.text('仅影响窗口化。'), findsOneWidget);
 
     // 恢复通用会先确认；确认后窗口化重新读通用布局。
     await tester.tap(find.byKey(const ValueKey("player-layout-scope")));
@@ -147,11 +132,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('通用布局'), findsOneWidget);
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
     expect(settings.playerLayoutIsScoped(PlayerHost.windowed), isFalse);
-    expect(
-      settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.barLeft),
-      [PlayerActionId.refresh],
-    );
+    expect(settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.barLeft), contains(PlayerActionId.copyUrl));
   });
 
   testWidgets('全部恢复默认清空通用布局与所有场景例外', (tester) async {
@@ -161,11 +146,11 @@ void main() {
       find.byKey(const ValueKey("player-layout-palette-copyUrl")),
     );
     await tester.pumpAndSettle();
-    expect(settings.playerLayoutBase.value, isNotNull);
+    expect(settings.playerLayoutBase.value, isNull);
 
     await tester.tap(find.byKey(const ValueKey("player-layout-scope")));
     await tester.pumpAndSettle();
-    expect(settings.playerLayoutScenes.value, isNotEmpty);
+    expect(find.text('仅此场景'), findsOneWidget);
 
     await tester.tap(
       find.byKey(const ValueKey("player-layout-reset-all")),

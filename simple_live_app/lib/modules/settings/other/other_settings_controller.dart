@@ -11,9 +11,12 @@ import 'package:share_plus/share_plus.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/utils.dart';
+import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/services/firebase_service.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
+import 'package:simple_live_app/services/settings_export_policy.dart';
 import 'package:window_manager/window_manager.dart';
 
 class OtherSettingsController extends BaseController {
@@ -141,14 +144,50 @@ class OtherSettingsController extends BaseController {
     loadLogFiles();
   }
 
-  void shareLogFile(LogFileModel item) {
-    SharePlus.instance.share(ShareParams(files: [XFile(item.path)]));
+  Future<Uint8List> _readSanitizedLogBytes(LogFileModel item) async {
+    final rawBytes = await File(item.path).readAsBytes();
+    final rawText = utf8.decode(rawBytes, allowMalformed: true);
+    final redacted = LogSanitizer.redactText(rawText);
+    return Uint8List.fromList(utf8.encode(redacted));
+  }
+
+  Future<void> shareLogFile(LogFileModel item) async {
+    final confirmed = await Utils.showAlertDialog(
+      "日志已自动脱敏敏感凭证，但仍可能包含直播间标题或访问记录等排障信息，是否继续分享？",
+      title: "分享日志文件",
+      confirm: "继续分享",
+    );
+    if (!confirmed) {
+      return;
+    }
+    try {
+      final bytes = await _readSanitizedLogBytes(item);
+      final tempDir = await getTemporaryDirectory();
+      final exportDir = Directory(p.join(tempDir.path, 'sanitized_logs'));
+      if (!await exportDir.exists()) {
+        await exportDir.create(recursive: true);
+      }
+      final tempFile = File(p.join(exportDir.path, p.basename(item.path)));
+      await tempFile.writeAsBytes(bytes, flush: true);
+      await SharePlus.instance.share(ShareParams(files: [XFile(tempFile.path)]));
+    } catch (e) {
+      Log.logPrint(LogSanitizer.sanitizeError(e));
+      M3EHaptics.error();
+      SmartDialog.showToast("分享失败");
+    }
   }
 
   void saveLogFile(LogFileModel item) async {
     try {
-      var file = File(item.path);
-      var bytes = await file.readAsBytes();
+      final confirmed = await Utils.showAlertDialog(
+        "日志已自动脱敏敏感凭证，但仍可能包含直播间标题或访问记录等排障信息，是否继续保存？",
+        title: "保存日志文件",
+        confirm: "继续保存",
+      );
+      if (!confirmed) {
+        return;
+      }
+      var bytes = await _readSanitizedLogBytes(item);
 
       // Android/iOS/Web 上 FilePicker 会直接写入，必须把内容一并传过去
       var inlineSave = Platform.isAndroid || Platform.isIOS || kIsWeb;
@@ -170,22 +209,24 @@ class OtherSettingsController extends BaseController {
         await File(filePath).writeAsBytes(bytes);
       }
 
+      M3EHaptics.success();
       SmartDialog.showToast("保存成功");
     } catch (e) {
-      Log.logPrint(e);
-      SmartDialog.showToast("保存失败:$e");
+      Log.logPrint(LogSanitizer.sanitizeError(e));
+      M3EHaptics.error();
+      SmartDialog.showToast("保存失败");
     }
   }
 
   void exportConfig() async {
     try {
-      // 组装数据
+      // 仅导出白名单内的纯偏好设置，严禁包含 Cookie、WebDAV 凭据或本机状态键。
       var data = {
         "type": "golive",
         "platform": Platform.operatingSystem,
-        "version": 1,
+        "version": 2,
         "time": DateTime.now().millisecondsSinceEpoch,
-        "config": LocalStorageService.instance.settingsBox.toMap(),
+        "config": SettingsExportPolicy.filterForExport(LocalStorageService.instance.settingsBox.toMap()),
         "shield": LocalStorageService.instance.shieldBox.toMap(),
       };
 
@@ -238,14 +279,25 @@ class OtherSettingsController extends BaseController {
           !await Utils.showAlertDialog("导入配置文件平台不匹配,是否继续导入?", title: "平台不匹配")) {
         return;
       }
-      LocalStorageService.instance.settingsBox.clear();
-      LocalStorageService.instance.shieldBox.clear();
-      LocalStorageService.instance.settingsBox.putAll(data["config"]);
-      LocalStorageService.instance.shieldBox.putAll(data["shield"].cast<String, String>());
+      var rawConfig = data["config"];
+      if (rawConfig is! Map) {
+        SmartDialog.showToast("配置文件格式错误");
+        return;
+      }
+      final safeConfig = SettingsExportPolicy.filterForImport(rawConfig);
+      // 仅覆盖白名单偏好项，保留本机敏感/遥测/数据库版本等非导出键。
+      await LocalStorageService.instance.settingsBox.putAll(safeConfig);
+      var rawShield = data["shield"];
+      if (rawShield is Map) {
+        await LocalStorageService.instance.shieldBox.clear();
+        await LocalStorageService.instance.shieldBox.putAll(
+          rawShield.map((k, v) => MapEntry(k.toString(), v.toString())),
+        );
+      }
       SmartDialog.showToast("导入成功,重启生效");
     } catch (e) {
-      Log.logPrint(e);
-      SmartDialog.showToast("导入失败:$e");
+      Log.logPrint(LogSanitizer.sanitizeError(e));
+      SmartDialog.showToast("导入失败");
     }
   }
 

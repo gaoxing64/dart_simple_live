@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/modules/category/category_list_controller.dart';
 import 'package:simple_live_app/routes/app_navigation.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
@@ -64,7 +65,7 @@ class CategoryListView extends StatelessWidget {
                           borderRadius: M3EShape.radiusFull,
                         ),
                         child: Text(
-                          '${item.children.length}',
+                          item.children.length.humanizedCount(locale: 'zh_CN'),
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -77,13 +78,16 @@ class CategoryListView extends StatelessWidget {
                   ),
                 ),
                 content: Obx(
-                  () => GridView.count(
+                  () => GridView(
                     shrinkWrap: true,
                     padding: AppStyle.edgeInsetsV8,
                     physics: const NeverScrollableScrollPhysics(),
-                    crossAxisCount: columns,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      crossAxisSpacing: 10,
+                      mainAxisSpacing: 10,
+                      mainAxisExtent: 86,
+                    ),
                     children: item.showAll.value
                         ? item.children.map((e) => buildSubCategory(context, e)).toList()
                         : (item.take15.map((e) => buildSubCategory(context, e)).toList()
@@ -106,7 +110,7 @@ class CategoryListView extends StatelessWidget {
         AppNavigator.toCategoryDetail(site: controller.site, category: item);
       },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -116,10 +120,11 @@ class CategoryListView extends StatelessWidget {
               height: 40,
               borderRadius: M3EShape.medium,
             ),
-            AppStyle.vGap8,
+            const SizedBox(height: 6),
             Text(
               item.name,
               maxLines: 1,
+              softWrap: false,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: TextStyle(

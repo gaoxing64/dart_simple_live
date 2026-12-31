@@ -33,6 +33,9 @@ class RoutePath {
   /// 其他设置
   static const kSettingsOther = "/settings/other";
 
+  /// 网络代理设置
+  static const kSettingsProxy = "/settings/proxy";
+
   /// 赞助
   static const kSponsor = "/sponsor";
 
@@ -65,6 +68,9 @@ class RoutePath {
 
   /// 二维码登录
   static const kAccountQRLogin = "/settings/account/qr_login/qr_login";
+
+  /// 抖音扫码登录
+  static const kDouyinQRLogin = "/settings/account/douyin/qr_login";
 
   /// 数据同步
   static const kLocalSync = "/local_sync";

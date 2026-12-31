@@ -11,6 +11,7 @@ import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/db/follow_user_tag.dart';
 import 'package:simple_live_app/modules/follow_user/follow_user_controller.dart';
 import 'package:simple_live_app/services/follow_service.dart';
+import 'package:simple_live_app/widgets/bottom_padding.dart';
 import 'package:simple_live_app/widgets/ui/secondary_tap_region.dart';
 
 /// 分组管理：关注设置页与关注页顶栏共用同一个 bottom sheet。
@@ -155,7 +156,9 @@ class FollowTagManagerController extends BaseController {
                   }
                   return ReorderableListView.builder(
                     buildDefaultDragHandles: false,
-                    padding: const EdgeInsets.only(bottom: 12),
+                    padding: EdgeInsets.only(
+                      bottom: BottomPadding.of(context, minimum: 12),
+                    ),
                     itemCount: userTagList.length,
                     itemBuilder: (context, index) {
                       FollowUserTag item = userTagList[index];
@@ -237,6 +240,7 @@ class FollowTagManagerController extends BaseController {
         // AlertDialog 摆在键盘上方了，再垫一次等于把键盘高度算两遍 —— 搜索态
         // （键盘抬起）下长按分组弹重命名，面板会被撑到几乎占满键盘上方整屏。
         content: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           child: TextField(
             controller: tagEditController,
             autofocus: true,

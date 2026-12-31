@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:haptic_feedback/haptic_feedback.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Material 3 Expressive 形状刻度与容器圆角规则。
@@ -82,6 +83,7 @@ abstract final class M3EMotion {
 /// 关键交互节点的轻触觉反馈（仅移动端生效，桌面端与 Web 静默跳过）。
 abstract final class M3EHaptics {
   static bool get _supported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+  static bool? _canVibrate;
 
   static void selection() {
     if (_supported) {
@@ -98,6 +100,22 @@ abstract final class M3EHaptics {
   static void medium() {
     if (_supported) {
       HapticFeedback.mediumImpact();
+    }
+  }
+
+  static Future<void> success() => _vibrate(HapticsType.success);
+
+  static Future<void> warning() => _vibrate(HapticsType.warning);
+
+  static Future<void> error() => _vibrate(HapticsType.error);
+
+  static Future<void> _vibrate(HapticsType type) async {
+    if (!_supported) return;
+    try {
+      _canVibrate ??= await Haptics.canVibrate();
+      if (_canVibrate ?? false) await Haptics.vibrate(type);
+    } catch (_) {
+      // 触觉反馈属于非关键增强，吞掉平台异常避免逃逸为未捕获异步错误。
     }
   }
 }

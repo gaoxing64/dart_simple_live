@@ -84,6 +84,26 @@ class RemoteSyncWebDAVPage extends GetView<RemoteSyncWebDAVController> {
                               onTap: _showEditBackupDirectory,
                             ),
                           ),
+                          Obx(
+                            () => ListTile(
+                              title: const Text("备份加密口令"),
+                              leading: const Icon(Remix.lock_password_line),
+                              subtitle: Text(
+                                controller.hasBackupPassphrase.value
+                                    ? "已设置（同步将使用 AES-256-GCM 加密）"
+                                    : "未设置（开启同步平台账号时需设置）",
+                                style: TextStyle(color: scheme.onSurfaceVariant),
+                              ),
+                              trailing: controller.hasBackupPassphrase.value
+                                  ? IconButton(
+                                      tooltip: "清除本机口令",
+                                      icon: Icon(Icons.delete_outline_rounded, color: scheme.onSurfaceVariant),
+                                      onPressed: controller.clearBackupPassphrase,
+                                    )
+                                  : Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+                              onTap: () => controller.configureBackupPassphrase(),
+                            ),
+                          ),
                         ],
                       ),
                       const SettingsSectionHeader("同步操作"),
@@ -196,6 +216,7 @@ class RemoteSyncWebDAVPage extends GetView<RemoteSyncWebDAVController> {
                 () => CheckboxListTile(
                   secondary: const Icon(Remix.account_circle_line),
                   title: const Text("同步用户平台账号"),
+                  subtitle: const Text("需先设置加密口令，避免云端明文存储 Cookie"),
                   value: controller.isSyncAccount.value,
                   controlAffinity: ListTileControlAffinity.trailing,
                   onChanged: (value) {

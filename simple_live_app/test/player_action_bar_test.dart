@@ -1,15 +1,25 @@
+import 'package:simple_live_app/modules/live_room/player/live_player_osd.dart';
 // 多开网格格子胶囊在最小合法格宽（kMultiPlayMinTileWidth = 240）下的无溢出回归测试。
 import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+import 'package:simple_live_app/app/app_scroll_behavior.dart';
+import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
+import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
-import 'package:simple_live_app/models/layout/multi_play_layout.dart';
+import 'package:simple_live_app/modules/live_room/player/live_time_shift.dart';
+import 'package:simple_live_app/modules/live_room/player/live_time_shift_bar.dart';
+import 'package:simple_live_app/modules/live_room/player/player_osd_frame.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_bar.dart';
+import 'package:simple_live_app/modules/live_room/player/player_action_views.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controller.dart';
+import 'package:simple_live_app/modules/live_room/player/player_controls.dart';
 import 'package:simple_live_app/modules/live_room/player/player_volume_action.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
 
@@ -65,23 +75,25 @@ class _FakeScaleTile extends _FakeTile {
   void updateScaleMode() {}
 }
 
-/// 左信息胶囊的替身：只复刻它的**硬最小宽度**——按 `multi_play_tile.dart` 的
-/// `_buildInfoPill` 结构（内边距 6/2 + 序号牌 22 + 间距 6 + ▾ 30，名字是 Flexible、
-/// 会被挤到 0），最小合计 66。不能偷懒用 SizedBox(width: 66)：分配变窄时它的宽度会
-/// 被直接夹小、不报溢出，这条用例就在溢出形态下「假过」。
-Widget _buildInfoPillStandIn() {
-  return const Padding(
-    padding: EdgeInsets.only(left: 6, right: 2),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(width: 22, height: 22),
-        SizedBox(width: 6),
-        SizedBox(width: 30, height: 30),
-      ],
-    ),
-  );
-}
+Widget _testFrame(LiveRoomController tile, {bool labelsOnly = false}) => PlayerOsdFrame(
+      host: PlayerHost.windowed,
+      layout: labelsOnly
+          ? {
+              PlayerLayoutSlot.barRight: [PlayerActionId.quality],
+            }
+          : null,
+      itemBuilder: (a, s, m, l) => s == PlayerLayoutSlot.topLeft || s == PlayerLayoutSlot.topRight
+          ? const SizedBox.shrink()
+          : buildPlayerActionItem(
+              action: a,
+              host: PlayerHost.windowed,
+              target: tile,
+              page: tile,
+              textStyle: null,
+              compact: m.compact,
+              iconSize: m.icon,
+            ),
+    );
 
 void main() {
   setUp(() {
@@ -94,118 +106,227 @@ void main() {
     Get.reset();
   });
 
-  testWidgets('格子最小宽度 224 可用：紧凑密度胶囊不溢出', (tester) async {
-    final tile = _FakeTile();
-    // 与格子调用点同一片：tile 宿主的 core 件平铺、其余进 ⋮；pick 由信息胶囊渲染，
-    // 这里滤掉。canCloseTile 取 true——主格之外的格子才是宽度压力最大的一片。
-    final layout = resolvePlayerActions(
-      host: PlayerHost.tile,
-      availableWidth: double.infinity,
-      canCloseTile: true,
+  test('系统接管的移动端 PiP 不构建自绘播放控件', () {
+    final controls = playerVideoControls(
+      VideoState(),
+      _FakeTile(),
+      systemManagedControls: true,
     );
-    final bar = layout.bar.where((e) => e.id != PlayerActionId.pick).toList();
-    expect(
-      bar.map((e) => e.id).toList(),
-      [
-        PlayerActionId.danmakuToggle,
-        PlayerActionId.volume,
-        // 画面尺寸上 OSD 后顶掉了全屏那颗的位置（全屏仍有双击与 ⋮ 两个入口）。
-        PlayerActionId.scale,
-        PlayerActionId.closeTile,
-      ],
-      reason: '胶囊必须是 tile 宿主真实的 4 颗 + ⋮ = 5 颗 chrome，宽度断言才不空转',
-    );
+    expect(controls, isA<SizedBox>());
+    expect(controls.key, const ValueKey('player-system-managed-pip-controls'));
+  });
 
-    await tester.pumpWidget(
-      MaterialApp(
+  testWidgets('从更多直接编辑，完成时返回原播放器', (t) async {
+    final tile = _FakeTile();
+    final settings = AppSettingsController.instance;
+    settings.setPlayerLayout(PlayerHost.windowed, {
+      PlayerLayoutSlot.topRight: [PlayerActionId.more],
+    });
+    await t.pumpWidget(
+      GetMaterialApp(
+        navigatorObservers: [FlutterSmartDialog.observer],
+        builder: FlutterSmartDialog.init(),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Scaffold(
-          body: Center(
-            // 240（kMultiPlayMinTileWidth）− 16：格子底部 chrome 是
-            // `Positioned(left: 8, right: 8, …)`，内缩取自 multi_play_tile.dart。
+          body: Align(
+            alignment: Alignment.topLeft,
             child: SizedBox(
-              width: kMultiPlayMinTileWidth - 16,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Flexible(child: _buildInfoPillStandIn()),
-                  Container(
-                    padding: const EdgeInsets.all(2),
-                    decoration: const BoxDecoration(color: Colors.black54),
-                    child: PlayerActionBar(
-                      host: PlayerHost.tile,
-                      target: tile,
-                      // 条带只在 fullscreenToggle 一处读 page 的窗口级旗标
-                      // （smallWindowState/fullScreenState），替身默认 false 足够排这一版。
-                      page: tile,
-                      bar: bar,
-                      overflow: layout.overflow,
-                      hug: true,
-                      compact: true,
-                      onCloseTile: () {},
-                    ),
-                  ),
-                ],
+              width: 360,
+              height: 202.5,
+              child: LivePlayerOsd(
+                page: tile,
+                target: tile,
+                visible: true,
+                host: PlayerHost.windowed,
+                onInteract: () {},
               ),
             ),
           ),
         ),
       ),
     );
-    // RenderFlex 溢出在绘制阶段上报，多泵一帧保证异常已经进采集器。
-    await tester.pump();
-
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('更多'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('自定义 OSC'));
+    await t.pumpAndSettle();
+    expect(tile.editingLayout.value, isTrue);
     expect(
-      tester.takeException(),
-      isNull,
-      reason: '最小合法格宽下两颗胶囊都不许溢出',
+      t.getRect(find.byKey(const ValueKey('player-layout-surface-windowed'))),
+      t.getRect(find.byType(LivePlayerOsd)),
     );
-
-    // 上面的「没溢出」不能因为压根没排出来而空过：五颗按钮真的渲染了，且胶囊
-    // 宽度就是紧凑密度的 5×30=150（把紧凑尺寸临时抬回 36，这里与上面的溢出
-    // 断言应当一起变红）。
-    expect(find.byType(IconButton), findsNWidgets(5));
-    expect(tester.getSize(find.byType(PlayerActionBar)).width, 150);
+    await t.tapAt(const Offset(700, 500));
+    await t.pumpAndSettle();
+    expect(tile.editingLayout.value, isTrue);
+    expect(
+      find.byKey(const ValueKey('player-layout-surface-windowed')),
+      findsOneWidget,
+    );
+    await t.tap(find.text('完成'));
+    await t.pumpAndSettle();
+    expect(tile.editingLayout.value, isFalse);
+    expect(find.byTooltip('更多'), findsOneWidget);
   });
 
-  testWidgets('showMore 跟随布局：移除「更多」后条带不再画那颗 ⋮', (tester) async {
-    final tile = _FakeTile();
-    final layout = resolvePlayerActions(
-      host: PlayerHost.tile,
-      availableWidth: double.infinity,
-      canCloseTile: true,
-    );
-    final bar = layout.bar.where((e) => e.id != PlayerActionId.pick).toList();
-
-    Widget build({required bool showMore}) {
-      return MaterialApp(
+  testWidgets('没有收纳动作时，保留的更多按钮仍进入自定义 OSC', (t) async {
+    var customized = false;
+    await t.pumpWidget(
+      GetMaterialApp(
+        navigatorObservers: [FlutterSmartDialog.observer],
+        builder: FlutterSmartDialog.init(),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Scaffold(
-          body: Center(
-            child: PlayerActionBar(
+          body: PlayerOverflowButton(
+            host: PlayerHost.windowed,
+            target: _FakeTile(),
+            page: _FakeTile(),
+            overflow: const [],
+            menuItems: const [],
+            buttonStyle: playerActionIconStyle(),
+            onCustomize: () => customized = true,
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.byTooltip('更多'));
+    await t.pumpAndSettle();
+    expect(find.text('自定义 OSC'), findsOneWidget);
+    await t.tap(find.text('自定义 OSC'));
+    await t.pumpAndSettle();
+    expect(customized, isTrue);
+  });
+  testWidgets('触屏窄窗四区及长标签按实测宽度收纳，禁用更多时可滚动', (t) async {
+    for (final host in PlayerHost.values) {
+      for (final more in [true, false]) {
+        final config = {
+          PlayerLayoutSlot.topLeft: [PlayerActionId.back],
+          PlayerLayoutSlot.topRight: [
+            PlayerActionId.screenshot,
+            if (more) PlayerActionId.more,
+          ],
+          PlayerLayoutSlot.barLeft: [
+            PlayerActionId.playPause,
+            PlayerActionId.refresh,
+            PlayerActionId.danmakuSettings,
+          ],
+          PlayerLayoutSlot.barRight: [
+            PlayerActionId.quality,
+            PlayerActionId.volume,
+            PlayerActionId.fullscreenToggle,
+          ],
+        };
+        await t.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
+              child: Center(
+                child: SizedBox(
+                  width: 240,
+                  height: 135,
+                  child: PlayerOsdFrame(
+                    host: host,
+                    layout: config,
+                    touchInput: true,
+                    itemBuilder: (a, s, m, l) => SizedBox(key: ValueKey(a.id)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(t.takeException(), isNull);
+        expect(find.byKey(const ValueKey(PlayerActionId.back)), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey(PlayerActionId.more)),
+          more ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.byType(SingleChildScrollView),
+          more ? findsNothing : findsWidgets,
+        );
+        expect(
+          t.getSize(find.byKey(const ValueKey(PlayerActionId.volume))).width,
+          40,
+        );
+      }
+    }
+  });
+
+  testWidgets('多开最小尺寸下返回、更多和底部按钮均在画面内', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 240,
+            height: 135,
+            child: PlayerOsdFrame(
               host: PlayerHost.tile,
-              target: tile,
-              page: tile,
-              bar: bar,
-              overflow: layout.overflow,
-              hug: true,
-              compact: true,
-              showMore: showMore,
-              onCloseTile: () {},
+              layout: null,
+              tileLabel: '第 1 路',
+              itemBuilder: (a, s, m, l) => SizedBox(key: ValueKey(a.id)),
             ),
           ),
         ),
+      ),
+    );
+    for (final id in [
+      PlayerActionId.back,
+      PlayerActionId.more,
+      PlayerActionId.volume,
+      PlayerActionId.pick,
+    ]) {
+      expect(find.byKey(ValueKey(id)), findsOneWidget);
+      expect(
+        tester.getRect(find.byType(PlayerOsdFrame)).contains(tester.getCenter(find.byKey(ValueKey(id)))),
+        isTrue,
       );
     }
-
-    await tester.pumpWidget(build(showMore: true));
-    expect(find.byTooltip("更多"), findsOneWidget);
-
-    await tester.pumpWidget(build(showMore: false));
-    await tester.pump();
-    expect(find.byTooltip("更多"), findsNothing);
-    // 平铺件不受影响：少掉的只有 ⋮ 本身。
-    expect(find.byType(IconButton), findsNWidgets(bar.length));
+    expect(tester.takeException(), isNull);
   });
 
+  testWidgets('系统播放 HUD 存在时移除重复播放键并避开上下控制带', (tester) async {
+    PlayerActionLayout? resolved;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 800,
+            height: 400,
+            child: PlayerOsdFrame(
+              host: PlayerHost.fullscreen,
+              layout: null,
+              systemHud: true,
+              itemBuilder: (action, slot, metrics, layout) {
+                resolved = layout;
+                return SizedBox(key: ValueKey(action.id));
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byKey(const ValueKey(PlayerActionId.playPause)), findsNothing);
+    expect(
+      resolved!.all.map((action) => action.id),
+      isNot(contains(PlayerActionId.playPause)),
+    );
+    expect(
+      resolved!.overflow.map((action) => action.id),
+      isNot(contains(PlayerActionId.playPause)),
+    );
+
+    final frame = tester.getRect(find.byType(PlayerOsdFrame));
+    expect(
+      tester.getCenter(find.byKey(const ValueKey(PlayerActionId.back))).dy,
+      greaterThanOrEqualTo(frame.top + frame.height * .09 - .5),
+    );
+    expect(
+      tester.getCenter(find.byKey(const ValueKey(PlayerActionId.volume))).dy,
+      lessThanOrEqualTo(frame.bottom - frame.height * .12 + .5),
+    );
+    expect(tester.takeException(), isNull);
+  });
   // 页级 AppBar 那颗「更多」已并入窗口化 OSD 的 `⋮`，菜单必须列**全集**而不是
   // 条带放不下的那份子集：只列 overflow 时，已经在条带上摆着的「刷新」等在菜单里
   // 会消失，用户从页面顶栏点开的习惯就断了。同时这条用例钉住可见性判据也换成了
@@ -219,6 +340,9 @@ void main() {
     );
     await tester.pumpWidget(
       GetMaterialApp(
+        navigatorObservers: [FlutterSmartDialog.observer],
+        builder: FlutterSmartDialog.init(),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Scaffold(
           body: Center(
             child: PlayerOverflowButton(
@@ -230,7 +354,6 @@ void main() {
                 PlayerAction(id: PlayerActionId.volume, title: "音量"),
               ],
               menuItems: layout.all,
-              placement: PlayerActionPlacement.top,
               buttonStyle: playerActionIconStyle(),
             ),
           ),
@@ -255,7 +378,7 @@ void main() {
     expect(find.text("截图"), findsOneWidget);
     expect(find.text("弹幕设置"), findsOneWidget);
 
-    Get.back();
+    Utils.hideRightDialog();
     await tester.pump(const Duration(milliseconds: 400));
   });
 
@@ -266,33 +389,18 @@ void main() {
     tile.currentLineInfo.value = "线路1";
     // 在播时最左颗是「暂停」；显式置位而不是靠默认 false，断言才真的检到翻面文案。
     tile.playingState.value = true;
-    final layout = resolvePlayerActions(
-      host: PlayerHost.windowed,
-      availableWidth: 900,
-    );
 
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: Center(
-            child: SizedBox(
-              width: 900,
-              child: PlayerActionBar(
-                host: PlayerHost.windowed,
-                target: tile,
-                page: tile,
-                bar: layout.bar,
-                overflow: layout.overflow,
-              ),
-            ),
-          ),
+          body: Center(child: SizedBox(width: 900, child: _testFrame(tile))),
         ),
       ),
     );
     await tester.pump();
     expect(tester.takeException(), isNull);
 
-    final barRect = tester.getRect(find.byType(PlayerActionBar));
+    final barRect = tester.getRect(find.byType(PlayerOsdFrame)).deflate(12);
     // 右簇最后一颗＝全屏颗（windowed 宿主的 `⋮` 归顶簇，底栏不画）。
     // 键帽（WidgetSpan）在 toPlainText 里是一个 U+FFFC，会让 byTooltip 的精确
     // 相等匹配落空，所以这里用正则匹配 label 子串。
@@ -314,39 +422,19 @@ void main() {
     );
   });
 
-  // 校验窄窗口下长清晰度/线路文字按钮可安全收缩，不发生 RenderFlex 溢出。
-  testWidgets('窄窗口化条带含长清晰度／线路标签：文字件可收缩、不溢出', (tester) async {
+  // 合并入口只展示当前主读数与下拉指示；完整摘要留给 tooltip。
+  testWidgets('窄窗口化条带的合并入口保留清晰度主读数并显示下拉指示，不溢出', (tester) async {
     final tile = _FakeTile();
     tile.currentQualityInfo.value = "原画(1080P)";
     tile.currentLineInfo.value = "线路1备份备用";
-    final layout = resolvePlayerActions(
-      host: PlayerHost.windowed,
-      availableWidth: 400,
-    );
-    expect(
-      layout.bar.map((e) => e.id).toList(),
-      containsAll(<PlayerActionId>[
-        PlayerActionId.quality,
-        PlayerActionId.line,
-      ]),
-      reason: '用例必须拿着 resolver 判「装得下」的那份清单（预算 56）',
-    );
 
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Center(
-            // 真实可用宽比 resolver 的预算窄：左簇+音量+全屏+⋮ 的固定 chrome
-            // 加两颗长文字按钮在这宽度下排不下，必须靠收缩（ellipsis）兜住。
             child: SizedBox(
               width: 360,
-              child: PlayerActionBar(
-                host: PlayerHost.windowed,
-                target: tile,
-                page: tile,
-                bar: layout.bar,
-                overflow: layout.overflow,
-              ),
+              child: _testFrame(tile, labelsOnly: true),
             ),
           ),
         ),
@@ -358,56 +446,43 @@ void main() {
     expect(
       tester.takeException(),
       isNull,
-      reason: '长文字按钮在窄窗口化条带里必须可收缩，不许 RenderFlex 溢出',
+      reason: '合并入口在窄窗口化条带里必须可收缩，不许 RenderFlex 溢出',
     );
-    // 溢出断言不能因「两颗文字按钮根本没排出来」而空过。
-    expect(find.byType(TextButton), findsNWidgets(2));
-    // 收缩真的生效到省略号上：文字按钮的实宽小于其内容的固有宽。
-    expect(
-      tester.getSize(find.text("原画(1080P)")).width,
-      lessThan(120),
-      reason: '清晰度标签应被压缩（ellipsis），而不是按固有宽排出',
-    );
+    expect(find.byType(TextButton), findsOneWidget);
+    expect(find.text("原画(1080P)"), findsOneWidget);
+    expect(find.byIcon(Icons.keyboard_arrow_down_rounded), findsOneWidget);
+    expect(find.text("原画(1080P) · 线路1备份备用"), findsNothing);
+    expect(tester.getSize(find.text("原画(1080P)")).width, lessThan(80));
   });
 
-  testWidgets('清晰度／线路的文字按钮也有 tooltip：清晰度带 Q 键帽，线路纯文案', (tester) async {
+  testWidgets('合并后的清晰度与线路文字按钮带 Q 键帽 tooltip', (tester) async {
     final tile = _FakeTile();
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: PlayerActionBar(
-              host: PlayerHost.windowed,
-              target: tile,
-              page: tile,
-              bar: const [
-                PlayerAction(id: PlayerActionId.quality, title: "清晰度"),
-                PlayerAction(id: PlayerActionId.line, title: "线路"),
-              ],
-              overflow: const [],
-            ),
-          ),
-        ),
+        home: Scaffold(body: Center(child: _testFrame(tile, labelsOnly: true))),
       ),
     );
     await tester.pump();
 
     final tooltips = tester.widgetList<Tooltip>(find.byType(Tooltip)).toList();
-    expect(tooltips, hasLength(2), reason: '两颗文字按钮各有一枚 tooltip');
+    expect(tooltips, hasLength(1), reason: '合并后的文字按钮只有一枚 tooltip');
     // 清晰度有默认键 Q：走 richMessage（label + 键帽）；线路没有快捷键：纯 message。
-    final quality = tooltips.singleWhere((t) => t.richMessage?.toPlainText().contains("切换清晰度") ?? false);
+    final quality = tooltips.singleWhere(
+      (t) => t.richMessage?.toPlainText().contains("清晰度与线路") ?? false,
+    );
     expect(quality.richMessage, isNotNull);
-    final line = tooltips.singleWhere((t) => t.message == "切换线路");
-    expect(line.message, "切换线路");
+    expect(quality.preferBelow, isFalse, reason: '底栏 tooltip 应优先向画面上方展开');
+    expect(
+      (quality.decoration as BoxDecoration).color,
+      const Color(0xF2181A20),
+      reason: '画面层 tooltip 固定使用深色悬浮底，不随浅色主题变成白底',
+    );
   });
 
   testWidgets('fullscreen 臂产出的 Tooltip 带当前绑定键帽 F', (tester) async {
     final tile = _FakeTile();
     final w = buildPlayerActionItem(
-      action: PlayerAction(
-        id: PlayerActionId.fullscreenToggle,
-        title: '全屏播放',
-      ),
+      action: PlayerAction(id: PlayerActionId.fullscreenToggle, title: '全屏播放'),
       host: PlayerHost.windowed,
       target: tile,
       page: tile,
@@ -422,16 +497,17 @@ void main() {
     // _keycapText：把 WidgetSpan 的 child 单独 pump 一次，既拿到文字也证明它真能渲染）。
     final keycap = (tooltip.richMessage! as TextSpan).children!.whereType<WidgetSpan>().single.child;
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: keycap)));
-    expect(find.text('F'), findsOneWidget, reason: '键帽必须显示当前生效绑定的键（默认 fullscreen=F）');
+    expect(
+      find.text('F'),
+      findsOneWidget,
+      reason: '键帽必须显示当前生效绑定的键（默认 fullscreen=F）',
+    );
   });
 
   testWidgets('danmakuSettings 臂（无快捷键）仍是纯 message', (tester) async {
     final tile = _FakeTile();
     final w = buildPlayerActionItem(
-      action: PlayerAction(
-        id: PlayerActionId.danmakuSettings,
-        title: '弹幕设置',
-      ),
+      action: PlayerAction(id: PlayerActionId.danmakuSettings, title: '弹幕设置'),
       host: PlayerHost.windowed,
       target: tile,
       page: tile,
@@ -486,8 +562,15 @@ void main() {
       page: tile,
       textStyle: null,
     );
-    // 长按会走 invokePlayerAction → showScaleModeInfo → 底部抽屉（要 Get 的 context）。
-    await tester.pumpWidget(GetMaterialApp(home: Scaffold(body: Center(child: w))));
+    // 长按会走 invokePlayerAction → showScaleModeInfo（横屏 800×600 下为右侧面板）。
+    await tester.pumpWidget(
+      GetMaterialApp(
+        navigatorObservers: [FlutterSmartDialog.observer],
+        builder: FlutterSmartDialog.init(),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Scaffold(body: Center(child: w)),
+      ),
+    );
     await tester.pump();
 
     await tester.longPress(find.byType(IconButton));
@@ -497,7 +580,7 @@ void main() {
     expect(find.text("适应"), findsOneWidget, reason: '长按要展开完整列表');
     expect(tile.effectiveScaleMode, 2, reason: '长按只开列表，不能把档位也顺带切了');
 
-    Get.back();
+    Utils.hideRightDialog();
     await tester.pump(const Duration(milliseconds: 400));
   });
 
@@ -512,7 +595,14 @@ void main() {
       page: tile,
       textStyle: null,
     );
-    await tester.pumpWidget(GetMaterialApp(home: Scaffold(body: Center(child: w))));
+    await tester.pumpWidget(
+      GetMaterialApp(
+        navigatorObservers: [FlutterSmartDialog.observer],
+        builder: FlutterSmartDialog.init(),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Scaffold(body: Center(child: w)),
+      ),
+    );
     await tester.pump();
 
     await tester.tap(find.byType(IconButton), buttons: kSecondaryButton);
@@ -522,7 +612,493 @@ void main() {
     expect(find.text("适应"), findsOneWidget, reason: '桌面右键要展开完整列表');
     expect(tile.effectiveScaleMode, 2, reason: '右键只开列表，不能把档位也顺带切了');
 
-    Get.back();
+    Utils.hideRightDialog();
     await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('横屏移动端更多面板：紧凑顶部 + 48dp 关闭热区 + 双列同屏 6 项且单滚动条', (tester) async {
+    tester.view.physicalSize = const Size(851, 393);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    PlayerActionId? selected;
+    const actions = [
+      PlayerAction(id: PlayerActionId.debugInfo, title: '播放信息'),
+      PlayerAction(id: PlayerActionId.autoExit, title: '定时关闭'),
+      PlayerAction(id: PlayerActionId.share, title: '分享直播间'),
+      PlayerAction(id: PlayerActionId.copyUrl, title: '复制链接'),
+      PlayerAction(id: PlayerActionId.openApp, title: 'APP 中打开'),
+    ];
+
+    await tester.pumpWidget(
+      GetMaterialApp(
+        theme: AppStyle.light(),
+        scrollBehavior: const AppScrollBehavior(),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showActionMenu(
+                title: '更多',
+                items: actions,
+                rightPanel: false,
+                onCustomize: () {},
+                onSelect: (id) => selected = id,
+              ),
+              child: const Text('打开更多'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('打开更多'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final sheetRect = tester.getRect(find.byType(BottomSheet));
+    final dividerRect = tester.getRect(find.byType(Divider));
+    final headerHeight = dividerRect.bottom - sheetRect.top;
+
+    // 真实主题启用了 showDragHandle: true，这里同时钉住 showDragHandle: false 生效。
+    expect(headerHeight, lessThanOrEqualTo(52));
+    // 唯一关闭入口保持 M3 最小 48dp 可点热区（byTooltip 命中的是内部 40dp 视觉圆的 Tooltip，须量 IconButton 本身）。
+    final closeSize = tester.getSize(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(IconButton),
+      ),
+    );
+    expect(closeSize.width, greaterThanOrEqualTo(48));
+    expect(closeSize.height, greaterThanOrEqualTo(48));
+    // 全局 AppScrollBehavior 已包一层 Scrollbar，抽屉内不得重复挂载第二个。
+    expect(find.byType(Scrollbar), findsOneWidget);
+    // 6 项双列只需 3 行，整块面板高度小于旧的 9/16 上限（221dp）。
+    expect(sheetRect.height, lessThanOrEqualTo(221));
+
+    // 双列同屏显示全部 6 项，无需滚动。
+    final customizeRect = tester.getRect(find.text('自定义 OSC'));
+    final debugRect = tester.getRect(find.text('播放信息'));
+    expect(
+      customizeRect.center.dy,
+      moreOrLessEquals(debugRect.center.dy, epsilon: 2),
+    );
+    expect(debugRect.left, greaterThan(customizeRect.right));
+    for (final label in [
+      '自定义 OSC',
+      '播放信息',
+      '定时关闭',
+      '分享直播间',
+      '复制链接',
+      'APP 中打开',
+    ]) {
+      expect(
+        sheetRect.contains(tester.getCenter(find.text(label))),
+        isTrue,
+        reason: '$label 必须在首屏可见',
+      );
+    }
+
+    await tester.tap(find.text('分享直播间'));
+    await tester.pumpAndSettle();
+    expect(selected, PlayerActionId.share);
+  });
+
+  testWidgets('横屏移动端更多面板：奇数项 + 1.3x 大字号下不溢出且末项留左列', (tester) async {
+    tester.view.physicalSize = const Size(851, 393);
+    tester.view.devicePixelRatio = 1.0;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+
+    const actions = [
+      PlayerAction(id: PlayerActionId.debugInfo, title: '播放信息'),
+      PlayerAction(id: PlayerActionId.autoExit, title: '定时关闭'),
+      PlayerAction(id: PlayerActionId.share, title: '分享直播间'),
+      PlayerAction(id: PlayerActionId.copyUrl, title: '复制链接'),
+    ];
+
+    await tester.pumpWidget(
+      GetMaterialApp(
+        theme: AppStyle.light(),
+        scrollBehavior: const AppScrollBehavior(),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Scaffold(
+          body: Builder(
+            builder: (_) => TextButton(
+              onPressed: () => showActionMenu(
+                title: '更多操作与设置长标题验证',
+                items: actions,
+                rightPanel: false,
+                onCustomize: () {},
+                onSelect: (_) {},
+              ),
+              child: const Text('打开更多'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('打开更多'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    expect(find.byType(BottomSheet), findsOneWidget);
+    for (final label in ['自定义 OSC', '播放信息', '定时关闭', '分享直播间', '复制链接']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    final sheetRect = tester.getRect(find.byType(BottomSheet));
+    expect(
+      tester.getRect(find.text('复制链接')).right,
+      lessThan(sheetRect.center.dx),
+      reason: '奇数项末行只剩左列',
+    );
+
+    Get.back();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('横屏窄宽或超大字号或单项时回退单列', (tester) async {
+    Future<void> pumpCase({
+      required Size size,
+      required double textScale,
+      required List<PlayerAction> items,
+      required VoidCallback? onCustomize,
+    }) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+
+      await tester.pumpWidget(
+        GetMaterialApp(
+          theme: AppStyle.light(),
+          scrollBehavior: const AppScrollBehavior(),
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: Scaffold(
+            body: TextButton(
+              onPressed: () => showActionMenu(
+                title: '更多',
+                items: items,
+                rightPanel: false,
+                onCustomize: onCustomize,
+                onSelect: (_) {},
+              ),
+              child: const Text('打开更多'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('打开更多'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+
+    const twoItems = [
+      PlayerAction(id: PlayerActionId.debugInfo, title: '播放信息'),
+      PlayerAction(id: PlayerActionId.autoExit, title: '定时关闭'),
+    ];
+
+    // 宽度 400 < 420 阈值 → 单列。
+    await pumpCase(
+      size: const Size(400, 393),
+      textScale: 1.0,
+      items: twoItems,
+      onCustomize: null,
+    );
+    expect(
+      tester.getRect(find.text('定时关闭')).top,
+      greaterThan(tester.getRect(find.text('播放信息')).bottom),
+    );
+    Get.back();
+    await tester.pumpAndSettle();
+
+    // 1.6x 以上字号（14 * 1.7 = 23.8 > 22）→ 单列。
+    await pumpCase(
+      size: const Size(851, 393),
+      textScale: 1.7,
+      items: twoItems,
+      onCustomize: null,
+    );
+    expect(
+      tester.getRect(find.text('定时关闭')).top,
+      greaterThan(tester.getRect(find.text('播放信息')).bottom),
+    );
+    Get.back();
+    await tester.pumpAndSettle();
+
+    // 单项 → 单列。
+    await pumpCase(
+      size: const Size(851, 393),
+      textScale: 1.0,
+      items: const [PlayerAction(id: PlayerActionId.debugInfo, title: '播放信息')],
+      onCustomize: null,
+    );
+    expect(find.byType(ListView), findsOneWidget);
+    Get.back();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('竖屏短菜单紧贴内容高度且长列表保持 9/16 上限', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      GetMaterialApp(
+        theme: AppStyle.light(),
+        scrollBehavior: const AppScrollBehavior(),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Scaffold(
+          body: Column(
+            children: [
+              TextButton(
+                onPressed: () => showActionMenu(
+                  title: '更多',
+                  items: const [
+                    PlayerAction(id: PlayerActionId.debugInfo, title: '播放信息'),
+                  ],
+                  rightPanel: false,
+                  onCustomize: () {},
+                  onSelect: (_) {},
+                ),
+                child: const Text('打开短菜单'),
+              ),
+              TextButton(
+                onPressed: () => Utils.showBottomSheet(
+                  title: '播放信息',
+                  child: ListView.builder(
+                    itemCount: 12,
+                    itemBuilder: (_, i) => ListTile(title: Text('项目 $i')),
+                  ),
+                ),
+                child: const Text('打开长列表'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('打开短菜单'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final sheetRect = tester.getRect(find.byType(BottomSheet));
+    final customizeRect = tester.getRect(find.text('自定义 OSC'));
+    final debugRect = tester.getRect(find.text('播放信息'));
+    expect(debugRect.top, greaterThan(customizeRect.bottom), reason: '竖屏应保持单列');
+    expect(sheetRect.height, lessThan(260), reason: '仅 2 项时不应拉满屏幕高度');
+
+    Get.back();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('打开长列表'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getRect(find.byType(BottomSheet)).height,
+      lessThanOrEqualTo(844 * 9 / 16 + 0.5),
+      reason: '竖屏非 shrinkWrap 列表应维持 9/16 上限，避免被拉高到 78%',
+    );
+
+    Get.back();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('横屏底部抽屉突破 9/16 高度上限并避让键盘', (tester) async {
+    tester.view.physicalSize = const Size(851, 393);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.view.resetViewInsets();
+    });
+
+    await tester.pumpWidget(
+      GetMaterialApp(
+        theme: AppStyle.light(),
+        scrollBehavior: const AppScrollBehavior(),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Scaffold(
+          body: TextButton(
+            onPressed: () => Utils.showBottomSheet(
+              title: '播放信息',
+              child: ListView.builder(
+                itemCount: 12,
+                itemBuilder: (_, i) => ListTile(title: Text('项目 $i')),
+              ),
+            ),
+            child: const Text('打开列表'),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('打开列表'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final sheetRect = tester.getRect(find.byType(BottomSheet));
+    // 旧上限为 393 * 9 / 16 = 221dp；新上限为 393 * 0.88 ≈ 346dp。
+    expect(sheetRect.height, greaterThan(320));
+    expect(find.text('项目 5').hitTestable(), findsOneWidget);
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 140);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getRect(find.byType(ListView)).bottom,
+      lessThanOrEqualTo(393 - 140),
+      reason: '内容区必须位于键盘上方',
+    );
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 220);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getRect(find.byType(ListView)).bottom,
+      lessThanOrEqualTo(393 - 220),
+      reason: '大键盘抬起时内容区仍应位于键盘上方且不溢出',
+    );
+
+    Get.back();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('紧凑与矮视口收紧顶底栏和时移栏高度，宽屏与横屏全屏保持 48dp', (tester) async {
+    LiveTimeShiftController makeTimeShift() => LiveTimeShiftController(
+          read: () => (position: 100.0, ranges: [(start: 40.0, end: 100.0)]),
+          seek: (_) async {},
+          reopen: () async {},
+          play: () async {},
+          tip: (_) {},
+          onDrag: (_) {},
+          clearDanmaku: () {},
+        );
+
+    final compactCases = [
+      (size: const Size(360, 202.5), touch: true, host: PlayerHost.windowed),
+      (size: const Size(360, 202.5), touch: false, host: PlayerHost.windowed),
+      (size: const Size(390, 219), touch: true, host: PlayerHost.windowed),
+      (size: const Size(420, 236), touch: false, host: PlayerHost.windowed),
+      (size: const Size(480, 270), touch: false, host: PlayerHost.windowed),
+    ];
+
+    for (final testCase in compactCases) {
+      final ts = makeTimeShift()
+        ..start(60)
+        ..sample();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox.fromSize(
+                size: testCase.size,
+                child: PlayerOsdFrame(
+                  host: testCase.host,
+                  layout: null,
+                  touchInput: testCase.touch,
+                  timeShift: ts,
+                  itemBuilder: (a, s, m, l) => SizedBox(key: ValueKey(a.id)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: '${testCase.size} touch=${testCase.touch}',
+      );
+      final topHeight = tester.getSize(find.byKey(const ValueKey(PlayerActionId.back))).height;
+      final bottomBtnHeight = tester.getSize(find.byKey(const ValueKey(PlayerActionId.volume))).height;
+      final timeShiftBar = tester.widget<LiveTimeShiftBar>(
+        find.byType(LiveTimeShiftBar),
+      );
+      final bottomTotalHeight = tester.getSize(find.byType(LiveTimeShiftBar)).height;
+      expect(
+        topHeight,
+        36,
+        reason: '${testCase.size} touch=${testCase.touch} 顶栏',
+      );
+      expect(
+        bottomBtnHeight,
+        36,
+        reason: '${testCase.size} touch=${testCase.touch} 底栏',
+      );
+      expect(timeShiftBar.dense, isTrue, reason: '${testCase.size} 时移栏应进入紧凑档');
+      expect(bottomTotalHeight, 64, reason: '${testCase.size} 时移栏(28)+底栏(36)');
+      expect(topHeight + bottomTotalHeight, 100);
+      expect(
+        (topHeight + bottomTotalHeight) / testCase.size.height,
+        lessThan(0.5),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      ts.dispose();
+    }
+
+    final regularCases = [
+      (size: const Size(844, 390), touch: true, host: PlayerHost.fullscreen),
+      (size: const Size(1280, 720), touch: false, host: PlayerHost.windowed),
+    ];
+
+    for (final testCase in regularCases) {
+      final ts = makeTimeShift()
+        ..start(60)
+        ..sample();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox.fromSize(
+                size: testCase.size,
+                child: PlayerOsdFrame(
+                  host: testCase.host,
+                  layout: null,
+                  touchInput: testCase.touch,
+                  timeShift: ts,
+                  itemBuilder: (a, s, m, l) => SizedBox(key: ValueKey(a.id)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull, reason: '${testCase.size}');
+      final timeShiftBar = tester.widget<LiveTimeShiftBar>(
+        find.byType(LiveTimeShiftBar),
+      );
+      expect(
+        tester.getSize(find.byKey(const ValueKey(PlayerActionId.back))).height,
+        48,
+      );
+      expect(
+        tester.getSize(find.byKey(const ValueKey(PlayerActionId.volume))).height,
+        48,
+      );
+      expect(timeShiftBar.dense, isFalse);
+      expect(tester.getSize(find.byType(LiveTimeShiftBar)).height, 96);
+      await tester.pumpWidget(const SizedBox.shrink());
+      ts.dispose();
+    }
   });
 }

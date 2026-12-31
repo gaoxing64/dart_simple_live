@@ -47,4 +47,10 @@ abstract interface class LivePlaybackTarget {
 
   /// 用户按了停止：停声，并让通知与前者的展示位一起消失。
   Future<void> playbackStop();
+
+  /// 系统强制中断（来电、抢焦点、拔耳机）：无法拦截，宿主需先保全录制分段再暂停。
+  Future<void> playbackPauseFromSystem() => playbackPause();
+
+  /// 系统明确停止（通知停止键、任务被划掉）：撤销续录意图并完成收尾。
+  Future<void> playbackStopFromSystem() => playbackStop();
 }

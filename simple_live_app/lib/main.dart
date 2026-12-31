@@ -24,6 +24,7 @@ import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/listen_fourth_button.dart';
+import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/firebase_options.dart';
 import 'package:simple_live_app/hive_registrar.g.dart';
 import 'package:simple_live_app/modules/other/debug_log_page.dart';
@@ -31,6 +32,7 @@ import 'package:simple_live_app/modules/settings/appstyle_settings/appstyle_sett
 import 'package:simple_live_app/routes/app_analytics_observer.dart';
 import 'package:simple_live_app/routes/app_pages.dart';
 import 'package:simple_live_app/routes/route_path.dart';
+import 'package:simple_live_app/services/changelog_service.dart';
 import 'package:simple_live_app/services/db_service.dart';
 import 'package:simple_live_app/services/firebase_service.dart' as app;
 import 'package:simple_live_app/services/follow_block_service.dart';
@@ -39,9 +41,15 @@ import 'package:simple_live_app/services/history_service.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
 import 'package:simple_live_app/services/migration_service.dart';
 import 'package:simple_live_app/services/platform_service.dart';
+import 'package:simple_live_app/services/proxy/proxy_service.dart';
 import 'package:simple_live_app/services/playback/live_playback_audio_handler.dart';
+import 'package:simple_live_app/services/playback/system_playback_hud.dart';
+import 'package:simple_live_app/services/recording/recording_service.dart';
 import 'package:simple_live_app/services/screen_awake_service.dart';
+import 'package:simple_live_app/modules/live_room/player/recording_ui.dart';
+import 'package:simple_live_app/services/secure_vault_service.dart';
 import 'package:simple_live_app/services/stream_relay/stream_relay_service.dart';
+import 'package:simple_live_app/services/translation/chat_translation_service.dart';
 import 'package:simple_live_app/services/sync_service.dart';
 import 'package:simple_live_app/services/window_service.dart';
 import 'package:simple_live_app/widgets/status/app_loadding_widget.dart';
@@ -52,6 +60,7 @@ void main(List<String> arguments) async {
   // 参数**逐项扫描**，不依赖先后顺序：`-h -p` 与 `-p -h` 必须等价。
   final launch = _LaunchArgs.parse(arguments);
   var path = (await getApplicationSupportDirectory()).path;
+  var isPortable = false;
   if (!Platform.isAndroid && !Platform.isIOS) {
     var pathPortable = p.join(p.dirname(Platform.resolvedExecutable), 'data_hive_ce');
     bool dirPortableExist = await Directory(pathPortable).exists();
@@ -61,6 +70,7 @@ void main(List<String> arguments) async {
     }
     if (launch.portable || dirPortableExist) {
       path = pathPortable;
+      isPortable = true;
     } else if (launch.unknown != null) {
       print("未知指令: ${launch.unknown}");
       printHelp();
@@ -82,10 +92,11 @@ void main(List<String> arguments) async {
     (!Platform.isAndroid && !Platform.isIOS) ? path : null,
   );
   //初始化服务
-  await initServices();
+  await initServices(storageDir: path, isPortable: isPortable);
   // 系统媒体控制：AudioService.init 必须在 runApp 之前，且要等 Get.put 那批服务就位。
   // 五端各自走 audio_service 的平台实现（Android MediaSession / Apple Now Playing /
   // Windows SMTC / Linux MPRIS）；失败只降级成「没有系统媒体控制」，不挡启动。
+  await SystemPlaybackHud.refresh();
   await initLivePlaybackAudioHandler();
   await initWindow();
 
@@ -231,7 +242,7 @@ Future initWindow() async {
   WindowService.instance.init();
 }
 
-Future initServices() async {
+Future initServices({required String storageDir, required bool isPortable}) async {
   Hive.registerAdapters();
 
   //包信息
@@ -240,8 +251,11 @@ Future initServices() async {
   Log.d("Init LocalStorage Service");
   await Get.put(LocalStorageService()).init();
   await Get.put(DBService()).init();
+  await Get.put(SecureVaultService()).init(storageDir: storageDir, isPortable: isPortable);
   //初始化设置控制器
   await Get.put(AppSettingsController()).onInit();
+  await Get.put(ProxyService()).init();
+  await Get.put(ChangelogService()).init();
 
   await Get.put(AppStyleSettingController()).init();
 
@@ -264,6 +278,18 @@ Future initServices() async {
 
   // 屏幕常亮：多开按路引用计数，最后一路释放才熄灭（见类注释）。
   Get.put(ScreenAwakeService());
+
+  // 聊天区翻译：惰性使用，启动零网络开销。
+  Get.put(ChatTranslationService());
+
+  // 直播录制：全局唯一会话协调，启动后后台幂等扫描未完成任务。
+  final recordingService = Get.put(
+    RecordingService(
+      onTaskCompleted: showRecordingCompletedNotice,
+      onSpaceWarning: (msg) => SmartDialog.showToast(msg),
+    ),
+  );
+  unawaited(recordingService.runStartupRecovery());
 
   // 移动平台不使用 windowManager
   if (!Platform.isAndroid && !Platform.isIOS) {
@@ -423,11 +449,15 @@ class _MyAppState extends State<MyApp> {
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           supportedLocales: const [Locale("zh", "CN")],
           logWriterCallback: (text, {bool? isError}) {
-            Log.addDebugLog(text, (isError ?? false) ? Colors.red : Colors.grey);
-            Log.writeLog(text, (isError ?? false) ? Level.error : Level.info);
+            final sanitized = LogSanitizer.redactText(text);
+            Log.addDebugLog(sanitized, (isError ?? false) ? Colors.red : Colors.grey);
+            Log.writeLog(sanitized, (isError ?? false) ? Level.error : Level.info);
           },
           //debugShowCheckedModeBanner: false,
-          navigatorObservers: [FlutterSmartDialog.observer, if (Platform.isAndroid) AppAnalyticsObserver.observer],
+          navigatorObservers: [
+            FlutterSmartDialog.observer,
+            if (Platform.isAndroid || Platform.isIOS) AppAnalyticsObserver.observer,
+          ],
           builder: FlutterSmartDialog.init(
             loadingBuilder: ((msg) => const AppLoaddingWidget()),
             //字体大小不跟随系统变化

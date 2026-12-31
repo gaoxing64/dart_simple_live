@@ -100,4 +100,85 @@ void main() {
     // 内容也立刻按新宽度排版。
     expect(tester.getSize(find.byKey(_contentKey)).width, 260);
   });
+
+  group('纵向收起面板（竖屏聊天区）', () {
+    const double panelHeight = 400;
+
+    Widget verticalHost({required bool visible, double height = panelHeight}) {
+      return MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              const Expanded(child: SizedBox()),
+              CollapsiblePanel(
+                axis: Axis.vertical,
+                visible: visible,
+                extent: height,
+                child: Container(key: _contentKey, color: Colors.black),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    testWidgets('展开时占满配置高度', (tester) async {
+      await tester.pumpWidget(verticalHost(visible: true));
+
+      expect(
+        tester.getSize(find.byType(CollapsiblePanel)).height,
+        panelHeight,
+      );
+    });
+
+    testWidgets('收起是平滑过渡，内容不跟着变矮重排且保持挂载', (tester) async {
+      await tester.pumpWidget(verticalHost(visible: true));
+      await tester.pumpWidget(verticalHost(visible: false));
+
+      await tester.pump(const Duration(milliseconds: 100));
+      final midHeight = tester.getSize(find.byType(CollapsiblePanel)).height;
+      expect(midHeight, greaterThan(0));
+      expect(midHeight, lessThan(panelHeight));
+      expect(
+        tester.getSize(find.byKey(_contentKey)).height,
+        panelHeight,
+        reason: '动画途中内容仍按展开高度排版，避免逐帧挤压溢出',
+      );
+
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(
+        tester.getSize(find.byType(CollapsiblePanel)).height,
+        lessThan(0.5),
+      );
+      expect(find.byKey(_contentKey), findsOneWidget);
+    });
+
+    testWidgets('再展开回到原高度且尺寸调整立即生效', (tester) async {
+      await tester.pumpWidget(verticalHost(visible: false));
+      expect(
+        tester.getSize(find.byType(CollapsiblePanel)).height,
+        lessThan(0.5),
+      );
+
+      await tester.pumpWidget(verticalHost(visible: true));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        tester.getSize(find.byType(CollapsiblePanel)).height,
+        greaterThan(0),
+      );
+
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(
+        tester.getSize(find.byType(CollapsiblePanel)).height,
+        panelHeight,
+      );
+
+      await tester.pumpWidget(verticalHost(visible: true, height: 320));
+      expect(
+        tester.getSize(find.byType(CollapsiblePanel)).height,
+        320,
+      );
+      expect(tester.getSize(find.byKey(_contentKey)).height, 320);
+    });
+  });
 }

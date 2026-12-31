@@ -134,6 +134,7 @@ class _PlayerShortcutsState extends State<PlayerShortcuts> {
       }
       return KeyEventResult.ignored;
     }
+    if (widget.controller.editingLayout.value) return KeyEventResult.ignored;
     final isPress = event is KeyDownEvent;
     final isRepeat = event is KeyRepeatEvent;
     if (!isPress && !isRepeat) {
@@ -260,6 +261,7 @@ class _PlayerShortcutsState extends State<PlayerShortcuts> {
           target: target,
           page: page,
           id: PlayerActionId.playPause,
+          context: context,
         );
 
       case PlayerShortcut.volumeUp:
@@ -330,6 +332,7 @@ class _PlayerShortcutsState extends State<PlayerShortcuts> {
             target: target,
             page: page,
             id: PlayerActionId.pick,
+            context: context,
           );
           return;
         }
@@ -353,6 +356,7 @@ class _PlayerShortcutsState extends State<PlayerShortcuts> {
             PlayerShortcut.screenshot => PlayerActionId.screenshot,
             _ => PlayerActionId.refresh,
           },
+          context: context,
         );
 
       case PlayerShortcut.quality:
@@ -368,6 +372,7 @@ class _PlayerShortcutsState extends State<PlayerShortcuts> {
           target: target,
           page: page,
           id: PlayerActionId.quality,
+          context: context,
         );
 
       case PlayerShortcut.stats:
@@ -386,6 +391,7 @@ class _PlayerShortcutsState extends State<PlayerShortcuts> {
             target: target,
             page: page,
             id: PlayerActionId.fullscreenToggle,
+            context: context,
           );
         }
 

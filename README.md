@@ -128,7 +128,7 @@
 
 ### 环境要求
 
-- **Flutter `3.50.2`**（以根目录 `.fvmrc` 为准）
+- **Flutter `3.50.4`**（以根目录 `.fvmrc` 为准）
 - **Rust stable**（编译 `rust_lib_livecore` 需要）
 - Windows 桌面构建需安装 Visual Studio Build Tools；打包安装包需安装 [fastforge](https://github.com/SlotSun/fastforge)（Windows 另需 Inno Setup）
 

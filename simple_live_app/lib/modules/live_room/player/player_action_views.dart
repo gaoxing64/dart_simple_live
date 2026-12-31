@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
@@ -9,6 +10,7 @@ import 'package:simple_live_app/modules/live_room/multi_play/multi_play_session.
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.dart';
 import 'package:simple_live_app/modules/live_room/player/player_volume_action.dart';
+import 'package:simple_live_app/services/recording/recording_service.dart';
 import 'package:simple_live_app/widgets/app_popup_menu_item.dart';
 
 /// 动作 id → 真实调用。
@@ -24,11 +26,8 @@ void invokePlayerAction({
   required LiveRoomController target,
   required LiveRoomController page,
   required PlayerActionId id,
+  BuildContext? context,
 }) {
-  final rightPanel = usesRightPanelSurface(
-    host,
-    isDesktop: AppSettingsController.isDesktop,
-  );
   switch (id) {
     case PlayerActionId.playPause:
       // 与键盘 `Space` 同一个语义（`PlayerShortcut.playPause`）：读的是即时状态而不是
@@ -49,16 +48,18 @@ void invokePlayerAction({
       showDanmakuSettings(
         target,
         perStreamerShield: AppSettingsController.isDesktop || host == PlayerHost.tile,
-        rightPanel: rightPanel,
+        context: context,
       );
     case PlayerActionId.screenshot:
       target.saveScreenshot();
+    case PlayerActionId.record:
+      target.toggleRecording(context: context);
     case PlayerActionId.quality:
-      showQualitesInfo(target, rightPanel: rightPanel);
+      showQualitesInfo(target, context: context);
     case PlayerActionId.line:
-      showLinesInfo(target, rightPanel: rightPanel);
+      showLinesInfo(target, context: context);
     case PlayerActionId.scale:
-      showScaleModeInfo(target, rightPanel: rightPanel);
+      showScaleModeInfo(target, context: context);
     case PlayerActionId.smallWindow:
       // 移动端的小窗是系统 PiP（Android），不是桌面那套窗口级 smallWindow 状态：
       // 走 `enablePIP`，否则手机全屏顶栏那颗按钮会落进桌面的 `enterSmallWindow`
@@ -97,9 +98,9 @@ void invokePlayerAction({
         page.enterFullScreen();
       }
     case PlayerActionId.debugInfo:
-      target.showDebugInfo();
+      showDebugInfoPanel(target, context: context);
     case PlayerActionId.autoExit:
-      page.showAutoExitSheet();
+      showAutoExitPanel(page, context: context);
     case PlayerActionId.share:
       target.share();
     case PlayerActionId.copyUrl:
@@ -108,7 +109,7 @@ void invokePlayerAction({
       target.openNaviteAPP();
     case PlayerActionId.pick:
       // 换台统一打开右侧关注面板（仅全屏与多开格可用）。
-      showFollowUser(target);
+      showFollowUser(target, context: context);
     case PlayerActionId.volume:
       // 带浮层的锚定件由 renderer 直接画（见 actionableMenuItems），永远不进抽屉。
       // 这里保持 no-op：万一被误派发到非格子宿主，也绝不能拿 `VolumeTarget.tile`
@@ -120,43 +121,27 @@ void invokePlayerAction({
       // 桌面单播放那颗音量颗绑的是总音量，不走这里。
       // 居中提示也由同一条方法给出：多开格子的浮层已由 `MultiPlayTile` 挂上。
       VolumeTarget.tile(target).toggleMute();
-    case PlayerActionId.closeTile:
-      break;
     case PlayerActionId.title:
       // 标题是纯展示项，不进动作清单；真被误派发也什么都不做。
       break;
     case PlayerActionId.back:
-      // 返回键由 renderer 直接驱动 exitFull，不进 `⋮`。
-      break;
+      PlayerActionDispatcher.back(host, page, target);
     case PlayerActionId.more:
       // 「更多」按钮由 renderer 单独画，本身不派发动作。
       break;
   }
 }
 
-/// `⋮` 抽屉真正会列出来的行。
-///
-/// **[items] 与抽屉内容之间的唯一判定**：`volume` 是带浮层的锚定件、`closeTile` 需要格子的
-/// index，两类在 `invokePlayerAction` 里刻意是 no-op（见那里的注释），放进抽屉就是
-/// 「看得见、点了没反应」的死行，所以要滤掉。
-///
-/// `pick`（换台）**不在过滤名单里**：它现在是一条普通的「点开右侧面板」动作，
-/// 与清晰度／线路同类，抽屉里那一行点了有真实去处。
-///
-/// WHY 对外暴露：条带上的 `⋮` 按钮和 `showActionMenu` 必须用同一个问句决定「有没有东西可看」。
-/// 各自判一次就会分叉——窄窗口把某件挤进 overflow 时，`overflow.isNotEmpty` 为真、
-/// 滤完为空，于是画出一颗点了什么都不发生的 `⋮`。可见性用这个函数算，两处永不打架。
+/// 音量需要播放器内的滑块锚点。
 List<PlayerAction> actionableMenuItems(List<PlayerAction> items) {
-  return items
-      .where(
-        (item) => item.id != PlayerActionId.volume && item.id != PlayerActionId.closeTile,
-      )
-      .toList();
+  return items.where((item) => item.id != PlayerActionId.volume).toList();
 }
+
+typedef _ActionMenuEntry = ({IconData icon, String title, VoidCallback onTap});
 
 /// `⋮` 的内容：按清单顺序列出「图标 + 标题」，容器由调用方给。
 ///
-/// [rightPanel]＝true 开右侧面板（全屏／小窗／格子），false 开底部抽屉（桌面窗口化）。
+/// [rightPanel]＝true 开右侧面板（全屏／小窗／格子），false 开底部抽屉（窗口化／触屏）。
 /// 判据与清单类弹层同一份（`usesRightPanelSurface`），
 /// 别在这里再问一次平台。移动端单画面/多开格子同样走这里，容器由判据统一给。
 ///
@@ -168,36 +153,142 @@ void showActionMenu({
   required List<PlayerAction> items,
   required bool rightPanel,
   required void Function(PlayerActionId) onSelect,
+  VoidCallback? onCustomize,
+  double? matchWidth,
+  double? bottomSheetMaxHeight,
 }) {
   final rows = actionableMenuItems(items);
-  if (rows.isEmpty) {
+  if (rows.isEmpty && onCustomize == null) {
     return;
   }
-  final list = ListView(
-    padding: EdgeInsets.zero,
-    children: [
-      for (final item in rows)
-        ListTile(
-          leading: Icon(playerActionIcon(item.id)),
-          title: Text(item.title),
-          onTap: () {
-            // 收起的是自己那块容器：右侧面板归 hideRightDialog，
-            // 底部抽屉是模态路由，只能 Get.back。
-            if (rightPanel) {
-              Utils.hideRightDialog();
-            } else {
-              Get.back();
-            }
+  // 这些动作的目标也是右侧面板：不先收起，交给 keepSingle 原地换内容（先 hide 再 show 会竞态）。
+  const directPanelActions = {
+    PlayerActionId.quality,
+    PlayerActionId.line,
+    PlayerActionId.danmakuSettings,
+    PlayerActionId.scale,
+    PlayerActionId.pick,
+    PlayerActionId.debugInfo,
+  };
+  Future<void> dismissThen(VoidCallback action) async {
+    if (rightPanel) {
+      await Utils.hideRightDialogAsync();
+    } else {
+      Get.back();
+    }
+    action();
+  }
+
+  final entries = <_ActionMenuEntry>[
+    if (onCustomize != null)
+      (
+        icon: Icons.dashboard_customize_outlined,
+        title: '自定义 OSC',
+        onTap: () => dismissThen(onCustomize),
+      ),
+    for (final item in rows)
+      (
+        icon: playerActionIcon(item.id),
+        title: item.title,
+        onTap: () {
+          if (rightPanel && directPanelActions.contains(item.id)) {
             onSelect(item.id);
-          },
-        ),
-    ],
-  );
+          } else {
+            dismissThen(() => onSelect(item.id));
+          }
+        },
+      ),
+  ];
   if (rightPanel) {
-    Utils.showRightDialog(title: title, child: list);
+    final list = ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        for (final entry in entries)
+          ListTile(
+            leading: Icon(entry.icon),
+            title: Text(entry.title),
+            onTap: entry.onTap,
+          ),
+      ],
+    );
+    Utils.showRightDialog(title: title, matchWidth: matchWidth, child: list);
     return;
   }
-  Utils.showBottomSheet(title: title, child: list);
+  Utils.showBottomSheet(
+    title: title,
+    maxHeight: bottomSheetMaxHeight,
+    child: _ActionMenuBottomSheetBody(entries: entries),
+  );
+}
+
+class _ActionMenuBottomSheetBody extends StatelessWidget {
+  const _ActionMenuBottomSheetBody({required this.entries});
+
+  final List<_ActionMenuEntry> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = Utils.isCompactBottomSheetOf(context);
+        final scaledBody = MediaQuery.textScalerOf(context).scale(14);
+        final useTwoColumns = compact && scaledBody <= 22 && constraints.maxWidth >= 420 && entries.length >= 2;
+        if (!useTwoColumns) {
+          return ListView.builder(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+            itemCount: entries.length,
+            itemBuilder: (context, index) {
+              final entry = entries[index];
+              return ListTile(
+                shape: const RoundedRectangleBorder(
+                  borderRadius: M3EShape.radiusLarge,
+                ),
+                leading: Icon(entry.icon),
+                title: Text(entry.title),
+                onTap: entry.onTap,
+              );
+            },
+          );
+        }
+
+        final rowCount = (entries.length + 1) ~/ 2;
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var row = 0; row < rowCount; row++) ...[
+                if (row > 0) const SizedBox(height: 2),
+                Row(
+                  children: [
+                    Expanded(child: _buildCompactTile(entries[row * 2])),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: row * 2 + 1 < entries.length
+                          ? _buildCompactTile(entries[row * 2 + 1])
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCompactTile(_ActionMenuEntry entry) {
+    return ListTile(
+      shape: const RoundedRectangleBorder(borderRadius: M3EShape.radiusLarge),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+      horizontalTitleGap: 10,
+      leading: Icon(entry.icon, size: 20),
+      title: Text(entry.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      onTap: entry.onTap,
+    );
+  }
 }
 
 /// 动作 → 图标表，条带与 `⋮` 抽屉共用同一份：同一个动作在两个宿主里要长一样。
@@ -210,13 +301,13 @@ IconData playerActionIcon(PlayerActionId id) {
     PlayerActionId.danmakuToggle => Icons.chat_bubble_outline,
     PlayerActionId.danmakuSettings => Icons.tune,
     PlayerActionId.screenshot => Icons.camera_alt_outlined,
+    PlayerActionId.record => Icons.fiber_manual_record_outlined,
     PlayerActionId.pick => Icons.playlist_play,
     PlayerActionId.quality => Icons.high_quality,
     PlayerActionId.line => Icons.switch_video_outlined,
     PlayerActionId.scale => Icons.aspect_ratio_outlined,
     PlayerActionId.smallWindow => Icons.picture_in_picture,
     PlayerActionId.fullscreenToggle => Icons.fullscreen,
-    PlayerActionId.closeTile => Icons.close,
     PlayerActionId.debugInfo => Icons.info_outline_rounded,
     PlayerActionId.autoExit => Icons.timer_outlined,
     PlayerActionId.share => Icons.share,
@@ -288,10 +379,7 @@ List<PopupMenuEntry<FollowUser>> followPickMenuItems(
     return const [
       AppPopupMenuItem<FollowUser>(
         enabled: false,
-        child: SizedBox(
-          width: 220,
-          child: Text("关注列表里没有正在直播的主播"),
-        ),
+        child: SizedBox(width: 220, child: Text("关注列表里没有正在直播的主播")),
       ),
     ];
   }
@@ -354,5 +442,38 @@ void pickFollowUser(LiveRoomController target, FollowUser user) {
   if (site == null) {
     return;
   }
-  target.multiPlay.replaceTileRoom(target, site, user.roomId);
+  target.multiPlay.confirmAndReplaceTileRoom(target, site, user.roomId);
+}
+
+abstract final class PlayerActionDispatcher {
+  static String backLabel(PlayerHost host) => switch (host) {
+        PlayerHost.windowed => '返回',
+        PlayerHost.fullscreen => '退出全屏',
+        PlayerHost.smallWindow => '退出小窗',
+        PlayerHost.tile => '关闭这一路',
+      };
+
+  static void back(
+    PlayerHost host,
+    LiveRoomController page,
+    LiveRoomController target,
+  ) {
+    switch (host) {
+      case PlayerHost.windowed:
+        final rec = Get.isRegistered<RecordingService>() ? RecordingService.instance : null;
+        if (rec != null && rec.affectsAnyTile(page.multiPlay.slots.map((s) => s.tileId))) {
+          page.confirmStopRecordingIfActive(reasonHint: '退出直播间前需要停止录制并保存当前分段。').then((ok) {
+            if (ok) Utils.appBack();
+          });
+          return;
+        }
+        Utils.appBack();
+      case PlayerHost.fullscreen:
+        page.exitFull();
+      case PlayerHost.smallWindow:
+        page.exitSmallWindow();
+      case PlayerHost.tile:
+        page.multiPlay.confirmAndRemoveTile(target);
+    }
+  }
 }

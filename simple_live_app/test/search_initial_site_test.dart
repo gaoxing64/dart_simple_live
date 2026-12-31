@@ -18,12 +18,13 @@ import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/constant.dart';
-import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/modules/home/home_controller.dart';
 import 'package:simple_live_app/modules/search/search_controller.dart';
 import 'package:simple_live_app/routes/app_pages.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
+
+import 'support/test_app_settings.dart';
 
 void main() {
   late Directory tempDir;
@@ -38,7 +39,7 @@ void main() {
     Get.testMode = true;
     await Get.put(LocalStorageService()).init();
     // Sites.supportSites 依赖它读取「网站排序」
-    Get.put(AppSettingsController());
+    registerTestSettings(tempDir);
   });
 
   tearDown(() {

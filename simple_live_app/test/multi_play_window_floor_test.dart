@@ -14,6 +14,9 @@ import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/multi_play/multi_play_session.dart';
+import 'package:simple_live_app/modules/live_room/player/player_action_views.dart';
+import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
+import 'package:simple_live_app/routes/live_room_route_args.dart';
 import 'package:simple_live_app/services/window_service.dart';
 
 /// 跳过本地存储（Hive 在 fake-async 环境下不可用）。
@@ -40,6 +43,19 @@ class _FakeRoom extends LiveRoomController {
 }
 
 class _FakeTile extends LiveRoomController {
+  int initMediaCount = 0;
+  int syncMediaCount = 0;
+
+  @override
+  void initMediaControls() {
+    initMediaCount++;
+  }
+
+  @override
+  void syncMediaControls() {
+    syncMediaCount++;
+  }
+
   _FakeTile()
       : super(
           pSite: Sites.allSites.values.last,
@@ -50,6 +66,40 @@ class _FakeTile extends LiveRoomController {
 
   @override
   Future<void> applyTargetVolume() async {}
+}
+
+/// 记录真实的 GetX 注册与销毁，不启动本地解码器和网络请求。
+class _LifecycleTile extends _FakeTile {
+  int initCount = 0;
+  int released = 0;
+
+  @override
+  // ignore: must_call_super
+  void onInit() {
+    initCount++;
+  }
+
+  @override
+  // ignore: must_call_super
+  void onClose() {
+    released++;
+    disposeStream();
+  }
+}
+
+class _ExitProbe extends _FakeRoom {
+  int fullExits = 0;
+  int smallExits = 0;
+
+  @override
+  void exitFull() {
+    fullExits++;
+  }
+
+  @override
+  Future<void> exitSmallWindow() async {
+    smallExits++;
+  }
 }
 
 /// 下限计算要读各格 `player.state`（真播放器），本文件不关心排布，覆写成定值——
@@ -108,6 +158,117 @@ void main() {
   /// 只保留**会改窗口摆放**的调用；读取类（getBounds/isMaximized）与
   /// setMinimumSize（只存值）都不算。
   List<_Call> placements() => calls.where((c) => c.method == 'setBounds' || c.method == 'setFullScreen').toList();
+
+  test('路由持有独立会话，关闭首格和退出页面各自只释放一次', () async {
+    final first = _LifecycleTile()
+      ..isSecondaryTile = false
+      ..tileSlot = 0;
+    final owner = Get.put(LiveRoomSessionController(first));
+    final session = owner.session;
+    final second = _LifecycleTile()..attachHostSession(session);
+    Get.put<LiveRoomController>(second, tag: second.getxTag);
+    session.slots.add(second);
+    session.enabled.value = true;
+    first.windowMaxState.value = true;
+    first.smallWindowState.value = true;
+    expect(first.initCount, 1);
+    session.removeTile(first);
+    expect(first.released, 1);
+    expect(second.initCount, 1);
+    expect(second.released, 0);
+    expect(second.initMediaCount, greaterThan(0));
+    expect(second.syncMediaCount, greaterThan(0));
+    expect(first.allowsWindowOps, isFalse);
+    expect(second.windowMaxState.value, isTrue);
+    expect(second.smallWindowState.value, isTrue);
+    expect(first.smallWindowState.value, isFalse);
+    expect(session.page, same(second));
+    expect(Get.isRegistered<LiveRoomSessionController>(), isTrue);
+    expect(Get.isRegistered<LiveRoomController>(tag: first.getxTag), isFalse);
+    Get.delete<LiveRoomSessionController>();
+    session.dispose();
+    await Future<void>.delayed(Duration.zero);
+    expect(first.released, 1);
+    expect(second.released, 1);
+    expect(Get.isRegistered<LiveRoomController>(tag: second.getxTag), isFalse);
+  });
+
+  test('关闭首格沿用幸存播放器并转交全屏、焦点和页签，重复关闭安全', () async {
+    final first = _FakeRoom();
+    final session = _FakeSession(first);
+    first.attachHostSession(session);
+    first.fullScreenState.value = true;
+    first.chatTab.value = 2;
+    final second = _FakeTile()..attachHostSession(session);
+    final third = _FakeTile()..attachHostSession(session);
+    session.slots.addAll([second, third]);
+    session.enabled.value = true;
+    session.focusSlot(2);
+    session.removeTile(first);
+    session.removeTile(first);
+    expect(session.page, same(second));
+    expect(session.focused, same(third));
+    expect(second.tileSlot, 0);
+    expect(third.tileSlot, 1);
+    expect(second.chatTab.value, 2);
+    expect(second.fullScreenState.value, isTrue);
+    expect(second.allowsWindowOps, isTrue);
+    expect(first.allowsWindowOps, isFalse);
+    session.removeTile(second);
+    session.removeTile(third);
+    expect(session.slots.single, same(third));
+    expect(session.isActive, isFalse);
+    expect(third.fullScreenState.value, isTrue);
+    expect(third.volumeFactor.value, 1.0);
+    second.disposeStream();
+    third.disposeStream();
+    await Future<void>.delayed(Duration.zero);
+    expect(placements(), isEmpty);
+  });
+
+  test('复合返回按宿主退出全屏、退出小窗或只关闭发起的多开窗格', () async {
+    final page = _ExitProbe();
+    PlayerActionDispatcher.back(PlayerHost.fullscreen, page, page);
+    expect(page.fullExits, 1);
+    page.smallWindowState.value = true;
+    PlayerActionDispatcher.back(PlayerHost.smallWindow, page, page);
+    expect(page.smallExits, 1);
+
+    final first = _FakeRoom();
+    final session = _FakeSession(first);
+    first.attachHostSession(session);
+    final closing = _FakeTile()..attachHostSession(session);
+    final remaining = _FakeTile()..attachHostSession(session);
+    session.slots.addAll([closing, remaining]);
+    session.enabled.value = true;
+    PlayerActionDispatcher.back(PlayerHost.tile, first, closing);
+    expect(session.slots, [first, remaining]);
+    expect(session.focused, same(first));
+    await Future<void>.delayed(Duration.zero);
+    first.disposeStream();
+    remaining.disposeStream();
+  });
+
+  test('会话销毁后拒绝异步加格，避免重新注册后无人回收', () {
+    final first = _FakeRoom();
+    final session = _FakeSession(first);
+    session.dispose();
+    expect(() => session.addRoom(Sites.allSites.values.last, 'late'), returnsNormally);
+    expect(session.slots, [first]);
+    expect(() => session.addRooms([LiveRoomTarget(site: Sites.allSites.values.last, roomId: 'late')]), returnsNormally);
+    expect(session.slots, [first]);
+  });
+
+  test('异步会话在页面退出后才回来时，不再建格或注册播放器', () {
+    final first = _FakeRoom();
+    final session = _FakeSession(first);
+    session.dispose();
+    expect(
+      () => session.addRooms([LiveRoomTarget(site: Sites.allSites.values.last, roomId: 'late')]),
+      returnsNormally,
+    );
+    expect(session.slots, [first]);
+  });
 
   test('窗口态下关掉最后一路副格：还原多开前尺寸（现有行为不变）', () async {
     final page = _FakeRoom();

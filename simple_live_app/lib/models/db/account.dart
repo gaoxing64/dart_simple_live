@@ -126,13 +126,14 @@ class Account {
 
   @override
   String toString() {
+    final maskedCredential = credential.isEmpty ? '[EMPTY]' : '[REDACTED]';
     return 'Account('
         'id: $id, '
         'siteId: $siteId, '
         'userName: $userName, '
         'avatar: $avatar, '
         'uid: $uid, '
-        'credential: $credential, '
+        'credential: $maskedCredential, '
         'isActive: $isActive, '
         'createdAt: $createdAt, '
         'updatedAt: $updatedAt, '

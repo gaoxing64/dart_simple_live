@@ -1,6 +1,7 @@
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/utils.dart';
+import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/models/db/history.dart';
 import 'package:simple_live_app/modules/mine/history/history_date_group.dart';
 import 'package:simple_live_app/services/history_service.dart';
@@ -58,7 +59,7 @@ class HistoryController extends BasePageController<History> {
       return;
     }
     final confirmed = await Utils.showAlertDialog(
-      "确定要删除「${group.title}」的 ${group.count} 条观看记录吗？",
+      "确定要删除「${group.title}」的 ${group.count.humanizedCount(locale: 'zh_CN')} 条观看记录吗？",
       title: "删除该时段记录",
     );
     if (!confirmed) {

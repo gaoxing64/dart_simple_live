@@ -42,6 +42,8 @@ class SiteSettingCard extends StatelessWidget {
             ),
             child: Text(
               logined ? "已登录" : "未登录",
+              maxLines: 1,
+              softWrap: false,
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,

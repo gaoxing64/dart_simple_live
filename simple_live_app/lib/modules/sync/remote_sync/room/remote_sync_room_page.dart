@@ -96,6 +96,22 @@ class RemoteSyncRoomPage extends GetView<RemoteSyncRoomController> {
           BottomPadding.of(context, minimum: 20),
         ),
         children: [
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: AppStyle.edgeInsetsA12,
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.tertiaryContainer.withValues(alpha: 0.55),
+              borderRadius: M3EShape.radiusLarge,
+            ),
+            child: Text(
+              "提示：远程房间同步经由第三方中转服务器传输，未启用端到端加密，仅建议同步关注、历史与屏蔽词等非账号数据。",
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onTertiaryContainer,
+                height: 1.4,
+              ),
+            ),
+          ),
           Visibility(
             visible: controller.roomId.isEmpty,
             child: SettingsCard(
@@ -179,15 +195,6 @@ class RemoteSyncRoomPage extends GetView<RemoteSyncRoomController> {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () {
                     controller.syncBlockedWord();
-                  },
-                ),
-                AppStyle.divider,
-                ListTile(
-                  leading: const Icon(Remix.account_circle_line),
-                  title: const Text("发送哔哩哔哩账号"),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    controller.syncBiliAccount();
                   },
                 ),
               ],

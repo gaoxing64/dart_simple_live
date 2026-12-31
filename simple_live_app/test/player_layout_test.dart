@@ -40,7 +40,6 @@ void main() {
         final expected = resolvePlayerActions(
           host: host,
           availableWidth: double.infinity,
-          canCloseTile: true,
           isTouch: host == PlayerHost.tile,
         );
         final slots = playerLayoutDefaultFor(host);
@@ -48,11 +47,10 @@ void main() {
         // 自己的右簇末尾（有顶栏在右上，没有在右下）。
         final topRight = [
           ..._ids(expected.topBar),
-          if (hasTopCluster(host)) PlayerActionId.more,
+          PlayerActionId.more,
         ];
         final barRight = [
           ..._ids(expected.bar.where((a) => a.rightSide)),
-          if (!hasTopCluster(host)) PlayerActionId.more,
         ];
         expect(
           slots[PlayerLayoutSlot.topLeft],
@@ -103,7 +101,7 @@ void main() {
       );
     });
 
-    test('标题与返回默认只有全屏显示；槽位也只有有顶栏的宿主才有左上角', () {
+    test('四个场景都有返回和四分区，全屏默认显示标题', () {
       expect(
         playerLayoutDefaultFor(PlayerHost.fullscreen)[PlayerLayoutSlot.topLeft],
         [PlayerActionId.back, PlayerActionId.title],
@@ -115,8 +113,7 @@ void main() {
       ]) {
         expect(
           playerLayoutDefaultFor(host)[PlayerLayoutSlot.topLeft],
-          isEmpty,
-          reason: '$host 不该默认显示标题/返回',
+          [PlayerActionId.back],
         );
       }
       expect(
@@ -130,8 +127,7 @@ void main() {
       for (final host in [PlayerHost.smallWindow, PlayerHost.tile]) {
         expect(
           playerLayoutSlotsFor(host),
-          isNot(contains(PlayerLayoutSlot.topLeft)),
-          reason: '$host 没有顶栏',
+          contains(PlayerLayoutSlot.topLeft),
         );
       }
     });
@@ -162,8 +158,7 @@ void main() {
       ]) {
         expect(
           playerLayoutAvailableFor(host),
-          isNot(contains(PlayerActionId.back)),
-          reason: '$host 没有返回键',
+          contains(PlayerActionId.back),
         );
       }
       for (final host in PlayerHost.values) {
@@ -190,7 +185,7 @@ void main() {
           PlayerLayoutSlot.topLeft,
           PlayerActionId.back,
         ),
-        isFalse,
+        isTrue,
       );
       expect(
         playerLayoutCanPlace(
@@ -203,7 +198,7 @@ void main() {
       expect(
         playerLayoutCanPlace(
           PlayerHost.tile,
-          PlayerLayoutSlot.barRight,
+          PlayerLayoutSlot.topRight,
           PlayerActionId.more,
         ),
         isTrue,
@@ -269,7 +264,7 @@ void main() {
           PlayerHost.tile,
           PlayerActionId.more,
         ),
-        PlayerLayoutSlot.barRight,
+        PlayerLayoutSlot.topRight,
       );
       expect(
         playerLayoutRecommendedSlot(
@@ -291,7 +286,7 @@ void main() {
           PlayerHost.smallWindow,
           PlayerActionId.screenshot,
         ),
-        PlayerLayoutSlot.barRight,
+        PlayerLayoutSlot.topRight,
       );
       expect(
         playerLayoutRecommendedSlot(
@@ -313,13 +308,9 @@ void main() {
       expect(
         playerLayoutAvailableFor(PlayerHost.tile),
         containsAll([
-          PlayerActionId.closeTile,
+          PlayerActionId.back,
           PlayerActionId.muteTile,
         ]),
-      );
-      expect(
-        playerLayoutAvailableFor(PlayerHost.windowed),
-        isNot(contains(PlayerActionId.closeTile)),
       );
       expect(
         playerLayoutAvailableFor(PlayerHost.windowed),
@@ -390,7 +381,6 @@ void main() {
         _ids(layout.overflow),
         containsAll([
           PlayerActionId.quality,
-          PlayerActionId.line,
           PlayerActionId.scale,
           PlayerActionId.share,
         ]),
@@ -433,8 +423,6 @@ void main() {
           PlayerLayoutSlot.topRight: [PlayerActionId.refresh],
           PlayerLayoutSlot.barLeft: [
             PlayerActionId.refresh,
-            // 窗口化没有「关闭这一路」，配置里残留也要过滤掉。
-            PlayerActionId.closeTile,
             // 换台不在窗口化，同样过滤。
             PlayerActionId.pick,
           ],
@@ -444,7 +432,6 @@ void main() {
 
       expect(_ids(layout.topBar), [PlayerActionId.refresh]);
       expect(layout.bar, isEmpty);
-      expect(_ids(layout.overflow), isNot(contains(PlayerActionId.closeTile)));
       expect(_ids(layout.overflow), isNot(contains(PlayerActionId.pick)));
     });
 
@@ -502,7 +489,7 @@ void main() {
       ]);
     });
 
-    test('返回错位、或没有全屏的宿主，直接丢弃', () {
+    test('窗口化也支持返回，但只接受左上角', () {
       final windowed = resolvePlayerActions(
         host: PlayerHost.windowed,
         availableWidth: 2000,
@@ -513,7 +500,7 @@ void main() {
           PlayerLayoutSlot.barRight: const [],
         },
       );
-      expect(windowed.topLeft, isEmpty);
+      expect(_ids(windowed.topLeft), [PlayerActionId.back]);
 
       final misplaced = resolvePlayerActions(
         host: PlayerHost.fullscreen,
@@ -615,7 +602,7 @@ void main() {
           }
           expect(
             layout.topLeft.map((a) => a.id).toList(),
-            host == PlayerHost.fullscreen ? [PlayerActionId.back, PlayerActionId.title] : isEmpty,
+            host == PlayerHost.fullscreen ? [PlayerActionId.back, PlayerActionId.title] : [PlayerActionId.back],
             reason: '$host 宽 $width 的左上角',
           );
           // 默认布局恒有「更多」；收纳/画不画由渲染层的按钮自己判。
@@ -624,7 +611,7 @@ void main() {
       }
     });
 
-    test('没有顶栏的宿主：右上那一簇并到右下，不会变成看不见的孤儿', () {
+    test('小窗按四区布局保留顶栏', () {
       final layout = resolvePlayerActions(
         host: PlayerHost.smallWindow,
         availableWidth: 2000,
@@ -638,14 +625,8 @@ void main() {
         },
       );
 
-      expect(layout.topBar, isEmpty);
-      expect(_ids(layout.bar), [
-        PlayerActionId.refresh,
-        PlayerActionId.screenshot,
-        PlayerActionId.smallWindow,
-      ]);
-      expect(layout.bar[1].rightSide, isTrue);
-      expect(layout.bar[2].rightSide, isTrue);
+      expect(_ids(layout.topBar), [PlayerActionId.screenshot, PlayerActionId.smallWindow]);
+      expect(_ids(layout.bar), [PlayerActionId.refresh]);
       expect(layout.bar.every((a) => !a.placeInTopBar), isTrue);
     });
 
@@ -658,37 +639,33 @@ void main() {
           PlayerLayoutSlot.barLeft: [
             PlayerActionId.refresh,
             PlayerActionId.screenshot,
-            PlayerActionId.danmakuToggle,
+            PlayerActionId.danmakuSettings,
           ],
           PlayerLayoutSlot.barRight: const [],
         },
       );
 
-      // 全屏的 ⋮ 归顶簇，底栏不扣那 40：100 宽先留下两颗 36，
-      // 第三颗放不下才沉进 ⋮。
       expect(layout.showMore, isTrue);
       expect(_ids(layout.bar), [
         PlayerActionId.refresh,
-        PlayerActionId.screenshot,
+        PlayerActionId.danmakuSettings,
       ]);
       expect(
         _ids(layout.overflow),
-        contains(PlayerActionId.danmakuToggle),
+        contains(PlayerActionId.screenshot),
       );
     });
 
-    test('移动端竖屏不画顶簇：顶栏的件留在底栏，⋮ 也归底栏', () {
+    test('移动端竖屏也有顶栏，清晰度收进更多', () {
       final layout = resolvePlayerActions(
         host: PlayerHost.windowed,
         availableWidth: 400,
         isVertical: true,
-        showTopCluster: false,
       );
 
-      expect(layout.topBar, isEmpty);
-      // 顶栏本来的截图/小窗留在底栏，不会被 renderer 的顶簇过滤掉。
+      expect(layout.showMore, isTrue);
       expect(
-        _ids(layout.bar),
+        _ids(layout.topBar),
         containsAll([
           PlayerActionId.screenshot,
           PlayerActionId.smallWindow,
@@ -720,12 +697,10 @@ void main() {
         PlayerHost.tile,
         playerLayoutDefaultFor(PlayerHost.windowed),
       );
-      expect(forTile[PlayerLayoutSlot.barRight], contains(PlayerActionId.more));
-      expect(forTile[PlayerLayoutSlot.topRight], isNull);
+      expect(forTile[PlayerLayoutSlot.topRight], contains(PlayerActionId.more));
       final tileLayout = resolvePlayerActions(
         host: PlayerHost.tile,
         availableWidth: 224,
-        canCloseTile: true,
         customLayout: forTile,
       );
       expect(tileLayout.showMore, isTrue);
@@ -745,7 +720,7 @@ void main() {
       // 格子专属的动作在窗口化里没有落点，投影后直接丢掉。
       expect(
         windowedLayout.bar.map((e) => e.id),
-        isNot(contains(PlayerActionId.closeTile)),
+        isNot(contains(PlayerActionId.pick)),
       );
     });
 
@@ -756,18 +731,33 @@ void main() {
         },
         exceptions: {
           PlayerHost.tile: {
-            PlayerLayoutSlot.barRight: [PlayerActionId.more],
+            PlayerLayoutSlot.topRight: [PlayerActionId.more],
           },
         },
       );
       final back = decodePlayerLayoutState(encodePlayerLayoutState(state));
       expect(back.base![PlayerLayoutSlot.barLeft], [PlayerActionId.refresh]);
-      expect(back.exceptions[PlayerHost.tile]![PlayerLayoutSlot.barRight], [
+      expect(back.exceptions[PlayerHost.tile]![PlayerLayoutSlot.topRight], [
         PlayerActionId.more,
       ]);
       expect(back.isEmpty, isFalse);
     });
 
+    test('旧版关闭、更多和全屏隐藏返回迁移，二次读取不再补回已移除按钮', () {
+      final state = decodePlayerLayoutState(
+          '{"base":{"barLeft":["refresh"]},"exceptions":{"tile":{"barRight":["closeTile","more","volume"]},"fullscreen":{"topLeft":["title"]}}}');
+      expect(state.base![PlayerLayoutSlot.topLeft], [PlayerActionId.back]);
+      final tile = state.exceptions[PlayerHost.tile]!;
+      expect(tile[PlayerLayoutSlot.topLeft], [PlayerActionId.back]);
+      expect(tile[PlayerLayoutSlot.topRight], [PlayerActionId.more]);
+      expect(tile[PlayerLayoutSlot.barRight], [PlayerActionId.volume]);
+      expect(state.exceptions[PlayerHost.fullscreen]![PlayerLayoutSlot.topLeft], [PlayerActionId.title]);
+      tile[PlayerLayoutSlot.topLeft]!.clear();
+      expect(
+          decodePlayerLayoutState(encodePlayerLayoutState(state))
+              .exceptions[PlayerHost.tile]![PlayerLayoutSlot.topLeft],
+          isEmpty);
+    });
     test('旧格式（顶层宿主表）迁移成场景例外', () {
       final back = decodePlayerLayoutState(
         encodePlayerLayout({
@@ -842,13 +832,31 @@ void main() {
   });
 
   group('覆盖表编解码', () {
+    test('v2 布局把独立弹幕开关和线路折叠到合并入口，并保留已有入口的位置', () {
+      const raw = '{"version":2,"base":{"barLeft":["refresh","danmakuToggle"],'
+          '"barRight":["quality","line"]},"exceptions":{'
+          '"tile":{"barLeft":["danmakuSettings","danmakuToggle"],"barRight":["line","volume"]},'
+          '"fullscreen":{"barRight":["quality","line","danmakuToggle","danmakuSettings"]}}}';
+      final state = decodePlayerLayoutState(raw);
+      expect(state.base![PlayerLayoutSlot.barLeft], [PlayerActionId.refresh, PlayerActionId.danmakuSettings]);
+      expect(state.base![PlayerLayoutSlot.barRight], [PlayerActionId.quality]);
+      expect(state.exceptions[PlayerHost.tile]![PlayerLayoutSlot.barLeft], [PlayerActionId.danmakuSettings]);
+      expect(state.exceptions[PlayerHost.tile]![PlayerLayoutSlot.barRight],
+          [PlayerActionId.quality, PlayerActionId.volume]);
+      expect(
+        state.exceptions[PlayerHost.fullscreen]![PlayerLayoutSlot.barRight],
+        [PlayerActionId.quality, PlayerActionId.danmakuSettings],
+      );
+      expect(encodePlayerLayoutState(state), contains('"version":3'));
+    });
+
     test('只写改过的宿主，读回逐项一致', () {
       final overrides = {
         PlayerHost.windowed: {
           PlayerLayoutSlot.topRight: [PlayerActionId.screenshot],
           PlayerLayoutSlot.barLeft: [
             PlayerActionId.refresh,
-            PlayerActionId.danmakuToggle,
+            PlayerActionId.danmakuSettings,
           ],
         },
       };
@@ -995,12 +1003,12 @@ void main() {
       settings.setPlayerLayoutSlot(
         PlayerHost.windowed,
         PlayerLayoutSlot.barLeft,
-        [PlayerActionId.danmakuToggle],
+        [PlayerActionId.danmakuSettings],
       );
       settings.setPlayerLayoutSlot(
         PlayerHost.windowed,
         PlayerLayoutSlot.barRight,
-        [PlayerActionId.danmakuToggle],
+        [PlayerActionId.danmakuSettings],
       );
 
       expect(
@@ -1008,14 +1016,14 @@ void main() {
           PlayerHost.windowed,
           PlayerLayoutSlot.barRight,
         ),
-        [PlayerActionId.danmakuToggle],
+        [PlayerActionId.danmakuSettings],
       );
       expect(
         settings.playerLayoutSlot(
           PlayerHost.windowed,
           PlayerLayoutSlot.barLeft,
         ),
-        isNot(contains(PlayerActionId.danmakuToggle)),
+        isNot(contains(PlayerActionId.danmakuSettings)),
       );
     });
 
@@ -1024,7 +1032,6 @@ void main() {
         PlayerLayoutSlot.topLeft: [
           PlayerActionId.title,
           PlayerActionId.screenshot,
-          // 窗口化没有返回键，配置里残留也要过滤掉。
           PlayerActionId.back,
         ],
         PlayerLayoutSlot.topRight: [
@@ -1044,7 +1051,7 @@ void main() {
 
       expect(
         settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.topLeft),
-        [PlayerActionId.title],
+        [PlayerActionId.title, PlayerActionId.back],
       );
       expect(
         settings.playerLayoutSlot(PlayerHost.windowed, PlayerLayoutSlot.topRight),
@@ -1223,7 +1230,7 @@ void main() {
       });
       final layout = settings.playerLayoutOverrideFor(PlayerHost.tile)!;
       expect(layout[PlayerLayoutSlot.barRight], isNotNull);
-      expect(layout[PlayerLayoutSlot.topRight], isNull);
+      expect(layout[PlayerLayoutSlot.topRight], isEmpty);
       expect(layout[PlayerLayoutSlot.barLeft], [PlayerActionId.copyUrl]);
     });
 

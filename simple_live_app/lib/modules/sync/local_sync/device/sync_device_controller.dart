@@ -5,7 +5,7 @@ import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/utils.dart';
-import 'package:simple_live_app/models/db/account.dart';
+import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/models/sync_client_info_model.dart';
 import 'package:simple_live_app/requests/sync_client_request.dart';
 import 'package:simple_live_app/services/db_service.dart';
@@ -19,13 +19,12 @@ class SyncDeviceController extends BaseController {
   SyncClientRequest request = SyncClientRequest();
 
   Future<bool> showOverlayDialog() async {
-    var overlay = await Utils.showAlertDialog(
+    return await Utils.showAlertDialog(
       "是否覆盖远端数据？",
       title: "数据覆盖",
       confirm: "覆盖",
       cancel: "不覆盖",
     );
-    return overlay;
   }
 
   void syncFollowAndTag() async {
@@ -37,12 +36,11 @@ class SyncDeviceController extends BaseController {
       var data = json.encode(users.map((e) => e.toJson()).toList());
       var dataT = json.encode(tags.map((e) => e.toJson()).toList());
       await request.syncFollow(client, data, overlay: overlay);
-      // 标签和关注必须同时同步
       await request.syncTag(client, dataT, overlay: overlay);
       SmartDialog.showToast("已同步关注列表和分组");
     } catch (e) {
-      SmartDialog.showToast("同步失败:$e");
-      Log.logPrint(e);
+      SmartDialog.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
+      Log.logPrint(LogSanitizer.sanitizeError(e));
     } finally {
       SmartDialog.dismiss();
     }
@@ -57,8 +55,8 @@ class SyncDeviceController extends BaseController {
       await request.syncHistory(client, data, overlay: overlay);
       SmartDialog.showToast("已同步历史记录");
     } catch (e) {
-      SmartDialog.showToast("同步失败:$e");
-      Log.logPrint(e);
+      SmartDialog.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
+      Log.logPrint(LogSanitizer.sanitizeError(e));
     } finally {
       SmartDialog.dismiss();
     }
@@ -73,8 +71,8 @@ class SyncDeviceController extends BaseController {
       await request.syncBlockedWord(client, data, overlay: overlay);
       SmartDialog.showToast("已同步屏蔽词");
     } catch (e) {
-      SmartDialog.showToast("同步失败:$e");
-      Log.logPrint(e);
+      SmartDialog.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
+      Log.logPrint(LogSanitizer.sanitizeError(e));
     } finally {
       SmartDialog.dismiss();
     }
@@ -83,18 +81,25 @@ class SyncDeviceController extends BaseController {
   // 通用平台账号同步
   void syncAccount({required String siteId}) async {
     try {
-      Account account = PlatformService.instance.accountList.firstWhere((ac) => ac.siteId == siteId);
-      if (account.credential.isEmpty) {
+      final account = PlatformService.instance.accountList.where((ac) => ac.siteId == siteId).firstOrNull;
+      if (account == null || !PlatformService.hasConfiguredCookie(account.credential)) {
         SmartDialog.showToast("未登录$siteId");
         return;
       }
+      final confirmed = await Utils.showAlertDialog(
+        "局域网同步使用明文 HTTP 传输，请确认当前网络环境可信，且目标设备为你本人持有。",
+        title: "发送 $siteId 账号凭证",
+        confirm: "确认发送",
+      );
+      if (!confirmed) {
+        return;
+      }
       SmartDialog.showLoading(msg: "同步中...");
-
       await request.syncAccount(client, account);
       SmartDialog.showToast("已同步$siteId账号");
     } catch (e) {
-      SmartDialog.showToast("同步失败:$e");
-      Log.logPrint(e);
+      SmartDialog.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
+      Log.logPrint(LogSanitizer.sanitizeError(e));
     } finally {
       SmartDialog.dismiss();
     }

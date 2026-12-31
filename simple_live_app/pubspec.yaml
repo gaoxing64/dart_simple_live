@@ -1,10 +1,10 @@
 name: simple_live_app
-version: 2.0.1+20001
+version: 2.0.4+20004
 publish_to: none
 description: "Golive APP"
 environment: 
   sdk: '>=3.0.5 <4.0.0'
-  flutter: 3.50.2
+  flutter: 3.50.4
 
 dependencies: 
   flutter: 
@@ -88,6 +88,7 @@ dependencies:
       url: https://github.com/guide-inc-org/guide-flutter_inappwebview.git
       path: flutter_inappwebview
       ref: sbi_fx_pc/v6.2.0-beta.3
+  webkit_webview: ^0.1.1
   connectivity_plus: ^7.0.0 # 网络状态
   qr_code_scanner_plus: ^2.0.14 # 二维码扫描
 
@@ -103,17 +104,17 @@ dependencies:
   media_kit:
     git:
       url: https://github.com/gaoxing64/media-kit.git
-      ref: e254e8e46b4ec553e67c8938ee6376d95bd405d6
+      ref: ce89f7fc18752163661a26231f3e8a75c8d67dae
       path: ./media_kit
   media_kit_video:
     git:
       url: https://github.com/gaoxing64/media-kit.git
-      ref: e254e8e46b4ec553e67c8938ee6376d95bd405d6
+      ref: ce89f7fc18752163661a26231f3e8a75c8d67dae
       path: ./media_kit_video
   media_kit_libs_video:
     git:
       url: https://github.com/gaoxing64/media-kit.git
-      ref: e254e8e46b4ec553e67c8938ee6376d95bd405d6
+      ref: ce89f7fc18752163661a26231f3e8a75c8d67dae
       path: ./libs/universal/media_kit_libs_video
 
   # 系统媒体控制（锁定版本：依赖 AudioHandler 运行在主 isolate 且不自动管理 AudioSession）
@@ -127,7 +128,12 @@ dependencies:
       ref: ef8d0db373f5cf193f7679ef2f2bb12bc6e921ba
   # Linux MPRIS
   audio_service_mpris: 1.0.0-beta.2
-
+  haptic_feedback: ^1.0.0
+  image_fade: ^0.6.2
+  flutter_slidable: ^5.2.0
+  pub_semver: ^2.2.1
+  flutter_secure_storage: ^10.3.4
+  cryptography: ^2.9.0
 dependency_overrides:
   get:
     git:
@@ -137,27 +143,27 @@ dependency_overrides:
   media_kit_libs_linux:
     git:
       url: https://github.com/gaoxing64/media-kit.git
-      ref: e254e8e46b4ec553e67c8938ee6376d95bd405d6
+      ref: ce89f7fc18752163661a26231f3e8a75c8d67dae
       path: ./libs/linux/media_kit_libs_linux
   media_kit_libs_ios_video:
     git:
       url: https://github.com/gaoxing64/media-kit.git
-      ref: e254e8e46b4ec553e67c8938ee6376d95bd405d6
+      ref: ce89f7fc18752163661a26231f3e8a75c8d67dae
       path: ./libs/ios/media_kit_libs_ios_video
   media_kit_libs_android_video:
     git:
       url: https://github.com/gaoxing64/media-kit.git
-      ref: e254e8e46b4ec553e67c8938ee6376d95bd405d6
+      ref: ce89f7fc18752163661a26231f3e8a75c8d67dae
       path: ./libs/android/media_kit_libs_android_video
   media_kit_libs_windows_video:
     git:
       url: https://github.com/gaoxing64/media-kit.git
-      ref: e254e8e46b4ec553e67c8938ee6376d95bd405d6
+      ref: ce89f7fc18752163661a26231f3e8a75c8d67dae
       path: ./libs/windows/media_kit_libs_windows_video
   media_kit_libs_macos_video:
     git:
       url: https://github.com/gaoxing64/media-kit.git
-      ref: e254e8e46b4ec553e67c8938ee6376d95bd405d6
+      ref: ce89f7fc18752163661a26231f3e8a75c8d67dae
       path: ./libs/macos/media_kit_libs_macos_video
 
 dev_dependencies:
@@ -167,8 +173,6 @@ dev_dependencies:
   hive_ce_generator: ^1.11.2
   flutter_launcher_icons: ^0.14.4
   flutter_test: 
-    sdk: flutter
-  integration_test:
     sdk: flutter
 
 flutter_launcher_icons:

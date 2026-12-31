@@ -1,4 +1,6 @@
+import 'package:intl/intl.dart';
 import 'package:simple_live_app/models/db/history.dart';
+import 'package:simple_live_app/app/ui_essentials.dart';
 
 /// 观看记录分组的时间粒度。
 ///
@@ -46,19 +48,7 @@ class HistoryDateGroup {
   int get count => items.length;
 }
 
-const List<String> _kChineseWeekdays = <String>[
-  '周一',
-  '周二',
-  '周三',
-  '周四',
-  '周五',
-  '周六',
-  '周日',
-];
-
 String _pad2(int value) => value.toString().padLeft(2, '0');
-
-String _weekdayLabel(DateTime date) => _kChineseWeekdays[date.weekday - 1];
 
 /// 按本地自然日与自然月将观看记录分组。
 ///
@@ -86,8 +76,7 @@ List<HistoryDateGroup> groupHistoriesByDate(
     final itemDayUtc = DateTime.utc(localTime.year, localTime.month, localTime.day);
     final dayDiff = todayUtc.difference(itemDayUtc).inDays;
     final sameYear = localTime.year == localNow.year;
-    final weekday = _weekdayLabel(localTime);
-    final shortDate = '${localTime.month}月${localTime.day}日';
+    final weekdayDate = localTime.formattedWeekdayDate();
 
     late final String key;
     late final String title;
@@ -98,7 +87,7 @@ List<HistoryDateGroup> groupHistoriesByDate(
 
     if (dayDiff >= dailyThresholdDays) {
       key = 'month_${localTime.year}-${_pad2(localTime.month)}';
-      title = sameYear ? '${localTime.month}月' : '${localTime.year}年${localTime.month}月';
+      title = sameYear ? localTime.formattedMonth() : localTime.formattedYearMonth();
       chipLabel = title;
       granularity = HistoryGroupGranularity.month;
     } else {
@@ -106,20 +95,20 @@ List<HistoryDateGroup> groupHistoriesByDate(
       granularity = HistoryGroupGranularity.day;
       if (dayDiff == 0) {
         title = '今天';
-        subtitle = '$shortDate $weekday';
+        subtitle = weekdayDate;
         chipLabel = '今天';
         isToday = true;
       } else if (dayDiff == 1) {
         title = '昨天';
-        subtitle = '$shortDate $weekday';
+        subtitle = weekdayDate;
         chipLabel = '昨天';
       } else if (dayDiff == 2) {
         title = '前天';
-        subtitle = '$shortDate $weekday';
+        subtitle = weekdayDate;
         chipLabel = '前天';
       } else {
-        title = sameYear ? shortDate : '${localTime.year}年$shortDate';
-        subtitle = weekday;
+        title = sameYear ? localTime.formattedShortDate() : localTime.formattedDate();
+        subtitle = DateFormat('EEEE', 'zh_CN').format(localTime);
         chipLabel = title;
       }
     }
@@ -149,10 +138,9 @@ String formatHistoryCardTime(
   HistoryGroupGranularity granularity,
 ) {
   final local = updateTime.toLocal();
-  final hhmm = '${_pad2(local.hour)}:${_pad2(local.minute)}';
   return switch (granularity) {
-    HistoryGroupGranularity.day => hhmm,
-    HistoryGroupGranularity.month => '${local.month}月${local.day}日 $hhmm',
+    HistoryGroupGranularity.day => local.formattedTime,
+    HistoryGroupGranularity.month => local.formattedShortDateTime(),
   };
 }
 

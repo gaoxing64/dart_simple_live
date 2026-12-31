@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
 
 class _MenuCheckController<T> extends GetxController {
@@ -70,7 +71,7 @@ class SettingsMenuCheck<T> extends StatelessWidget {
         children: [
           if (displayItemsCount > 0)
             Text(
-              '$displaySelectedCount/$displayItemsCount',
+              '${displaySelectedCount.humanizedCount(locale: 'zh_CN')}/${displayItemsCount.humanizedCount(locale: 'zh_CN')}',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: scheme.onSurfaceVariant,
                 fontFeatures: kTabularFigures,

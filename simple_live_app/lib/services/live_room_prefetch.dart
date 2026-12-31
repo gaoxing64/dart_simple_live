@@ -1,4 +1,5 @@
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:livecore/livecore.dart';
 
@@ -188,11 +189,31 @@ class LiveRoomPrefetch {
       putPlayUrl(site.id, roomId, quality.quality, play);
     } catch (e) {
       // 预取失败只影响「下次切台能不能命中缓存」，一律静默。
-      Log.logPrint(e);
+      Log.logPrint(LogSanitizer.sanitizeError(e));
     } finally {
       _inflightRooms.remove(roomKey);
       _busySites.remove(site.id);
     }
+  }
+
+  /// 使指定房间的详情、清晰度与全部档位直链缓存立即失效（用于手动强制刷新）。
+  static void invalidate(String siteId, String roomId) {
+    if (roomId.isEmpty) {
+      return;
+    }
+    final prefix = _key(siteId, roomId);
+    _meta.remove(prefix);
+    _live.removeWhere((key, _) => key.startsWith('$prefix#'));
+  }
+
+  /// 使指定平台的全部预取缓存立即失效（用于账号或 Cookie 变更后避免命中旧登录态数据）。
+  static void invalidateSite(String siteId) {
+    if (siteId.isEmpty) {
+      return;
+    }
+    final prefix = '$siteId/';
+    _meta.removeWhere((key, _) => key.startsWith(prefix));
+    _live.removeWhere((key, _) => key.startsWith(prefix));
   }
 
   /// 清理过期条目。

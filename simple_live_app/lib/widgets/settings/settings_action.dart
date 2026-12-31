@@ -40,6 +40,9 @@ class SettingsAction extends StatelessWidget {
           if (value != null)
             Text(
               value!,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
             ),
           AppStyle.hGap4,

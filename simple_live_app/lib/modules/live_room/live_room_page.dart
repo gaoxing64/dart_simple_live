@@ -1,6 +1,10 @@
+import 'package:simple_live_app/modules/live_room/multi_play/multi_play_session.dart';
+
+import 'dart:async';
 import 'dart:io';
 
 import 'package:floating/floating.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:lottie/lottie.dart';
@@ -10,6 +14,7 @@ import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/sites.dart';
+import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/modules/live_room/chat_emoticon_span.dart';
@@ -18,11 +23,18 @@ import 'package:simple_live_app/modules/live_room/multi_play/multi_play_grid.dar
 import 'package:simple_live_app/models/layout/multi_play_layout.dart';
 import 'package:simple_live_app/modules/live_room/multi_play/multi_play_selection.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_bar.dart';
+import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controls.dart';
 import 'package:simple_live_app/modules/live_room/player/player_fit.dart';
 import 'package:simple_live_app/modules/live_room/player/player_shortcuts.dart';
+import 'package:simple_live_app/modules/live_room/player/recording_ui.dart';
 import 'package:simple_live_app/models/layout/sidebar_layout.dart';
 import 'package:simple_live_app/services/follow_service.dart';
+import 'package:simple_live_app/services/recording/recording_service.dart';
+import 'package:simple_live_app/services/translation/chat_translation_filter.dart';
+import 'package:simple_live_app/services/translation/chat_translation_models.dart';
+import 'package:simple_live_app/services/translation/chat_translation_service.dart';
+import 'package:simple_live_app/widgets/context_menu.dart';
 import 'package:simple_live_app/widgets/desktop_refresh_button.dart';
 import 'package:simple_live_app/widgets/follow_user_item.dart';
 import 'package:simple_live_app/widgets/keep_alive_wrapper.dart';
@@ -31,14 +43,29 @@ import 'package:simple_live_app/widgets/net_image.dart';
 import 'package:simple_live_app/widgets/settings/m3e_segmented_group.dart';
 import 'package:simple_live_app/widgets/settings/settings_action.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
+import 'package:simple_live_app/widgets/settings/settings_menu.dart';
 import 'package:simple_live_app/widgets/settings/settings_number.dart';
 import 'package:simple_live_app/widgets/settings/settings_section_header.dart';
 import 'package:simple_live_app/widgets/settings/settings_switch.dart';
 import 'package:simple_live_app/widgets/superchat_card.dart';
 import 'package:livecore/livecore.dart';
 
+class LiveRoomRoute extends GetView<LiveRoomSessionController> {
+  const LiveRoomRoute({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final session = controller.session;
+    return Obx(() => LiveRoomPage(primary: session.page));
+  }
+}
+
 class LiveRoomPage extends GetView<LiveRoomController> {
-  const LiveRoomPage({super.key});
+  const LiveRoomPage({super.key, this.primary});
+  final LiveRoomController? primary;
+
+  @override
+  LiveRoomController get controller => primary ?? super.controller;
 
   /// 底栏按钮的文字样式。
   ///
@@ -50,106 +77,120 @@ class LiveRoomPage extends GetView<LiveRoomController> {
 
   @override
   Widget build(BuildContext context) {
-    final page = Obx(
-      () {
-        if (controller.loadError.value) {
-          final scheme = Theme.of(context).colorScheme;
-          return Scaffold(
-            appBar: AppBar(
-              title: const Text("直播间加载失败"),
-            ),
-            body: Center(
-              child: Padding(
-                padding: AppStyle.edgeInsetsA20,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: Container(
-                    padding: AppStyle.edgeInsetsA24,
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerLow,
-                      borderRadius: M3EShape.radiusExtraLarge,
-                      border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.45)),
+    final page = Obx(() {
+      if (!controller.multiPlay.isActive && controller.loadError.value) {
+        final scheme = Theme.of(context).colorScheme;
+        return Scaffold(
+          appBar: AppBar(title: const Text("直播间加载失败")),
+          body: Center(
+            child: Padding(
+              padding: AppStyle.edgeInsetsA20,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Container(
+                  padding: AppStyle.edgeInsetsA24,
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerLow,
+                    borderRadius: M3EShape.radiusExtraLarge,
+                    border: Border.all(
+                      color: scheme.outlineVariant.withValues(alpha: 0.45),
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        LottieBuilder.asset(
-                          'assets/lotties/error.json',
-                          height: 140,
-                          repeat: false,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      LottieBuilder.asset(
+                        'assets/lotties/error.json',
+                        height: 140,
+                        repeat: false,
+                      ),
+                      Text(
+                        "直播间加载失败",
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      AppStyle.vGap4,
+                      Text(
+                        controller.errorMessage ?? "未知错误",
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurfaceVariant,
                         ),
-                        Text(
-                          "直播间加载失败",
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      AppStyle.vGap4,
+                      Text(
+                        "${controller.rxSite.value.id} · ${controller.rxRoomId.value}",
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurfaceVariant,
+                          fontFeatures: kTabularFigures,
                         ),
-                        AppStyle.vGap4,
-                        Text(
-                          controller.error?.toString() ?? "未知错误",
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-                        ),
-                        AppStyle.vGap4,
-                        Text(
-                          "${controller.rxSite.value.id} · ${controller.rxRoomId.value}",
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: scheme.onSurfaceVariant,
-                            fontFeatures: kTabularFigures,
+                      ),
+                      AppStyle.vGap16,
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          FilledButton.tonalIcon(
+                            onPressed: controller.copyErrorDetail,
+                            icon: const Icon(Remix.file_copy_line, size: 18),
+                            label: const Text(
+                              "复制信息",
+                              maxLines: 1,
+                              softWrap: false,
+                            ),
                           ),
-                        ),
-                        AppStyle.vGap16,
-                        Wrap(
-                          spacing: 12,
-                          runSpacing: 8,
-                          alignment: WrapAlignment.center,
-                          children: [
-                            FilledButton.tonalIcon(
-                              onPressed: controller.copyErrorDetail,
-                              icon: const Icon(Remix.file_copy_line, size: 18),
-                              label: const Text("复制信息"),
+                          FilledButton.icon(
+                            onPressed: controller.refreshRoom,
+                            icon: const Icon(Remix.refresh_line, size: 18),
+                            label: const Text(
+                              "刷新",
+                              maxLines: 1,
+                              softWrap: false,
                             ),
-                            FilledButton.icon(
-                              onPressed: controller.refreshRoom,
-                              icon: const Icon(Remix.refresh_line, size: 18),
-                              label: const Text("刷新"),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
-          );
-        }
-        if (controller.fullScreenState.value) {
-          return PopScope(
-            canPop: false,
-            onPopInvokedWithResult: (e, r) {
-              controller.exitFull();
-            },
-            child: Scaffold(
-              body: buildLiveRoomVideoArea(),
-            ),
-          );
-        } else {
-          return buildPageUI();
-        }
-      },
-    );
+          ),
+        );
+      }
+      if (controller.fullScreenState.value) {
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (e, r) {
+            if (SmartDialog.checkExist(
+              dialogTypes: const {SmartAllDialogType.custom},
+            )) {
+              unawaited(Utils.hideRightDialogAsync());
+              return;
+            }
+            controller.exitFull();
+          },
+          child: Scaffold(body: buildLiveRoomVideoArea()),
+        );
+      } else {
+        return buildPageUI();
+      }
+    });
     if (!Platform.isAndroid) {
       return page;
     }
-    return PiPSwitcher(
-      floating: controller.pip,
-      childWhenDisabled: page,
-      childWhenEnabled: buildMediaPlayer(),
+    return StreamBuilder<PiPStatus>(
+      stream: controller.pip.pipStatusStream,
+      initialData: PiPStatus.disabled,
+      builder: (context, snapshot) =>
+          snapshot.data == PiPStatus.enabled ? buildMediaPlayer(systemManagedControls: true) : page,
     );
   }
 
@@ -170,37 +211,61 @@ class LiveRoomPage extends GetView<LiveRoomController> {
   /// 悬浮聊天按钮 + 底部抽屉那套容器，页面净增 300 余行、同一份「资料表 + 四
   /// 个Tab」被写了两遍。移动端本来就有侧栏内容的可复用形态，抽屉是重复发明。
   Widget buildPageUI() {
-    final page = OrientationBuilder(
-      builder: (context, orientation) {
-        return Scaffold(
-          appBar: AppBar(
-            title: Obx(
-              () => Text(room.detail.value?.title ?? "直播间"),
+    final page = PrimaryScrollController(
+      controller: controller.scrollController,
+      child: OrientationBuilder(
+        builder: (context, orientation) {
+          return Scaffold(
+            appBar: AppBar(
+              title: Obx(() => Text(room.detail.value?.title ?? "直播间")),
+              actions: buildAppbarActions(orientation: orientation),
             ),
-            actions: buildAppbarActions(
-              // 竖屏没有右侧面板，收起/展开无从谈起；横屏才给这颗开关。
-              showChatToggle: orientation == Orientation.landscape,
+            body: PrimaryScrollController.none(
+              child: orientation == Orientation.portrait ? buildPhoneUI(context) : buildTabletUI(context),
             ),
-          ),
-          body: orientation == Orientation.portrait ? buildPhoneUI(context) : buildTabletUI(context),
-        );
-      },
+          );
+        },
+      ),
     );
-    // 多开时返回键的第一段只关掉其余几路，再按一次才离开直播间：
-    // 一次 ESC 就把四路连播放器一起毁掉，代价比单画面大得多。
-    return Obx(
-      () => controller.multiPlay.isActive
-          ? PopScope(
-              canPop: false,
-              onPopInvokedWithResult: (didPop, result) {
-                if (didPop) {
-                  return;
+    // 多开时返回键的第一段只关掉其余几路（若含录制格先确认）；
+    // 单画面录制中返回也需先确认是否停止并保存。
+    return Builder(
+      builder: (context) => Obx(() {
+        final multiActive = controller.multiPlay.isActive;
+        final rec = Get.isRegistered<RecordingService>() ? RecordingService.instance : null;
+        final singleRecording = !multiActive && rec != null && rec.snapshot.value.isRecordingTile(controller.tileId);
+        if (!multiActive && !singleRecording) {
+          return page;
+        }
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, result) {
+            if (didPop) {
+              return;
+            }
+            if (SmartDialog.checkExist(
+              dialogTypes: const {SmartAllDialogType.custom},
+            )) {
+              unawaited(Utils.hideRightDialogAsync());
+              return;
+            }
+            if (multiActive) {
+              controller.multiPlay.confirmAndCloseAllTiles();
+            } else {
+              controller
+                  .confirmStopRecordingIfActive(
+                reasonHint: '退出直播间前需要停止录制并保存当前分段。',
+              )
+                  .then((ok) {
+                if (ok && context.mounted) {
+                  Navigator.of(context).pop();
                 }
-                controller.multiPlay.closeAllTiles();
-              },
-              child: page,
-            )
-          : page,
+              });
+            }
+          },
+          child: page,
+        );
+      }),
     );
   }
 
@@ -213,59 +278,66 @@ class LiveRoomPage extends GetView<LiveRoomController> {
   /// 三、四路会按两格的高度硬排，每格都低于下限而被折叠。
   Widget buildPhoneUI(BuildContext context) {
     final multiPlay = controller.multiPlay;
-    return Obx(() {
-      final active = multiPlay.isActive;
-      final size = MediaQuery.sizeOf(context);
-      // 单画面：16/9 条带。多开：按格数定高，夹不出来（屏太矮）时退回 16/9 ——
-      // 此时网格会被引擎折成 1 格，比硬排几格各自低于下限要好。
-      final videoHeight = !active
-          ? null
-          : (resolvePortraitVideoHeight(
-                screenW: size.width,
-                screenH: size.height,
-                rows: multiPlay.slots.length,
-              ) ??
-              size.width * 9 / 16);
+    return Column(
+      children: [
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, stageConstraints) {
+              return Obx(() {
+                final active = multiPlay.isActive;
+                final chatVisible = controller.sidebarVisible.value;
+                final size = MediaQuery.sizeOf(context);
+                final stageHeight = stageConstraints.maxHeight;
+                // 单画面：16/9 条带。多开：按格数定高，夹不出来（屏太矮）时退回 16/9 ——
+                // 此时网格会被引擎折成 1 格，比硬排几格各自低于下限要好。
+                final desiredVideoHeight = !active
+                    ? stageConstraints.maxWidth * 9 / 16
+                    : (resolvePortraitVideoHeight(
+                          screenW: size.width,
+                          screenH: size.height,
+                          rows: multiPlay.slots.length,
+                        ) ??
+                        stageConstraints.maxWidth * 9 / 16);
+                final expandedVideoHeight = desiredVideoHeight.clamp(0.0, stageHeight).toDouble();
+                final expandedChatHeight = (stageHeight - expandedVideoHeight).clamp(0.0, stageHeight).toDouble();
 
-      final video = videoHeight == null
-          ? AspectRatio(
-              aspectRatio: 16 / 9,
-              child: buildLiveRoomVideoArea(),
-            )
-          : SizedBox(
-              height: videoHeight,
-              child: buildLiveRoomVideoArea(),
-            );
-      final double videoAreaHeight = videoHeight ?? size.width * 9 / 16;
-
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          Column(
-            children: [
-              video,
-              // 侧栏与竖屏共用同一列（`Expanded` 给它有界高度——`buildMessageArea`
-              // 内部是Expanded，套进无界高度会直接抛错）。
-              Expanded(child: buildChatColumn(context)),
-              buildBottomActions(context),
-            ],
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Column(
+                      children: [
+                        Expanded(child: buildLiveRoomVideoArea()),
+                        CollapsiblePanel(
+                          axis: Axis.vertical,
+                          visible: chatVisible,
+                          extent: expandedChatHeight,
+                          child: buildChatColumn(context),
+                        ),
+                      ],
+                    ),
+                    // 窄屏竖屏非全屏时 OSD 不放在视频区里：通栏表单一进 16:9 条带就会
+                    // 把整块画面盖住。聊天展开时下移到视频下沿，只盖聊天区；收起后
+                    // 放开至 0（面板自身贴底），避免矮竖屏窗口下高度受限。
+                    // 多开保持原样（格子没有完整播放控件，页面也不替它出 OSD）。
+                    if (!active)
+                      Positioned.fill(
+                        top: chatVisible ? expandedVideoHeight : 0,
+                        child: SafeArea(
+                          top: false,
+                          left: false,
+                          right: false,
+                          child: buildPageOsdOverlay(context, controller),
+                        ),
+                      ),
+                  ],
+                );
+              });
+            },
           ),
-          // 窄屏竖屏非全屏时 OSD 不放在视频区里：通栏表单一进 16:9 条带就会
-          // 把整块画面盖住。下移到视频下沿，只盖聊天区；全屏/宽屏仍走视频内浮层。
-          // 多开保持原样（格子没有完整播放控件，页面也不替它出 OSD）。
-          if (!active)
-            Positioned.fill(
-              top: videoAreaHeight,
-              child: SafeArea(
-                top: false,
-                left: false,
-                right: false,
-                child: buildPageOsdOverlay(context, controller),
-              ),
-            ),
-        ],
-      );
-    });
+        ),
+        buildBottomActions(context),
+      ],
+    );
   }
 
   /// 横屏骨架：左视频、右聊天栏。侧栏宽度可拖拽（约束见 [sidebar_layout]），
@@ -296,13 +368,14 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                   children: [
                     Row(
                       children: [
-                        Expanded(
-                          child: buildLiveRoomVideoArea(),
-                        ),
+                        Expanded(child: buildLiveRoomVideoArea()),
                         CollapsibleSidebar(
                           visible: sidebarVisible,
                           width: sidebarWidth,
-                          child: buildChatColumn(context),
+                          child: SettingsNumberSliderScope(
+                            inline: true,
+                            child: buildChatColumn(context),
+                          ),
                         ),
                       ],
                     ),
@@ -351,23 +424,20 @@ class LiveRoomPage extends GetView<LiveRoomController> {
       decoration: BoxDecoration(
         color: scheme.surfaceContainer,
         border: Border(
-          top: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: 0.45),
-          ),
+          top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.45)),
         ),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6).copyWith(
-        bottom: AppStyle.bottomBarHeightOf(context) + 6,
-      ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 6,
+      ).copyWith(bottom: AppStyle.bottomBarHeightOf(context) + 6),
       child: Row(
         children: [
           TextButton.icon(
-            style: TextButton.styleFrom(
-              textStyle: _toolbarTextStyle,
-            ),
+            style: TextButton.styleFrom(textStyle: _toolbarTextStyle),
             onPressed: () => room.refreshRoom(),
             icon: const Icon(Remix.refresh_line),
-            label: const Text("刷新"),
+            label: const Text("刷新", maxLines: 1, softWrap: false),
           ),
           AppStyle.hGap8,
           Obx(
@@ -383,18 +453,16 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                       room.removeFollowUser();
                     },
                     icon: Icon(Remix.heart_fill, color: scheme.primary),
-                    label: const Text("取消关注"),
+                    label: const Text("取消关注", maxLines: 1, softWrap: false),
                   )
                 : FilledButton.tonalIcon(
-                    style: FilledButton.styleFrom(
-                      textStyle: _toolbarTextStyle,
-                    ),
+                    style: FilledButton.styleFrom(textStyle: _toolbarTextStyle),
                     onPressed: () {
                       M3EHaptics.light();
                       room.followUser();
                     },
                     icon: const Icon(Remix.heart_line),
-                    label: const Text("关注"),
+                    label: const Text("关注", maxLines: 1, softWrap: false),
                   ),
           ),
           const Expanded(child: Center()),
@@ -408,29 +476,23 @@ class LiveRoomPage extends GetView<LiveRoomController> {
   List<Widget> _buildTabletRightActions() {
     return [
       TextButton.icon(
-        style: TextButton.styleFrom(
-          textStyle: _toolbarTextStyle,
-        ),
+        style: TextButton.styleFrom(textStyle: _toolbarTextStyle),
         onPressed: () => room.share(),
         icon: const Icon(Remix.share_line),
-        label: const Text("分享"),
+        label: const Text("分享", maxLines: 1, softWrap: false),
       ),
       (Platform.isWindows || Platform.isLinux)
           ? TextButton.icon(
-              style: TextButton.styleFrom(
-                textStyle: _toolbarTextStyle,
-              ),
+              style: TextButton.styleFrom(textStyle: _toolbarTextStyle),
               onPressed: () => room.visitWebLive(),
               icon: const Icon(Remix.chrome_fill),
-              label: const Text("浏览器打开"),
+              label: const Text("浏览器打开", maxLines: 1, softWrap: false),
             )
           : TextButton.icon(
-              style: TextButton.styleFrom(
-                textStyle: _toolbarTextStyle,
-              ),
+              style: TextButton.styleFrom(textStyle: _toolbarTextStyle),
               onPressed: () => room.copyUrl(),
               icon: const Icon(Remix.file_copy_line),
-              label: const Text("复制链接"),
+              label: const Text("复制链接", maxLines: 1, softWrap: false),
             ),
     ];
   }
@@ -460,7 +522,10 @@ class LiveRoomPage extends GetView<LiveRoomController> {
               width: 18,
               height: 18,
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: scheme.primary, shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: scheme.primary,
+                shape: BoxShape.circle,
+              ),
               child: Text(
                 "${slot + 1}",
                 style: TextStyle(
@@ -490,7 +555,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
     });
   }
 
-  Widget buildMediaPlayer() {
+  Widget buildMediaPlayer({bool systemManagedControls = false}) {
     // 读本格**有效**的画面尺寸（按格覆盖优先，否则全局）：`updateScaleMode()`、
     // `MultiPlaySession.tileAspect()` 用的都是有效值，这里若读全局，三方就各说各话——
     // 带着按格覆盖进单画面时，`Video` 的初始参数会静默把画面翻回全局档（下次重建生效）。
@@ -502,9 +567,11 @@ class LiveRoomPage extends GetView<LiveRoomController> {
           controller: controller.videoController,
           pauseUponEnteringBackgroundMode: controller.pauseOnBackground,
           resumeUponEnteringForegroundMode: controller.pauseOnBackground,
-          controls: (state) {
-            return playerControls(state, controller);
-          },
+          controls: (state) => playerVideoControls(
+            state,
+            controller,
+            systemManagedControls: systemManagedControls,
+          ),
           aspectRatio: fit.aspectRatio,
           fit: fit.fit,
           // 自己实现
@@ -527,6 +594,18 @@ class LiveRoomPage extends GetView<LiveRoomController> {
           }
           return const SizedBox.shrink();
         }),
+        Positioned(
+          top: 10,
+          left: 12,
+          child: SafeArea(
+            bottom: false,
+            right: false,
+            child: RecordingStatusBadge(
+              tileId: controller.tileId,
+              onTap: () => showRecordingControlPanel(controller: controller),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -572,9 +651,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
         border: Border(
-          top: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: 0.35),
-          ),
+          top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.35)),
           bottom: BorderSide(
             color: scheme.outlineVariant.withValues(alpha: 0.35),
           ),
@@ -591,7 +668,9 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                 children: [
                   Container(
                     decoration: BoxDecoration(
-                      border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.6)),
+                      border: Border.all(
+                        color: scheme.outlineVariant.withValues(alpha: 0.6),
+                      ),
                       shape: BoxShape.circle,
                     ),
                     child: NetImage(
@@ -635,17 +714,18 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                   AppStyle.vGap4,
                   Row(
                     children: [
-                      Image.asset(
-                        room.site.logo,
-                        width: 16,
-                        height: 16,
-                      ),
+                      Image.asset(room.site.logo, width: 16, height: 16),
                       AppStyle.hGap4,
-                      Text(
-                        room.site.name,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurfaceVariant,
+                      Flexible(
+                        child: Text(
+                          room.site.name,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ],
@@ -670,9 +750,9 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                   ),
                   AppStyle.hGap4,
                   Text(
-                    Utils.onlineToString(
-                      room.detail.value?.online ?? 0,
-                    ),
+                    Utils.onlineToString(room.detail.value?.online ?? 0),
+                    maxLines: 1,
+                    softWrap: false,
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -689,15 +769,30 @@ class LiveRoomPage extends GetView<LiveRoomController> {
     );
   }
 
+  Widget _buildSingleLineButtonLabel(String text) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(text, maxLines: 1, softWrap: false),
+    );
+  }
+
   Widget buildBottomActions(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final followBaseStyle = FilledButton.styleFrom(
+      textStyle: _toolbarTextStyle,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      minimumSize: const Size(0, 40),
+    );
+    final actionButtonStyle = TextButton.styleFrom(
+      textStyle: _toolbarTextStyle,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      minimumSize: const Size(0, 40),
+    );
     return Container(
       decoration: BoxDecoration(
         color: scheme.surfaceContainer,
         border: Border(
-          top: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: 0.45),
-          ),
+          top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.45)),
         ),
       ),
       padding: EdgeInsets.fromLTRB(
@@ -708,54 +803,60 @@ class LiveRoomPage extends GetView<LiveRoomController> {
       ),
       child: Row(
         children: [
+          // 关注按钮在已关注态显示 4 字「取消关注」，刷新/分享恒为 2 字；
+          // 按 4:3:3 分配宽度并收紧水平内边距，窄屏与较宽中文字体下也不换行。
           Expanded(
+            flex: 4,
             child: Obx(
               () => room.followed.value
                   ? FilledButton.tonalIcon(
-                      style: FilledButton.styleFrom(
-                        textStyle: _toolbarTextStyle,
-                        backgroundColor: scheme.surfaceContainerHighest,
-                        foregroundColor: scheme.onSurface,
+                      style: followBaseStyle.copyWith(
+                        backgroundColor: WidgetStatePropertyAll(
+                          scheme.surfaceContainerHighest,
+                        ),
+                        foregroundColor: WidgetStatePropertyAll(
+                          scheme.onSurface,
+                        ),
                       ),
                       onPressed: () {
                         M3EHaptics.light();
                         room.removeFollowUser();
                       },
-                      icon: Icon(Remix.heart_fill, size: 18, color: scheme.primary),
-                      label: const Text("取消关注"),
+                      icon: Icon(
+                        Remix.heart_fill,
+                        size: 18,
+                        color: scheme.primary,
+                      ),
+                      label: _buildSingleLineButtonLabel("取消关注"),
                     )
                   : FilledButton.tonalIcon(
-                      style: FilledButton.styleFrom(
-                        textStyle: _toolbarTextStyle,
-                      ),
+                      style: followBaseStyle,
                       onPressed: () {
                         M3EHaptics.light();
                         room.followUser();
                       },
                       icon: const Icon(Remix.heart_line, size: 18),
-                      label: const Text("关注"),
+                      label: _buildSingleLineButtonLabel("关注"),
                     ),
             ),
           ),
           AppStyle.hGap8,
           Expanded(
+            flex: 3,
             child: TextButton.icon(
-              style: TextButton.styleFrom(
-                textStyle: _toolbarTextStyle,
-              ),
+              style: actionButtonStyle,
               onPressed: () => room.refreshRoom(),
               icon: const Icon(Remix.refresh_line, size: 18),
-              label: const Text("刷新"),
+              label: _buildSingleLineButtonLabel("刷新"),
             ),
           ),
           Expanded(
+            flex: 3,
             child: TextButton.icon(
-              style: TextButton.styleFrom(
-                textStyle: _toolbarTextStyle,
-              ),
+              style: actionButtonStyle,
               onPressed: () => room.share(),
               icon: const Icon(Remix.share_line, size: 18),
-              label: const Text("分享"),
+              label: _buildSingleLineButtonLabel("分享"),
             ),
           ),
         ],
@@ -774,26 +875,22 @@ class LiveRoomPage extends GetView<LiveRoomController> {
       child: _ChatTabs(
         page: controller,
         tabs: [
-          const Tab(
-            height: 34,
-            text: "聊天",
-          ),
+          const Tab(height: 34, text: "聊天"),
           Tab(
             height: 34,
             child: Obx(
-              () => Text(
-                room.superChats.isNotEmpty ? "SC(${room.superChats.length})" : "SC",
+              () => FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  room.superChats.isNotEmpty ? "SC(${room.superChats.length.humanizedCount(locale: 'zh_CN')})" : "SC",
+                  maxLines: 1,
+                  softWrap: false,
+                ),
               ),
             ),
           ),
-          const Tab(
-            height: 34,
-            text: "关注",
-          ),
-          const Tab(
-            height: 34,
-            text: "设置",
-          ),
+          const Tab(height: 34, text: "关注"),
+          const Tab(height: 34, text: "设置"),
         ],
         views: [
           KeepAliveWrapper(
@@ -836,18 +933,16 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                         );
                       },
                     ),
-                    Visibility(
-                      visible: room.disableAutoScroll.value,
-                      child: Positioned(
+                    if (room.disableAutoScroll.value)
+                      Positioned(
                         right: 12,
                         bottom: 12,
                         child: FilledButton.tonalIcon(
                           onPressed: () => room.resumeChatFollow(),
                           icon: const Icon(Icons.expand_more_rounded, size: 18),
-                          label: const Text("最新"),
+                          label: const Text("最新", maxLines: 1, softWrap: false),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -876,52 +971,12 @@ class LiveRoomPage extends GetView<LiveRoomController> {
       );
     }
 
-    return Obx(
-      () => Row(
-        mainAxisAlignment: MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Flexible(
-            child: Container(
-              decoration: BoxDecoration(
-                color: theme.brightness == Brightness.dark ? scheme.surfaceContainerHigh : scheme.surfaceContainerLow,
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(M3EShape.extraSmall),
-                  topRight: Radius.circular(M3EShape.large),
-                  bottomLeft: Radius.circular(M3EShape.large),
-                  bottomRight: Radius.circular(M3EShape.large),
-                ),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: SelectableText.rich(
-                TextSpan(
-                  text: "${message.userName}：",
-                  style: TextStyle(
-                    color: scheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
-                    fontSize: AppSettingsController.instance.chatTextSize.value,
-                  ),
-                  children: [
-                    ...buildChatMessageSpans(
-                      context,
-                      message,
-                      TextStyle(
-                        color: scheme.onSurface,
-                        fontSize: AppSettingsController.instance.chatTextSize.value,
-                      ),
-                    ),
-                    ..._repeatCountSpans(message),
-                  ],
-                ),
-                contextMenuBuilder: _contextMenuBuilderFor(
-                  message,
-                  fallback: _defaultContextMenu,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+    return _ChatMessageBubble(
+      room: room,
+      message: message,
+      repeatCountSpans: _repeatCountSpans,
+      contextMenuBuilderFactory: _contextMenuBuilderFor,
+      defaultContextMenu: _defaultContextMenu,
     );
   }
 
@@ -932,7 +987,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
     }
     return [
       TextSpan(
-        text: " ×${message.repeatCount}",
+        text: " ×${message.repeatCount.humanizedCount(locale: 'zh_CN')}",
         style: TextStyle(
           color: Colors.orangeAccent,
           fontWeight: FontWeight.bold,
@@ -954,18 +1009,35 @@ class LiveRoomPage extends GetView<LiveRoomController> {
   Widget Function(BuildContext, EditableTextState) _contextMenuBuilderFor(
     LiveMessage message, {
     required Widget Function(BuildContext, EditableTextState) fallback,
+    ChatTranslationEntry? entry,
+    ChatTranslateDisplayMode displayMode = ChatTranslateDisplayMode.bilingual,
   }) {
-    // 本项目未提供「表情包」开关（表情始终渲染），门禁只看消息本身带不带表情
     final rendersEmoticon = message.emoticons?.isNotEmpty ?? false;
-    if (!rendersEmoticon) {
-      return fallback;
-    }
+    final canTranslate = extractTranslatableText(message).isNotEmpty;
     return (context, state) {
       final value = state.textEditingValue;
-      if (!shouldShowContextMenu(value.text, value.selection)) {
+      if (rendersEmoticon && !shouldShowContextMenu(value.text, value.selection)) {
         return _noContextMenu(context, state);
       }
-      return fallback(context, state);
+      if (!canTranslate ||
+          !value.selection.isValid ||
+          value.selection.start < 0 ||
+          value.selection.end > value.text.length) {
+        return fallback(context, state);
+      }
+      final actions = <String, void Function(String)?>{};
+      if (entry?.status == ChatTranslationStatus.translated) {
+        actions['重新翻译'] = (_) => room.translateChatMessage(message);
+        actions['隐藏译文'] = (_) => room.hideChatTranslation(message);
+        if (displayMode == ChatTranslateDisplayMode.translationOnly) {
+          actions['切换双语对照'] = (_) => AppSettingsController.instance.setChatTranslateDisplayMode(
+                ChatTranslateDisplayMode.bilingual.storageValue,
+              );
+        }
+      } else {
+        actions['翻译'] = (_) => room.translateChatMessage(message);
+      }
+      return customContextMenuBuilder(context, state, actions);
     };
   }
 
@@ -988,9 +1060,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
           separatorBuilder: (_, i) => AppStyle.vGap12,
           itemBuilder: (_, i) {
             var item = room.superChats[i];
-            return SuperChatCard(
-              item,
-            );
+            return SuperChatCard(item);
           },
         ),
       ),
@@ -1158,7 +1228,9 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                   min: 8,
                   max: 36,
                   onChanged: (e) {
-                    AppSettingsController.instance.setChatTextSize(e.toDouble());
+                    AppSettingsController.instance.setChatTextSize(
+                      e.toDouble(),
+                    );
                   },
                 ),
               ),
@@ -1177,34 +1249,89 @@ class LiveRoomPage extends GetView<LiveRoomController> {
             ],
           ),
         ),
+        const SettingsSectionHeader("聊天区翻译"),
+        SettingsCard(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Obx(() {
+                final active = room.isChatAutoTranslateActive;
+                final backoff = Get.isRegistered<ChatTranslationService>() &&
+                    ChatTranslationService.instance.autoBackoffActive.value;
+                final subtitle = active && backoff ? "聊天翻译限流冷却中，稍后自动恢复" : "使用哔哩哔哩 Index-Translate 免费接口";
+                return SettingsSwitch(
+                  title: "当前房间自动翻译",
+                  subtitle: subtitle,
+                  value: active,
+                  onChanged: (_) => room.toggleChatAutoTranslate(),
+                );
+              }),
+              AppStyle.divider,
+              Obx(
+                () => SettingsMenu<int>(
+                  title: "译文展示",
+                  value: AppSettingsController.instance.chatTranslateDisplayMode.value,
+                  valueMap: ChatTranslateDisplayMode.menuMap,
+                  onChanged: AppSettingsController.instance.setChatTranslateDisplayMode,
+                ),
+              ),
+              AppStyle.divider,
+              Obx(
+                () => SettingsMenu<String>(
+                  title: "目标语言",
+                  value: AppSettingsController.instance.chatTranslateTargetLang.value,
+                  valueMap: ChatTranslationLanguage.menuMap,
+                  onChanged: AppSettingsController.instance.setChatTranslateTargetLang,
+                ),
+              ),
+              AppStyle.divider,
+              Obx(
+                () => SettingsMenu<String>(
+                  title: "翻译模型",
+                  value: AppSettingsController.instance.chatTranslateModel.value,
+                  valueMap: IndexTranslateModel.menuMap,
+                  onChanged: AppSettingsController.instance.setChatTranslateModel,
+                ),
+              ),
+            ],
+          ),
+        ),
         const SettingsSectionHeader("更多设置"),
         M3ESegmentedGroup(
           children: [
             SettingsAction(
               title: "关键词屏蔽",
-              onTap: () => room.showFollowBlockShield(),
+              onTap: () => showFollowBlockShieldPanel(room, context: context),
             ),
             SettingsAction(
               title: "用户屏蔽",
-              onTap: () => room.showFollowBlockShield(blockWords: false),
+              onTap: () => showFollowBlockShieldPanel(
+                room,
+                blockWords: false,
+                context: context,
+              ),
             ),
             SettingsAction(
               title: "弹幕设置",
               // 闭包而不是 tear-off：`room` 要在点按当下取，页签 build 之后
               // 切过焦点的话，tear-off 会把动作落回旧的那一格。
-              onTap: () => room.showDanmuSettingsSheet(),
+              onTap: () => showDanmakuSettings(
+                room,
+                perStreamerShield: true,
+                context: context,
+              ),
             ),
             SettingsAction(
               title: "定时关闭",
-              onTap: controller.showAutoExitSheet,
+              onTap: () => showAutoExitPanel(controller, context: context),
             ),
             SettingsAction(
               title: "画面尺寸",
-              onTap: () => room.showPlayerSettingsSheet(),
+              onTap: () => showScaleModeInfo(room, context: context),
             ),
             SettingsAction(
               title: "自定义画面尺寸",
-              onTap: () => room.showAspectRatioSheet(),
+              onTap: () => showAspectRatioPanel(room, context: context),
             ),
           ],
         ),
@@ -1222,9 +1349,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
               itemCount: FollowService.instance.liveList.length,
               itemBuilder: (_, i) {
                 var item = FollowService.instance.liveList[i];
-                return Obx(
-                  () => _buildFollowRow(item),
-                );
+                return Obx(() => _buildFollowRow(item));
               },
             ),
           ),
@@ -1232,9 +1357,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
           // 空列表不等于「没人播」，先给加载反馈，别让人以为关注丢了。
           if (FollowService.instance.updating.value && FollowService.instance.liveList.isEmpty)
             const Positioned.fill(
-              child: IgnorePointer(
-                child: Center(child: M3ELoadingIndicator()),
-              ),
+              child: IgnorePointer(child: Center(child: M3ELoadingIndicator())),
             ),
           if (Platform.isLinux || Platform.isWindows || Platform.isMacOS)
             Positioned(
@@ -1281,7 +1404,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
         }
         // 「替换当前房间」在多开里也要落到聚焦格：这个页签与聊天/设置一样
         // 跟随聚焦格，替换主格会让面板切走的那一路不动、看不见的一路悄悄换台。
-        room.resetRoom(site, item.roomId);
+        room.confirmAndResetRoom(site, item.roomId);
       },
       trailing: _buildMultiPlayAddAction(site, item, slot),
     );
@@ -1305,19 +1428,20 @@ class LiveRoomPage extends GetView<LiveRoomController> {
   /// 标题栏是这个面板唯一的常驻入口——OSD 会随播放自动隐藏，收起来以后就再也
   /// 找不到地方把它叫回来。
   ///
-  /// 只在横屏出现：竖屏的聊天在视频下方，没有「右侧面板」可收。
-  List<Widget> buildAppbarActions({required bool showChatToggle}) {
-    if (!showChatToggle) {
-      return const [];
-    }
+  /// 横竖屏均展示，保持与左上角返回键的视觉平衡：横屏控制右侧侧栏（左右双箭头），
+  /// 竖屏控制视频下方聊天面板（上下双箭头）。
+  List<Widget> buildAppbarActions({required Orientation orientation}) {
+    final isLandscape = orientation == Orientation.landscape;
     return [
       Obx(() {
         final visible = controller.sidebarVisible.value;
+        final tooltip = isLandscape ? (visible ? "收起右侧聊天面板" : "展开右侧聊天面板") : (visible ? "收起聊天面板" : "展开聊天面板");
+        final icon = isLandscape
+            ? (visible ? Icons.keyboard_double_arrow_right : Icons.keyboard_double_arrow_left)
+            : (visible ? Icons.keyboard_double_arrow_down : Icons.keyboard_double_arrow_up);
         return IconButton(
           key: const ValueKey("live-room-chat-toggle"),
-          // tooltip 说的是**按下去会发生什么**，与图标方向同一侧语义：面板开着
-          // 时箭头朝右＝收进右边，关掉时朝左＝从右边展开。
-          tooltip: visible ? "收起右侧聊天面板" : "展开右侧聊天面板",
+          tooltip: tooltip,
           onPressed: controller.toggleSidebar,
           icon: AnimatedSwitcher(
             duration: const Duration(milliseconds: 180),
@@ -1328,8 +1452,8 @@ class LiveRoomPage extends GetView<LiveRoomController> {
               child: FadeTransition(opacity: animation, child: child),
             ),
             child: Icon(
-              visible ? Icons.keyboard_double_arrow_right : Icons.keyboard_double_arrow_left,
-              key: ValueKey(visible),
+              icon,
+              key: ValueKey((isLandscape, visible)),
             ),
           ),
         );
@@ -1449,31 +1573,32 @@ class _SidebarResizeHandleState extends State<_SidebarResizeHandle> {
   }
 }
 
-/// 可收起的右侧聊天面板。
+/// 可沿横向或纵向收起的面板。
 ///
-/// 收起只动**宽度**、内容保持展开时的排版（`OverflowBox` 固定按目标宽度布局再
-/// `ClipRect` 裁掉），所以动画途中聊天气泡不会跟着变窄重排——宽度从 320 掉到 0
-/// 的 220ms 里若实时重排，每一帧的文字回流与滚动位置跳动比「面板滑出去」更显眼。
+/// 收起只动主轴尺寸、内容保持展开时的排版（`OverflowBox` 固定按目标尺寸布局再
+/// `ClipRect` 裁掉），所以动画途中内容不会跟着变窄/变矮重排。
 ///
-/// 宽度由动画自己插值，不用 `AnimatedContainer`：拖分隔条时 [width] 每帧都在变，
+/// 尺寸由动画自己插值，不用 `AnimatedContainer`：拖分隔条时 [extent] 每帧都在变，
 /// 隐式动画会去追一个一直在跑的目标，手感会发黏。
-class CollapsibleSidebar extends StatefulWidget {
-  const CollapsibleSidebar({
+class CollapsiblePanel extends StatefulWidget {
+  const CollapsiblePanel({
     super.key,
+    required this.axis,
     required this.visible,
-    required this.width,
+    required this.extent,
     required this.child,
   });
 
+  final Axis axis;
   final bool visible;
-  final double width;
+  final double extent;
   final Widget child;
 
   @override
-  State<CollapsibleSidebar> createState() => _CollapsibleSidebarState();
+  State<CollapsiblePanel> createState() => _CollapsiblePanelState();
 }
 
-class _CollapsibleSidebarState extends State<CollapsibleSidebar> with SingleTickerProviderStateMixin {
+class _CollapsiblePanelState extends State<CollapsiblePanel> with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 220),
@@ -1485,7 +1610,7 @@ class _CollapsibleSidebarState extends State<CollapsibleSidebar> with SingleTick
   );
 
   @override
-  void didUpdateWidget(covariant CollapsibleSidebar oldWidget) {
+  void didUpdateWidget(covariant CollapsiblePanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.visible != oldWidget.visible) {
       widget.visible ? _controller.forward() : _controller.reverse();
@@ -1500,12 +1625,13 @@ class _CollapsibleSidebarState extends State<CollapsibleSidebar> with SingleTick
 
   @override
   Widget build(BuildContext context) {
+    final isHorizontal = widget.axis == Axis.horizontal;
     return AnimatedBuilder(
       animation: _progress,
       child: widget.child,
       builder: (context, child) {
-        final width = widget.width * _progress.value;
-        // 宽度到 0 也不摘掉 child：聊天列表的状态（滚动位置、局部 State）应该在
+        final currentExtent = widget.extent * _progress.value;
+        // 尺寸到 0 也不摘掉 child：聊天列表的状态（滚动位置、局部 State）应该在
         // 再展开时还在，而这里一换 `SizedBox.shrink` 就会把整棵子树卸载。
         //
         // 但只裁剪是不够的：`ClipRect` 不管语义、焦点与 Ticker，收起后 Tab 仍能
@@ -1513,14 +1639,17 @@ class _CollapsibleSidebarState extends State<CollapsibleSidebar> with SingleTick
         // 一并停掉这四条通路（与 `widgets/ticker_offstage.dart` 同一思路），展开
         // 时立刻恢复。
         return SizedBox(
-          width: width,
+          width: isHorizontal ? currentExtent : double.infinity,
+          height: isHorizontal ? null : currentExtent,
           child: ClipRect(
             child: OverflowBox(
-              // 左对齐：面板宽度收缩时内容跟着交界线一起往右滑出去，
-              // 而不是先被画面从左边盖住一半。
-              alignment: Alignment.centerLeft,
-              minWidth: widget.width,
-              maxWidth: widget.width,
+              // 横向贴左：面板收起时内容跟着交界线往右滑出；
+              // 纵向贴顶：面板收起时内容跟着交界线往下滑出。
+              alignment: isHorizontal ? Alignment.centerLeft : Alignment.topCenter,
+              minWidth: isHorizontal ? widget.extent : null,
+              maxWidth: isHorizontal ? widget.extent : null,
+              minHeight: isHorizontal ? null : widget.extent,
+              maxHeight: isHorizontal ? null : widget.extent,
               child: TickerMode(
                 enabled: widget.visible,
                 child: ExcludeSemantics(
@@ -1535,6 +1664,30 @@ class _CollapsibleSidebarState extends State<CollapsibleSidebar> with SingleTick
           ),
         );
       },
+    );
+  }
+}
+
+/// 可收起的右侧聊天面板（[CollapsiblePanel] 的横向封装）。
+class CollapsibleSidebar extends StatelessWidget {
+  const CollapsibleSidebar({
+    super.key,
+    required this.visible,
+    required this.width,
+    required this.child,
+  });
+
+  final bool visible;
+  final double width;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return CollapsiblePanel(
+      axis: Axis.horizontal,
+      visible: visible,
+      extent: width,
+      child: child,
     );
   }
 }
@@ -1593,6 +1746,16 @@ class _ChatTabsState extends State<_ChatTabs> with SingleTickerProviderStateMixi
     );
     _controller.addListener(_onTabChanged);
     _tabSync = ever<int>(widget.page.chatTab, (_) => _onRequestedTab());
+  }
+
+  @override
+  void didUpdateWidget(_ChatTabs oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.page != widget.page) {
+      _tabSync?.dispose();
+      _tabSync = ever<int>(widget.page.chatTab, (_) => _onRequestedTab());
+      _onRequestedTab();
+    }
   }
 
   @override
@@ -1665,10 +1828,7 @@ class _ChatTabsState extends State<_ChatTabs> with SingleTickerProviderStateMixi
           ),
         ),
         Expanded(
-          child: TabBarView(
-            controller: _controller,
-            children: widget.views,
-          ),
+          child: TabBarView(controller: _controller, children: widget.views),
         ),
       ],
     );
@@ -1681,10 +1841,7 @@ class _ChatTabsState extends State<_ChatTabs> with SingleTickerProviderStateMixi
 /// ScrollPosition 从 0 起；这里在首帧布局完成后让 controller 决定落到底
 /// 还是回到离开前的位置。
 class _ChatScrollOnMount extends StatefulWidget {
-  const _ChatScrollOnMount({
-    required this.room,
-    required this.child,
-  });
+  const _ChatScrollOnMount({required this.room, required this.child});
 
   final LiveRoomController room;
   final Widget child;
@@ -1783,10 +1940,256 @@ class _ChatMessageEntranceState extends State<_ChatMessageEntrance> with SingleT
     }
     return FadeTransition(
       opacity: opacity,
-      child: SlideTransition(
-        position: offset,
-        child: widget.child,
-      ),
+      child: SlideTransition(position: offset, child: widget.child),
+    );
+  }
+}
+
+/// 聊天气泡：未翻译时严格保持单个 `SelectableText` 与单个带 `BoxDecoration` 的气泡 `Container`。
+///
+/// 桌面端悬停气泡行时，右侧轻量显现翻译快捷图标，无需先选中文字再右键。
+class _ChatMessageBubble extends StatefulWidget {
+  const _ChatMessageBubble({
+    required this.room,
+    required this.message,
+    required this.repeatCountSpans,
+    required this.contextMenuBuilderFactory,
+    required this.defaultContextMenu,
+  });
+
+  final LiveRoomController room;
+  final LiveMessage message;
+  final List<InlineSpan> Function(LiveMessage) repeatCountSpans;
+  final Widget Function(BuildContext, EditableTextState) Function(
+    LiveMessage message, {
+    required Widget Function(BuildContext, EditableTextState) fallback,
+    ChatTranslationEntry? entry,
+    ChatTranslateDisplayMode displayMode,
+  }) contextMenuBuilderFactory;
+  final Widget Function(BuildContext, EditableTextState) defaultContextMenu;
+
+  @override
+  State<_ChatMessageBubble> createState() => _ChatMessageBubbleState();
+}
+
+class _ChatMessageBubbleState extends State<_ChatMessageBubble> {
+  bool _hovering = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final message = widget.message;
+    final room = widget.room;
+    final canTranslate = extractTranslatableText(message).isNotEmpty;
+
+    return MouseRegion(
+      onEnter: (_) {
+        if (!_hovering) setState(() => _hovering = true);
+      },
+      onExit: (_) {
+        if (_hovering) setState(() => _hovering = false);
+      },
+      child: Obx(() {
+        final settings = AppSettingsController.instance;
+        final fontSize = settings.chatTextSize.value;
+        final entry = room.chatTranslator.entryOf(message).value;
+        final displayMode = ChatTranslateDisplayMode.fromStorage(settings.chatTranslateDisplayMode.value);
+        final menuBuilder = widget.contextMenuBuilderFactory(
+          message,
+          fallback: widget.defaultContextMenu,
+          entry: entry,
+          displayMode: displayMode,
+        );
+
+        final translatedText = entry?.status == ChatTranslationStatus.translated ? entry?.translatedText?.trim() : null;
+        final isTranslated = translatedText != null && translatedText.isNotEmpty;
+        final isManualLoading = entry?.status == ChatTranslationStatus.translating && (entry?.manual == true);
+        final isManualFailed = entry?.status == ChatTranslationStatus.failed && (entry?.manual == true);
+
+        Widget buildOriginalText() => SelectableText.rich(
+              TextSpan(
+                text: "${message.userName}：",
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w500,
+                  fontSize: fontSize,
+                ),
+                children: [
+                  ...buildChatMessageSpans(
+                    context,
+                    message,
+                    TextStyle(
+                      color: scheme.onSurface,
+                      fontSize: fontSize,
+                    ),
+                  ),
+                  ...widget.repeatCountSpans(message),
+                ],
+              ),
+              contextMenuBuilder: menuBuilder,
+            );
+
+        final Widget content;
+        if (isTranslated && displayMode == ChatTranslateDisplayMode.translationOnly) {
+          content = SelectableText.rich(
+            TextSpan(
+              text: "${message.userName}：",
+              style: TextStyle(
+                color: scheme.onSurfaceVariant,
+                fontWeight: FontWeight.w500,
+                fontSize: fontSize,
+              ),
+              children: [
+                TextSpan(
+                  text: translatedText,
+                  style: TextStyle(
+                    color: scheme.onSurface,
+                    fontSize: fontSize,
+                  ),
+                ),
+                ...widget.repeatCountSpans(message),
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.middle,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Icon(
+                      Remix.translate_2,
+                      size: (fontSize * 0.85).clamp(11.0, 16.0),
+                      color: scheme.primary.withValues(alpha: 0.75),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            contextMenuBuilder: menuBuilder,
+          );
+        } else if (isTranslated) {
+          content = Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              buildOriginalText(),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: IntrinsicHeight(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: scheme.primary.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(1),
+                        ),
+                        child: const SizedBox(width: 2),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: SelectableText(
+                          translatedText,
+                          style: TextStyle(
+                            color: scheme.onSurfaceVariant,
+                            fontSize: (fontSize * 0.92).clamp(10.0, 34.0),
+                            height: 1.3,
+                          ),
+                          contextMenuBuilder: menuBuilder,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        } else if (isManualLoading) {
+          content = Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              buildOriginalText(),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  "翻译中…",
+                  style: TextStyle(
+                    fontSize: (fontSize * 0.85).clamp(10.0, 28.0),
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          );
+        } else if (isManualFailed) {
+          content = Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              buildOriginalText(),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => room.translateChatMessage(message),
+                  child: Text(
+                    "翻译失败，点此重试",
+                    style: TextStyle(
+                      fontSize: (fontSize * 0.85).clamp(10.0, 28.0),
+                      color: scheme.error,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        } else {
+          content = buildOriginalText();
+        }
+
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Flexible(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: theme.brightness == Brightness.dark ? scheme.surfaceContainerHigh : scheme.surfaceContainerLow,
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(M3EShape.extraSmall),
+                    topRight: Radius.circular(M3EShape.large),
+                    bottomLeft: Radius.circular(M3EShape.large),
+                    bottomRight: Radius.circular(M3EShape.large),
+                  ),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: content,
+              ),
+            ),
+            if (_hovering && canTranslate)
+              Padding(
+                padding: const EdgeInsets.only(left: 2),
+                child: IconButton(
+                  tooltip: isTranslated ? "隐藏译文" : "翻译",
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                  onPressed: () {
+                    if (isTranslated) {
+                      room.hideChatTranslation(message);
+                    } else {
+                      room.translateChatMessage(message);
+                    }
+                  },
+                  icon: Icon(
+                    Remix.translate_2,
+                    size: 15,
+                    color: isTranslated ? scheme.primary : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+          ],
+        );
+      }),
     );
   }
 }

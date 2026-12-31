@@ -1,12 +1,19 @@
 import 'package:get/get.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 
 class LocalStorageService extends GetxService {
   static LocalStorageService get instance => Get.find<LocalStorageService>();
 
   /// 首次运行
   static const String kFirstRun = "FirstRun";
+
+  /// 最近一次已经查看过更新内容的版本。
+  static const String kLastSeenVersion = "LastSeenVersion";
+
+  /// 观看记录滑删提示是否已经播放。
+  static const String kHistorySwipeHintShown = "HistorySwipeHintShown";
 
   /// 缩放模式
   static const String kPlayerScaleMode = "ScaleMode";
@@ -134,6 +141,21 @@ class LocalStorageService extends GetxService {
   /// 聊天区间隔
   static const String kChatTextGap = "ChatTextGap";
 
+  /// 聊天区自动翻译总开关（默认关闭）
+  static const String kChatTranslateEnabled = "ChatTranslateEnabled";
+
+  /// 聊天区自动翻译平台范围（0=仅海外平台，1=所有平台）
+  static const String kChatTranslateScope = "ChatTranslateScope";
+
+  /// 聊天区翻译目标语言代码（如 zh / en / ja）
+  static const String kChatTranslateTargetLang = "ChatTranslateTargetLang";
+
+  /// 聊天区译文展示模式（0=双语对照，1=仅显示译文）
+  static const String kChatTranslateDisplayMode = "ChatTranslateDisplayMode";
+
+  /// 聊天区翻译模型（哔哩哔哩 Index-Translate）
+  static const String kChatTranslateModel = "ChatTranslateModel";
+
   /// 直播间横屏聊天侧栏宽度（逻辑像素）
   static const String kLiveRoomSidebarWidth = "LiveRoomSidebarWidth";
 
@@ -174,6 +196,12 @@ class LocalStorageService extends GetxService {
 
   /// Douyin设置hls优先
   static const String kDouyinHlsFirst = "DouyinHlsFirst";
+
+  /// 起播 CDN 优选（排序、历史表现与首帧后后台测速/补充）
+  static const String kCdnStartupOptimize = "CdnStartupOptimize";
+
+  /// 卡顿时自动优选（仅连续缓冲满 10 秒或常规重试无效时触发）
+  static const String kCdnStallAutoOptimize = "CdnStallAutoOptimize";
 
   /// 自动全屏
   static const String kAutoFullScreen = "AutoFullScreen";
@@ -278,6 +306,15 @@ class LocalStorageService extends GetxService {
 
   /// 视频硬件解码器
   static const String kVideoDoubleBuffering = "VideoDoubleBuffering";
+  static const String kTimeShiftEnabled = "TimeShiftEnabled";
+  static const String kTimeShiftSeconds = "TimeShiftSeconds";
+  static const String kTimeShiftMiB = "TimeShiftMiB";
+
+  /// 直播录制内容偏好：null=首次询问，0=视频和 XML，1=仅视频，2=视频和 ASS。
+  static const String kRecordingContentMode = "RecordingContentMode";
+
+  /// 直播录制自定义保存目录；空串=使用平台默认目录（不进入配置导出/云同步）。
+  static const String kRecordingDirectory = "RecordingDirectory";
 
   /// NVIDIA RTX Video Super Resolution
   static const String kEnableRtxVsr = "EnableRtxVsr";
@@ -373,8 +410,24 @@ class LocalStorageService extends GetxService {
   /// 聚合搜索：一次搜索所有支持平台，结果不按平台 Tab 分隔
   static const String kAggregateSearchEnabled = "AggregateSearchEnabled";
 
+  /// 应用内代理模式：0=关闭（直连），1=跟随系统代理，2=自定义代理
+  static const String kProxyMode = "ProxyMode";
+
+  /// 自定义代理协议：0=HTTP，1=SOCKS5
+  static const String kProxyType = "ProxyType";
+
+  /// 自定义代理服务器地址
+  static const String kProxyHost = "ProxyHost";
+
+  /// 自定义代理端口
+  static const String kProxyPort = "ProxyPort";
+
+  /// 绕过代理（直连）规则文本
+  static const String kProxyBypass = "ProxyBypass";
+
   late Box settingsBox;
   late Box<String> shieldBox;
+  late Box<String> cdnPoolBox;
 
   Future init() async {
     settingsBox = await Hive.openBox(
@@ -383,12 +436,39 @@ class LocalStorageService extends GetxService {
     shieldBox = await Hive.openBox(
       "DanmuShield",
     );
+    // 独立于 settingsBox：不进入 WebDAV 同步与配置导出。
+    cdnPoolBox = await Hive.openBox<String>(
+      "CdnHostPool",
+    );
+  }
+
+  /// 敏感键集合：日志与配置导出严禁泄露这些键的值。
+  static const Set<String> sensitiveKeys = {
+    kBilibiliCookie,
+    kDouyinCookie,
+    kDouyuCookie,
+    kDouyuDyDid,
+    kDouyuLTP0,
+    kWebDAVUri,
+    kWebDAVUser,
+    kWebDAVPassword,
+    kProxyHost,
+    kProxyBypass,
+  };
+
+  static bool isSensitiveKey(dynamic key) => key is String && sensitiveKeys.contains(key);
+
+  static String _describeForLog(dynamic key, dynamic value) {
+    if (isSensitiveKey(key)) {
+      return LogSanitizer.redacted;
+    }
+    return value.runtimeType.toString();
   }
 
   T getValue<T>(dynamic key, T defaultValue) {
     try {
       var value = settingsBox.get(key, defaultValue: defaultValue) as T;
-      Log.d("Get LocalStorage：$key\r\n$value");
+      Log.d("Get LocalStorage：$key (${_describeForLog(key, value)})");
       return value;
     } catch (e) {
       Log.logPrint(e);
@@ -399,7 +479,7 @@ class LocalStorageService extends GetxService {
   T? getNullValue<T>(dynamic key, T? defaultValue) {
     try {
       var value = settingsBox.get(key, defaultValue: defaultValue) as T?;
-      Log.d("Get LocalStorage：$key\r\n$value");
+      Log.d("Get LocalStorage：$key (${_describeForLog(key, value)})");
       return value;
     } catch (e) {
       Log.logPrint(e);
@@ -408,7 +488,7 @@ class LocalStorageService extends GetxService {
   }
 
   Future setValue<T>(dynamic key, T value) async {
-    Log.d("Set LocalStorage：$key\r\n$value");
+    Log.d("Set LocalStorage：$key (${_describeForLog(key, value)})");
     return await settingsBox.put(key, value);
   }
 

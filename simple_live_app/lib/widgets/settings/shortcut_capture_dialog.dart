@@ -226,8 +226,10 @@ class _ShortcutCaptureDialogState extends State<_ShortcutCaptureDialog> {
               ),
             ],
             AppStyle.vGap12,
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
               children: [
                 _button(
                   TextButton.icon(
@@ -237,10 +239,9 @@ class _ShortcutCaptureDialogState extends State<_ShortcutCaptureDialog> {
                               result: const ShortcutEditResult.toDefault(),
                             ),
                     icon: const Icon(Icons.restore, size: 16),
-                    label: const Text('恢复默认'),
+                    label: const Text('恢复默认', maxLines: 1, softWrap: false),
                   ),
                 ),
-                AppStyle.hGap8,
                 _button(
                   TextButton.icon(
                     onPressed: _recorded == null
@@ -249,7 +250,7 @@ class _ShortcutCaptureDialogState extends State<_ShortcutCaptureDialog> {
                               result: const ShortcutEditResult.unset(),
                             ),
                     icon: const Icon(Icons.close, size: 16),
-                    label: const Text('不设置'),
+                    label: const Text('不设置', maxLines: 1, softWrap: false),
                   ),
                 ),
               ],

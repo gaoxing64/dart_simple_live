@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/sites.dart';
+import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/modules/follow_user/follow_user_controller.dart';
+import 'package:simple_live_app/widgets/bottom_padding.dart';
 
 /// 第二栏标签的种类。
 ///
@@ -264,7 +266,12 @@ class _FollowSidebarState extends State<FollowSidebar> with SingleTickerProvider
     return SizedBox(
       width: metrics.width,
       child: SingleChildScrollView(
-        padding: AppStyle.edgeInsetsV8,
+        padding: EdgeInsets.fromLTRB(
+          0,
+          8,
+          0,
+          BottomPadding.of(context, minimum: 8),
+        ),
         child: Stack(
           children: [
             Column(
@@ -329,7 +336,15 @@ class _FollowSidebarState extends State<FollowSidebar> with SingleTickerProvider
       final label = widget.compact ? FollowSidebar.compactLabel(item.label) : item.label;
       labelWidth = math.max(labelWidth, _measureLabel(label, boldLabelStyle, textScaler, textDirection));
       if (showCount) {
-        countWidth = math.max(countWidth, _measureText('${item.count}', countStyle, textScaler, textDirection));
+        countWidth = math.max(
+          countWidth,
+          _measureText(
+            item.count.humanizedCount(locale: 'zh_CN'),
+            countStyle,
+            textScaler,
+            textDirection,
+          ),
+        );
       }
       showSiteIcon = showSiteIcon || (!widget.compact && item.site != null);
     }
@@ -389,7 +404,7 @@ class _FollowSidebarState extends State<FollowSidebar> with SingleTickerProvider
       textDirection: metrics.textDirection,
     );
     final countText = Text(
-      "${item.count}",
+      item.count.humanizedCount(locale: 'zh_CN'),
       style: metrics.countStyle.copyWith(
         color: color,
         fontFeatures: kTabularFigures,

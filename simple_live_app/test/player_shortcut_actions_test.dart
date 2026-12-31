@@ -7,12 +7,14 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:livecore/livecore.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.dart';
+import 'package:simple_live_app/modules/live_room/player/player_quality_line_view.dart';
 import 'package:simple_live_app/modules/live_room/player/player_shortcuts.dart';
 
 /// 只要状态，不要播放器：快捷键的换台分支只读窗口级旗标。
@@ -154,12 +156,85 @@ void main() {
     room.showQualitySheet();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text("切换清晰度"), findsOneWidget);
+    expect(find.text("清晰度与线路"), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.keyQ);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text("切换清晰度"), findsNothing, reason: '抽屉里的 Q 要能收起它自己');
+    expect(find.text("清晰度与线路"), findsNothing, reason: '抽屉里的 Q 要能收起它自己');
+  });
+
+  testWidgets('清晰度与线路共用一个选择面板', (tester) async {
+    final room = _FakeRoom();
+    room.qualities.addAll([
+      LivePlayQuality(quality: '原画', data: const {}),
+      LivePlayQuality(quality: '高清', data: const {}),
+    ]);
+    room.playUrls.addAll(['https://cdn.example/a.flv', 'https://cdn.example/b.flv']);
+    room.currentQuality = 0;
+    room.currentLineIndex = 0;
+    await pumpPlayer(tester, room);
+
+    room.showQualityLineSheet();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('清晰度与线路'), findsOneWidget);
+    expect(find.text('清晰度'), findsOneWidget);
+    expect(find.text('线路'), findsOneWidget);
+    expect(find.text('原画'), findsOneWidget);
+    expect(find.text('高清'), findsOneWidget);
+    expect(find.text('线路1'), findsOneWidget);
+    expect(find.text('线路2'), findsOneWidget);
+  });
+
+  testWidgets('清晰度与线路面板的分隔留白一致，选项行等高', (tester) async {
+    final room = _FakeRoom();
+    room.qualities.addAll([
+      LivePlayQuality(quality: '原画', data: const {}),
+      LivePlayQuality(quality: '高清', data: const {}),
+    ]);
+    room.playUrls.addAll(['https://cdn.example/a.flv', 'https://cdn.example/b.flv']);
+    await pumpPlayer(tester, room);
+
+    room.showQualityLineSheet();
+    await tester.pumpAndSettle();
+
+    final dividers = find.byType(Divider);
+    expect(dividers, findsNWidgets(2), reason: '底栏标题与内容分组各有一条分隔线');
+    final sheetHeaderDivider = tester.getRect(dividers.at(0));
+    final groupDivider = tester.getRect(dividers.at(1));
+    final qualityHeader = tester.getRect(find.byKey(PlayerQualityLineView.qualityHeaderKey));
+    final lineHeader = tester.getRect(find.byKey(PlayerQualityLineView.lineHeaderKey));
+
+    final qualityLead = qualityHeader.top - sheetHeaderDivider.bottom;
+    final lineLead = lineHeader.top - groupDivider.bottom;
+    expect(qualityLead, moreOrLessEquals(PlayerQualityLineView.sectionLead, epsilon: 0.1));
+    expect(lineLead, moreOrLessEquals(PlayerQualityLineView.sectionLead, epsilon: 0.1));
+    expect(qualityLead, moreOrLessEquals(lineLead, epsilon: 0.01), reason: '两条分隔线到分组标题的留白必须一致');
+
+    expect(
+      tester.getSize(find.byKey(const ValueKey('quality-option-0'))).height,
+      PlayerQualityLineView.rowHeight,
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('line-option-0'))).height,
+      PlayerQualityLineView.rowHeight,
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('line-kind-0'))),
+      const Size(48, 28),
+      reason: '线路类型徽标不能被 trailing 插槽纵向拉伸成整行高度',
+    );
+
+    final lineRow = find.byKey(const ValueKey('line-option-0'));
+    final rowRect = tester.getRect(lineRow);
+    final badgeRect = tester.getRect(find.byKey(const ValueKey('line-kind-0')));
+    expect(
+      rowRect.contains(badgeRect.topLeft) && rowRect.contains(badgeRect.bottomRight),
+      isTrue,
+      reason: 'hover 背景与线路徽标都必须收在本行 56dp 边界内',
+    );
   });
 }

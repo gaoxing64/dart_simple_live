@@ -73,7 +73,11 @@ class AppNavigator {
   }
 
   static Future toQRCoreLogin({required Account account}) async {
-    Get.toNamed(RoutePath.kAccountQRLogin, arguments: account);
+    if (account.siteId == Constant.kDouyin) {
+      await Get.toNamed(RoutePath.kDouyinQRLogin, arguments: account);
+      return;
+    }
+    await Get.toNamed(RoutePath.kAccountQRLogin, arguments: account);
   }
 
   /// 跳转至哔哩哔哩网页登录

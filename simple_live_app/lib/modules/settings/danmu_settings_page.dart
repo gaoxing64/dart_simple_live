@@ -40,10 +40,14 @@ class DanmuSettingsPage extends StatelessWidget {
 class DanmuSettingsView extends GetView<AppSettingsController> {
   final Function()? onTapDanmuShield;
   final DanmakuController? danmakuController;
+  final RxBool? liveDanmuEnabled;
+  final ValueChanged<bool>? onLiveDanmuChanged;
 
   const DanmuSettingsView({
     this.onTapDanmuShield,
     this.danmakuController,
+    this.liveDanmuEnabled,
+    this.onLiveDanmuChanged,
     super.key,
   });
 
@@ -81,15 +85,25 @@ class DanmuSettingsView extends GetView<AppSettingsController> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Obx(
-                () => SettingsSwitch(
-                  title: "默认开关",
-                  value: controller.danmuEnable.value,
-                  onChanged: (e) {
-                    controller.setDanmuEnable(e);
-                  },
+              if (liveDanmuEnabled != null)
+                Obx(
+                  () => SettingsSwitch(
+                    title: "弹幕开关",
+                    subtitle: "仅切换当前播放窗格，不改全局默认设置",
+                    value: liveDanmuEnabled!.value,
+                    onChanged: (value) => onLiveDanmuChanged?.call(value),
+                  ),
+                )
+              else
+                Obx(
+                  () => SettingsSwitch(
+                    title: "默认开关",
+                    value: controller.danmuEnable.value,
+                    onChanged: (e) {
+                      controller.setDanmuEnable(e);
+                    },
+                  ),
                 ),
-              ),
               AppStyle.divider,
               Obx(
                 () => SettingsSwitch(
@@ -237,8 +251,8 @@ class DanmuSettingsView extends GetView<AppSettingsController> {
                 visible: Platform.isWindows || Platform.isLinux || Platform.isMacOS,
                 child: Obx(
                   () => SettingsSwitch(
-                    title: "弹幕随窗口大小缩放",
-                    subtitle: '以视频区高度为准，即时生效',
+                    title: "弹幕缩放补偿",
+                    subtitle: '按弹幕区实际高度自动调整字号，即时生效',
                     value: controller.danmakuFontClamped.value,
                     onChanged: (e) {
                       // 播放器侧的弹幕层订阅了这个开关，切换当场重算字号
@@ -251,8 +265,8 @@ class DanmuSettingsView extends GetView<AppSettingsController> {
                 () => Visibility(
                   visible: controller.danmakuFontClamped.value,
                   child: SettingsNumber(
-                    title: '弹幕随窗口大小放大比率',
-                    subtitle: '范围：0~15,越大越快',
+                    title: '放大窗口时的弹幕缩放强度',
+                    subtitle: '范围：0~15，数值越大，弹幕字号放大越快',
                     value: controller.danmakuFontClampUpSens.value.toInt(),
                     min: 0,
                     max: 15,
@@ -266,8 +280,8 @@ class DanmuSettingsView extends GetView<AppSettingsController> {
                 () => Visibility(
                   visible: controller.danmakuFontClamped.value,
                   child: SettingsNumber(
-                    title: '弹幕随窗口大小缩放比率',
-                    subtitle: '范围：0~10,越大越快',
+                    title: '缩小窗口时的弹幕缩放强度',
+                    subtitle: '范围：0~10，数值越大，弹幕字号缩小越快',
                     value: controller.danmakuFontClampDownSens.value.toInt(),
                     min: 0,
                     max: 10,

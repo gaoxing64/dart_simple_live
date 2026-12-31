@@ -42,17 +42,17 @@ class OtherSettingsPage extends GetView<OtherSettingsController> {
                 children: [
                   FilledButton.tonalIcon(
                     onPressed: controller.exportConfig,
-                    label: const Text("导出配置"),
+                    label: const Text("导出配置", maxLines: 1, softWrap: false),
                     icon: const Icon(Remix.export_line, size: 18),
                   ),
                   FilledButton.tonalIcon(
                     onPressed: controller.importConfig,
-                    label: const Text("导入配置"),
+                    label: const Text("导入配置", maxLines: 1, softWrap: false),
                     icon: const Icon(Remix.import_line, size: 18),
                   ),
                   OutlinedButton.icon(
                     onPressed: controller.resetDefaultConfig,
-                    label: const Text("重置配置"),
+                    label: const Text("重置配置", maxLines: 1, softWrap: false),
                     icon: const Icon(Remix.restart_line, size: 18),
                   ),
                 ],
@@ -224,8 +224,8 @@ class OtherSettingsPage extends GetView<OtherSettingsController> {
                   child: Obx(
                     () => SettingsSwitch(
                       value: AppSettingsController.instance.firebaseEnable.value,
-                      title: "开启崩溃分析",
-                      subtitle: "开启后应用崩溃时自动上传脱敏崩溃日志给开发者用于排查问题",
+                      title: "匿名统计与崩溃报告",
+                      subtitle: "默认关闭；开启后将上报页面访问统计与已脱敏的崩溃堆栈（不含账号 Cookie）",
                       onChanged: controller.setFirebaseEnable,
                     ),
                   ),
@@ -239,7 +239,7 @@ class OtherSettingsPage extends GetView<OtherSettingsController> {
               onPressed: () {
                 controller.cleanLog();
               },
-              label: const Text("清空日志"),
+              label: const Text("清空日志", maxLines: 1, softWrap: false),
               icon: const Icon(Icons.clear_all_rounded, size: 18),
             ),
           ),
@@ -248,6 +248,7 @@ class OtherSettingsPage extends GetView<OtherSettingsController> {
               height: 300,
               child: Obx(
                 () => ListView.separated(
+                  padding: EdgeInsets.zero,
                   itemCount: controller.logFiles.length,
                   separatorBuilder: (context, index) => AppStyle.divider,
                   itemBuilder: (context, index) {

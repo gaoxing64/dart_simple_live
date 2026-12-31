@@ -29,13 +29,38 @@ void main() {
         cacheSecs: controller.resolvePlayerCacheSecs(doubleBuffering),
       );
 
-  test('Twitch 桌面端写入 cache-secs=10，双重缓冲开合都是 10', () {
+  test('时移共享前后向预算，保留站点预读余量，不落盘', () {
+    for (final android in [false, true]) {
+      for (final budget in [32, 64, 128, 256, 512]) {
+        for (final seconds in [1, 3, 4]) {
+          final props = buildLiveCacheProperties(
+            isAndroid: android,
+            doubleBuffering: seconds == 3,
+            cacheSecs: seconds,
+            timeShift: (seconds: 60, budgetMiB: budget),
+          );
+          final forward = int.parse(props['demuxer-max-bytes']!);
+          final back = int.parse(props['demuxer-max-back-bytes']!);
+          expect(forward + back, budget * 1024 * 1024);
+          expect(forward, (budget - 1) * 1024 * 1024);
+          expect(back, 1024 * 1024);
+          expect(props['cache-secs'], (60 + seconds).toString());
+          expect(props['cache'], 'yes');
+          expect(props['cache-on-disk'], 'no');
+          expect(props['demuxer-donate-buffer'], 'yes');
+          expect(props['demuxer-seekable-cache'], 'yes');
+        }
+      }
+    }
+  });
+
+  test('Twitch 桌面端写入 cache-secs=4，双重缓冲开合都是 4', () {
     final controller = controllerFor(twitch: true);
     for (final doubleBuffering in [false, true]) {
       final props = tableOf(controller, isAndroid: false, doubleBuffering: doubleBuffering);
       expect(
         props['cache-secs'],
-        '10',
+        '4',
         reason: 'doubleBuffering=$doubleBuffering',
       );
       // 基础段恒在：直播必须开前向缓存、不落盘。
@@ -86,7 +111,7 @@ void main() {
     expect(twitchProps, isEmpty);
   });
 
-  test('Android + 开双重缓冲：cache-secs 用站点解析值，Twitch 在手机上也是 10', () {
+  test('Android + 开双重缓冲：cache-secs 用站点解析值，Twitch 在手机上也是 4', () {
     final props = tableOf(
       controllerFor(twitch: true),
       isAndroid: true,
@@ -94,7 +119,7 @@ void main() {
     );
     expect(props, {
       'cache': 'yes',
-      'cache-secs': '10',
+      'cache-secs': '4',
       'demuxer-max-back-bytes': '16777216',
       'demuxer-seekable-cache': 'yes',
       'demuxer-donate-buffer': 'yes',

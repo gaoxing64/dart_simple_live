@@ -2,12 +2,27 @@ name: app-build-action-release
 # 推送 Tag 时触发
 on:
   workflow_dispatch: # 允许手动触发
+    inputs:
+      only_apple:
+        description: "仅构建并上传 iOS / macOS（避免重复构建非 Apple 资产）"
+        type: boolean
+        default: false
+      macos_runner:
+        description: "Apple 构建所使用的 GitHub 托管 Runner 池"
+        type: choice
+        default: macos-26-intel
+        options:
+          - macos-26-intel
+          - macos-15-intel
+          - macos-26
+          - macos-15
   push:
     tags:
       - "v*"
 jobs:
   # 打包 Android
   build-android:
+    if: ${{ !inputs.only_apple }}
     runs-on: ubuntu-latest
     permissions: write-all
 
@@ -142,12 +157,14 @@ jobs:
       - name: Upload Release
         uses: softprops/action-gh-release@v3
         with:
+          tag_name: "v${{ fromJson(steps.version.outputs.content).version }}"
+          target_commitish: ${{ github.sha }}
           name: "${{ fromJson(steps.version.outputs.content).version }}"
           # 生成成功（文件非空）时用生成内容；否则只用下面的 version_desc
           body_path: ${{ steps.notes.outputs.file }}
           body: "${{ fromJson(steps.version.outputs.content).version_desc }}"
           prerelease: ${{ fromJson(steps.version.outputs.content).prerelease }}
-          token: ${{ secrets.TOKEN }}
+          token: ${{ github.token }}
           files: |
             simple_live_app/build/app/outputs/flutter-apk/Golive_*.apk
       # 完成
@@ -155,6 +172,7 @@ jobs:
 
   # 打包 Linux
   build-linux:
+    if: ${{ !inputs.only_apple }}
     strategy:
       matrix:
         include:
@@ -196,7 +214,8 @@ jobs:
               libxkbcommon-dev libxrandr-dev libxss-dev libxv-dev libxvidcore-dev \
               linux-libc-dev nasm ninja-build pkg-config python3 python3-docutils wayland-protocols \
               x11proto-core-dev zlib1g-dev libfdk-aac-dev libtheora-dev libwebp-dev \
-              unixodbc-dev libpq-dev libxxhash-dev libaom-dev libbs2b-dev libcaca-dev libcdio-paranoia-dev
+              unixodbc-dev libpq-dev libxxhash-dev libaom-dev libbs2b-dev libcaca-dev libcdio-paranoia-dev \
+              libwebkit2gtk-4.1-dev libsecret-1-dev
       # 打开 Linux Desktop 支持
       - name: Enable Flutter Desktop
         run: flutter config --enable-linux-desktop
@@ -288,12 +307,14 @@ jobs:
       - name: Upload Release
         uses: softprops/action-gh-release@v3
         with:
+          tag_name: "v${{ fromJson(steps.version.outputs.content).version }}"
+          target_commitish: ${{ github.sha }}
           name: "${{ fromJson(steps.version.outputs.content).version }}"
           # 生成成功（文件非空）时用生成内容；否则只用下面的 version_desc
           body_path: ${{ steps.notes.outputs.file }}
           body: "${{ fromJson(steps.version.outputs.content).version_desc }}"
           prerelease: ${{ fromJson(steps.version.outputs.content).prerelease }}
-          token: ${{ secrets.TOKEN }}
+          token: ${{ github.token }}
           files: |
             simple_live_app/build/dist/*/*.deb
             simple_live_app/build/dist/*/*.zip
@@ -302,6 +323,7 @@ jobs:
 
   # 打包Windows
   build-windows:
+    if: ${{ !inputs.only_apple }}
     runs-on: windows-latest
     env:
       PUB_CACHE: D:\pub-cache
@@ -424,12 +446,14 @@ jobs:
       - name: Upload Release
         uses: softprops/action-gh-release@v3
         with:
+          tag_name: "v${{ fromJson(steps.version.outputs.content).version }}"
+          target_commitish: ${{ github.sha }}
           name: "${{ fromJson(steps.version.outputs.content).version }}"
           # 生成成功（文件非空）时用生成内容；否则只用下面的 version_desc
           body_path: ${{ steps.notes.outputs.file }}
           body: "${{ fromJson(steps.version.outputs.content).version_desc }}"
           prerelease: ${{ fromJson(steps.version.outputs.content).prerelease }}
-          token: ${{ secrets.TOKEN }}
+          token: ${{ github.token }}
           files: |
             simple_live_app/build/dist/*/*.msix
             simple_live_app/build/dist/*/*.zip
@@ -440,6 +464,7 @@ jobs:
 
   # 打包 Flatpak
   build-flatpak:
+    if: ${{ !inputs.only_apple }}
     strategy:
       matrix:
         include:
@@ -544,12 +569,245 @@ jobs:
       - name: Upload Release
         uses: softprops/action-gh-release@v3
         with:
+          tag_name: "v${{ fromJson(steps.version.outputs.content).version }}"
+          target_commitish: ${{ github.sha }}
           name: "${{ fromJson(steps.version.outputs.content).version }}"
           # 生成成功（文件非空）时用生成内容；否则只用下面的 version_desc
           body_path: ${{ steps.notes.outputs.file }}
           body: "${{ fromJson(steps.version.outputs.content).version_desc }}"
           prerelease: ${{ fromJson(steps.version.outputs.content).prerelease }}
-          token: ${{ secrets.TOKEN }}
+          token: ${{ github.token }}
           files: Golive_*.flatpak
       # 完成
       - run: echo "🍏 Flatpak job's status is ${{ job.status }}."
+
+  # 打包 iOS（未签名 IPA）
+  build-ios:
+    runs-on: ${{ inputs.macos_runner || 'macos-26-intel' }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2.16.0
+        with:
+          channel: stable
+          flutter-version-file: simple_live_app/pubspec.yaml
+          cache: true
+
+      - name: Setup Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Restore packages
+        run: |
+          cd simple_live_app
+          flutter pub get
+
+      - name: Read version for naming
+        id: naming_version
+        uses: juliangruber/read-file-action@v1
+        with:
+          path: assets/app_version.json
+      - name: Prepare artifact naming metadata
+        shell: bash
+        run: |
+          echo "VERSION=${{ fromJson(steps.naming_version.outputs.content).version }}" >> "$GITHUB_ENV"
+          echo "BUILD_TS=$(TZ=Asia/Shanghai date +%y%m%d%H%M%S)" >> "$GITHUB_ENV"
+
+      - name: Build iOS (unsigned)
+        run: |
+          cd simple_live_app
+          flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          IPA_NAME="Golive_V${VERSION}_ios_app_(zh-cn)_release_${{ github.run_number }}_(Build${BUILD_TS}).ipa"
+          cd simple_live_app/build/ios/iphoneos
+          rm -rf Payload "$IPA_NAME"
+          mkdir -p Payload
+          cp -R Runner.app Payload/Runner.app
+          zip -y -q -r "$IPA_NAME" Payload
+          ls -lh "$IPA_NAME"
+
+      - name: Upload iOS IPA to Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios
+          path: |
+            simple_live_app/build/ios/iphoneos/Golive_*.ipa
+
+      - name: Read version
+        id: version
+        uses: juliangruber/read-file-action@v1
+        with:
+          path: assets/app_version.json
+      - name: Echo version
+        run: echo "${{ fromJson(steps.version.outputs.content).version }}"
+      - name: Echo version content
+        run: echo "${{ fromJson(steps.version.outputs.content).version_desc }}"
+
+      - name: Generate release notes
+        id: notes
+        shell: bash
+        env:
+          REPO: ${{ github.repository }}
+          VERSION_DESC_FILE: assets/app_version.json
+          TAG_PREFIX: v
+        run: |
+          PY=$(command -v python || command -v python3)
+          if ! "$PY" tools/gen_changelog.py \
+            --previous-tag auto \
+            --repo "$REPO" \
+            --version-desc-file "$VERSION_DESC_FILE" \
+            --tag-prefix "$TAG_PREFIX" \
+            --output release-notes.md
+          then
+            echo "::error::生成更新日志失败，Release 正文回退为 version_desc"
+          fi
+          if [ -s release-notes.md ]; then
+            echo "file=release-notes.md" >> "$GITHUB_OUTPUT"
+          else
+            echo "file=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: "v${{ fromJson(steps.version.outputs.content).version }}"
+          target_commitish: ${{ github.sha }}
+          name: "${{ fromJson(steps.version.outputs.content).version }}"
+          body_path: ${{ steps.notes.outputs.file }}
+          body: "${{ fromJson(steps.version.outputs.content).version_desc }}"
+          prerelease: ${{ fromJson(steps.version.outputs.content).prerelease }}
+          token: ${{ github.token }}
+          files: |
+            simple_live_app/build/ios/iphoneos/Golive_*.ipa
+
+      - run: echo "🍏 iOS job's status is ${{ job.status }}."
+
+  # 打包 macOS（DMG / ZIP）
+  build-macos:
+    runs-on: ${{ inputs.macos_runner || 'macos-26-intel' }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2.16.0
+        with:
+          channel: stable
+          flutter-version-file: simple_live_app/pubspec.yaml
+          cache: true
+
+      - name: Setup Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Enable Flutter Desktop
+        run: flutter config --enable-macos-desktop
+
+      - name: Restore packages
+        run: |
+          cd simple_live_app
+          flutter pub get
+
+      - name: Install appdmg
+        run: npm install -g appdmg
+
+      - name: Install fast-forge
+        run: |
+          git clone https://github.com/SlotSun/fastforge.git
+          cd fastforge
+          dart pub global activate melos
+          melos run activate
+
+      - name: Read version for naming
+        id: naming_version
+        uses: juliangruber/read-file-action@v1
+        with:
+          path: assets/app_version.json
+      - name: Prepare artifact naming metadata
+        shell: bash
+        run: |
+          echo "VERSION=${{ fromJson(steps.naming_version.outputs.content).version }}" >> "$GITHUB_ENV"
+          echo "BUILD_TS=$(TZ=Asia/Shanghai date +%y%m%d%H%M%S)" >> "$GITHUB_ENV"
+
+      - name: Build macOS
+        shell: bash
+        run: |
+          cd simple_live_app
+          fastforge package --platform macos --targets dmg,zip --skip-clean
+          cd build/dist/*
+          mv simple_live_app-*-macos.dmg "Golive_V${VERSION}_macos_app_(zh-cn)_release_${{ github.run_number }}_(Build${BUILD_TS}).dmg"
+          mv simple_live_app-*-macos.zip "Golive_V${VERSION}_macos_app_(zh-cn)_release_${{ github.run_number }}_(Build${BUILD_TS}).zip"
+          ls -lh Golive_*.dmg Golive_*.zip
+
+      - name: Upload macOS APP to Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: |
+            simple_live_app/build/dist/*/*.dmg
+            simple_live_app/build/dist/*/*.zip
+
+      - name: Read version
+        id: version
+        uses: juliangruber/read-file-action@v1
+        with:
+          path: assets/app_version.json
+      - name: Echo version
+        run: echo "${{ fromJson(steps.version.outputs.content).version }}"
+      - name: Echo version content
+        run: echo "${{ fromJson(steps.version.outputs.content).version_desc }}"
+
+      - name: Generate release notes
+        id: notes
+        shell: bash
+        env:
+          REPO: ${{ github.repository }}
+          VERSION_DESC_FILE: assets/app_version.json
+          TAG_PREFIX: v
+        run: |
+          PY=$(command -v python || command -v python3)
+          if ! "$PY" tools/gen_changelog.py \
+            --previous-tag auto \
+            --repo "$REPO" \
+            --version-desc-file "$VERSION_DESC_FILE" \
+            --tag-prefix "$TAG_PREFIX" \
+            --output release-notes.md
+          then
+            echo "::error::生成更新日志失败，Release 正文回退为 version_desc"
+          fi
+          if [ -s release-notes.md ]; then
+            echo "file=release-notes.md" >> "$GITHUB_OUTPUT"
+          else
+            echo "file=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: "v${{ fromJson(steps.version.outputs.content).version }}"
+          target_commitish: ${{ github.sha }}
+          name: "${{ fromJson(steps.version.outputs.content).version }}"
+          body_path: ${{ steps.notes.outputs.file }}
+          body: "${{ fromJson(steps.version.outputs.content).version_desc }}"
+          prerelease: ${{ fromJson(steps.version.outputs.content).prerelease }}
+          token: ${{ github.token }}
+          files: |
+            simple_live_app/build/dist/*/*.dmg
+            simple_live_app/build/dist/*/*.zip
+
+      - run: echo "🍏 macOS job's status is ${{ job.status }}."

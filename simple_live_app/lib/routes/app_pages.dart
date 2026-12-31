@@ -12,10 +12,13 @@ import 'package:simple_live_app/modules/follow_user/follow_user_page.dart';
 import 'package:simple_live_app/modules/indexed/indexed_controller.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/live_room_page.dart';
+import 'package:simple_live_app/modules/live_room/multi_play/multi_play_session.dart';
 import 'package:simple_live_app/modules/mine/account/account_controller.dart';
 import 'package:simple_live_app/modules/mine/account/account_page.dart';
 import 'package:simple_live_app/modules/mine/account/bilibili/web_login_controller.dart';
 import 'package:simple_live_app/modules/mine/account/bilibili/web_login_page.dart';
+import 'package:simple_live_app/modules/mine/account/douyin/douyin_qr_login_controller.dart';
+import 'package:simple_live_app/modules/mine/account/douyin/douyin_qr_login_page.dart';
 import 'package:simple_live_app/modules/mine/account/qr_login/qr_login_controller.dart';
 import 'package:simple_live_app/modules/mine/account/qr_login/qr_login_page.dart';
 import 'package:simple_live_app/modules/mine/history/history_controller.dart';
@@ -35,6 +38,8 @@ import 'package:simple_live_app/modules/settings/other/other_settings_controller
 import 'package:simple_live_app/modules/settings/other/other_settings_page.dart';
 import 'package:simple_live_app/modules/settings/play_settings_page.dart';
 import 'package:simple_live_app/modules/settings/player_layout_settings_page.dart';
+import 'package:simple_live_app/modules/settings/proxy/proxy_settings_controller.dart';
+import 'package:simple_live_app/modules/settings/proxy/proxy_settings_page.dart';
 import 'package:simple_live_app/modules/settings/shortcut_settings_page.dart';
 import 'package:simple_live_app/modules/sync/local_sync/device/sync_device_controller.dart';
 import 'package:simple_live_app/modules/sync/local_sync/device/sync_device_page.dart';
@@ -111,15 +116,15 @@ class AppPages {
     //直播间
     GetPage(
       name: RoutePath.kLiveRoomDetail,
-      page: () => const LiveRoomPage(),
+      page: () => const LiveRoomRoute(),
       binding: BindingsBuilder.put(() {
         // 参数统一走 LiveRoomRouteArgs（见 AppNavigator.toLiveRoomDetail）
         final args = Get.arguments as LiveRoomRouteArgs;
-        return LiveRoomController(
+        return LiveRoomSessionController(LiveRoomController(
           pSite: args.site,
           pRoomId: args.roomId,
           together: args.together,
-        );
+        ));
       }),
     ),
     //弹幕设置
@@ -197,6 +202,14 @@ class AppPages {
         BindingsBuilder.put(() => QRLoginController()),
       ],
     ),
+    //抖音扫码登录
+    GetPage(
+      name: RoutePath.kDouyinQRLogin,
+      page: () => const DouyinQrLoginPage(),
+      bindings: [
+        BindingsBuilder.put(() => DouyinQrLoginController()),
+      ],
+    ),
     // 数据同步
     GetPage(
       name: RoutePath.kSync,
@@ -266,6 +279,14 @@ class AppPages {
       page: () => const OtherSettingsPage(),
       bindings: [
         BindingsBuilder.put(() => OtherSettingsController()),
+      ],
+    ),
+    //网络代理设置
+    GetPage(
+      name: RoutePath.kSettingsProxy,
+      page: () => const ProxySettingsPage(),
+      bindings: [
+        BindingsBuilder.put(() => ProxySettingsController()),
       ],
     ),
     //关注设置

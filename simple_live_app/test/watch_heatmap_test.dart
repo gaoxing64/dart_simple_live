@@ -65,7 +65,7 @@ void main() {
     expect(jan4.left - jan1.left, closeTo(15, 0.5));
     expect(jan2.top - jan1.top, closeTo(15, 0.5));
 
-    const expectedTooltip = '2026 年 10 月 24 日\n观看 1 小时 1 分钟';
+    const expectedTooltip = '2026年10月24日\n观看 1 小时 1 分钟';
     final dayElement = tester.element(find.byKey(ValueKey('watch-day-${watchDateKey(day)}')));
     // material_ui 的 Tooltip 与测试可直接导入的 Tooltip 存在同名类型歧义，
     // 这里按祖先节点断言消息，避免依赖具体 import。

@@ -1,9 +1,14 @@
 import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 
 class AppAnalyticsObserver extends NavigatorObserver {
+  AppAnalyticsObserver({this.onScreen});
+
   static AppAnalyticsObserver get observer => AppAnalyticsObserver();
+
+  final void Function(String name)? onScreen;
 
   void _log(Route<dynamic>? route) {
     if (route == null) return;
@@ -12,8 +17,17 @@ class AppAnalyticsObserver extends NavigatorObserver {
       return;
     }
 
-    final name = route.settings.name;
+    final String? name = route.settings.name;
     if (name == null) return;
+
+    if (onScreen case final callback?) {
+      callback(name);
+      return;
+    }
+
+    // Firebase 目前只为 Android 配置了运行参数。iOS 保留观察器，补齐
+    // FirebaseOptions 后无需再改调用方即可发送页面事件。
+    if (Firebase.apps.isEmpty) return;
 
     FirebaseAnalytics.instance.logScreenView(
       screenName: name,

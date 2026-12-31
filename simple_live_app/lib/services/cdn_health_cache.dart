@@ -17,7 +17,9 @@ class CdnHealthCache {
   /// 只封其中一个会让换 HLS 后再次撞上同一条慢链路。
   static String cdnFamilyOf(String host) {
     final normalized = host.trim().toLowerCase();
-    return normalized.replaceFirst(RegExp(r'^pull-(?:flv|hls)-'), 'pull-').replaceFirst(RegExp(r'-hls\.'), '.');
+    return normalized
+        .replaceFirst(RegExp(r'^pull-(?:flv|hls|lls)-'), 'pull-')
+        .replaceFirst(RegExp(r'-(?:hls|lls)\.'), '.');
   }
 
   static bool isBlocked(
