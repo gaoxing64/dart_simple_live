@@ -26,6 +26,19 @@ class WebDavCredentials {
   bool get isEmpty => uri.isEmpty;
 }
 
+/// 代理认证凭据快照（仅在内存中传递，严禁整对象写日志）。
+class ProxyCredentials {
+  final String username;
+  final String password;
+
+  const ProxyCredentials({
+    this.username = '',
+    this.password = '',
+  });
+
+  bool get isEmpty => username.isEmpty && password.isEmpty;
+}
+
 /// 键值存储抽象，便于单元测试注入内存实现。
 abstract class VaultStore {
   String? get(String key);
@@ -177,6 +190,8 @@ class SecureVaultService extends GetxService {
   static const String _kWebDavPassword = 'webdav:password';
   static const String _kWebDavDirectory = 'webdav:directory';
   static const String _kBackupPassphrase = 'webdav:backup_passphrase';
+  static const String _kProxyUsername = 'proxy:username';
+  static const String _kProxyPassword = 'proxy:password';
   static const String _kMigrationVersion = 'meta:migration_version';
 
   late VaultStore _store;
@@ -319,6 +334,45 @@ class SecureVaultService extends GetxService {
       return;
     }
     await _store.delete(_kBackupPassphrase);
+  }
+
+  // -------------------- 网络代理凭据 --------------------
+
+  ProxyCredentials getProxyCredentials() {
+    if (!_initialized) {
+      return const ProxyCredentials();
+    }
+    return ProxyCredentials(
+      username: _store.get(_kProxyUsername) ?? '',
+      password: _store.get(_kProxyPassword) ?? '',
+    );
+  }
+
+  Future<void> setProxyCredentials({
+    required String username,
+    required String password,
+  }) async {
+    if (!_initialized) {
+      return;
+    }
+    if (username.isEmpty) {
+      await _store.delete(_kProxyUsername);
+    } else {
+      await _store.put(_kProxyUsername, username);
+    }
+    if (password.isEmpty) {
+      await _store.delete(_kProxyPassword);
+    } else {
+      await _store.put(_kProxyPassword, password);
+    }
+  }
+
+  Future<void> clearProxyCredentials() async {
+    if (!_initialized) {
+      return;
+    }
+    await _store.delete(_kProxyUsername);
+    await _store.delete(_kProxyPassword);
   }
 
   // -------------------- 迁移元数据 --------------------

@@ -55,6 +55,7 @@ import 'package:simple_live_app/services/follow_block_service.dart';
 import 'package:simple_live_app/services/follow_service.dart';
 import 'package:simple_live_app/services/history_service.dart';
 import 'package:simple_live_app/services/live_room_prefetch.dart';
+import 'package:simple_live_app/services/proxy/proxy_service.dart';
 import 'package:simple_live_app/services/playback/live_playback_audio_handler.dart';
 import 'package:simple_live_app/services/playback/live_playback_target.dart';
 import 'package:simple_live_app/services/playback/system_playback_hud.dart';
@@ -116,6 +117,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
 
   Worker? _chatTranslateLangWorker;
   Worker? _chatTranslateModelWorker;
+  StreamSubscription<dynamic>? _proxyChangedSub;
 
   bool get isChatAutoTranslateActive => chatTranslator.isAutoTranslateActive;
 
@@ -817,6 +819,17 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
         (_) => chatTranslator.invalidateForConfigChange(),
       );
     }
+    _proxyChangedSub = EventBus.instance.listen(
+      EventBus.kProxyChanged,
+      (_) {
+        if (_mediaReleased) return;
+        final target = (currentLineIndex >= 0 && currentLineIndex < playerUrls.length)
+            ? playerUrls[currentLineIndex]
+            : null;
+        final proxyUrl = target == null ? null : ProxyService.maybeInstance?.resolvePlayerProxyForUrl(target);
+        unawaited(applyPlayerProxy(proxyUrl));
+      },
+    );
     DanmakuEmoticonRenderer.acquireCache();
     super.onInit();
     // 批量入口预载的其余几路。放在 super.onInit() 之后，避免建格跟主格自己的初始化
@@ -2417,6 +2430,13 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
       // 每次只交给 mpv 一条直链，避免内核自动推进播放列表与应用换线同时发生。
       await setPlayer();
     } else {
+      final firstTarget = (currentLineIndex >= 0 && currentLineIndex < playerUrls.length)
+          ? playerUrls[currentLineIndex]
+          : (playerUrls.isNotEmpty ? playerUrls.first : null);
+      await applyPlayerProxy(
+        firstTarget == null ? null : ProxyService.maybeInstance?.resolvePlayerProxyForUrl(firstTarget),
+      );
+      if (_mediaReleased || generation != _playbackSelectionGeneration) return;
       await player.open(Playlist(playerUrls.map(_mediaForUrl).toList()));
       _startTimeShift(generation);
       _scheduleRecordingResumeAfterSwitch(generation);
@@ -2514,6 +2534,11 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver im
     }
     currentLineInfo.value = "线路${currentLineIndex + 1}";
     errorMsg.value = "";
+
+    await applyPlayerProxy(
+      ProxyService.maybeInstance?.resolvePlayerProxyForUrl(playerUrls[currentLineIndex]),
+    );
+    if (_mediaReleased || generation != _playbackSelectionGeneration) return;
 
     if (useAndroidBilibiliPlayer) {
       final media = _mediaForUrl(playerUrls[currentLineIndex]);
@@ -3612,6 +3637,7 @@ ${error?.stackTrace}''');
     _cancelChatFollowResume();
     _chatTranslateLangWorker?.dispose();
     _chatTranslateModelWorker?.dispose();
+    _proxyChangedSub?.cancel();
     chatTranslator.dispose();
     HistoryService.instance.stop(roomId: historyId);
 

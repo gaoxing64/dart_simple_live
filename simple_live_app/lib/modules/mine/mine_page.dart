@@ -8,6 +8,7 @@ import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/routes/route_path.dart';
+import 'package:simple_live_app/services/proxy/proxy_service.dart';
 import 'package:simple_live_app/services/signalr_service.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
 import 'package:simple_live_app/widgets/settings/m3e_segmented_group.dart';
@@ -100,6 +101,24 @@ class MinePage extends StatelessWidget {
                   title: "定时关闭",
                   onTap: () => Get.toNamed(RoutePath.kSettingsAutoExit),
                 ),
+                Builder(builder: (context) {
+                  final proxyService = ProxyService.maybeInstance;
+                  if (proxyService == null) {
+                    return _MineNavTile(
+                      icon: Remix.global_line,
+                      title: "网络代理",
+                      onTap: () => Get.toNamed(RoutePath.kSettingsProxy),
+                    );
+                  }
+                  return Obx(
+                    () => _MineNavTile(
+                      icon: Remix.global_line,
+                      title: "网络代理",
+                      trailingText: proxyService.effectiveStatus.value.shortSummary,
+                      onTap: () => Get.toNamed(RoutePath.kSettingsProxy),
+                    ),
+                  );
+                }),
                 _MineNavTile(
                   icon: Remix.apps_line,
                   title: "其他设置",

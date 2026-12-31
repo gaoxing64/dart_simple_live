@@ -192,6 +192,14 @@ Map<String, String> buildAndroidBilibiliProperties({
   };
 }
 
+/// 构造播放器 `http-proxy` 属性表（纯函数，便于单测验证清除与回环直连行为）。
+///
+/// 当 [proxyUrl] 为空时显式写入空串 `""`，避免复用的 `mpv` 实例残留上一房间或旧配置。
+Map<String, String> buildPlayerProxyProperties({required String? proxyUrl}) {
+  final trimmed = proxyUrl?.trim() ?? '';
+  return {'http-proxy': trimmed};
+}
+
 mixin PlayerMixin {
   TimeShiftOptions? get timeShiftOptions => null;
   TimeShiftOptions? appliedTimeShift;
@@ -296,6 +304,21 @@ mixin PlayerMixin {
 
   bool _configuredBilibili = false;
   int _initializeGeneration = 0;
+
+  /// 把当前目标 URL 解析出的代理地址写入 mpv 的 `http-proxy` 属性（空串表示直连）。
+  Future<void> applyPlayerProxy(String? proxyUrl) async {
+    if (player.platform is! NativePlayer) {
+      return;
+    }
+    final pp = player.platform as NativePlayer;
+    if (pp.disposed) {
+      return;
+    }
+    final props = buildPlayerProxyProperties(proxyUrl: proxyUrl);
+    for (final entry in props.entries) {
+      await pp.setProperty(entry.key, entry.value);
+    }
+  }
 
   /// 初始化播放器并设置 ao 参数
   Future<void> initializePlayer({bool androidBilibili = false}) async {
@@ -497,7 +520,8 @@ mixin PlayerMixin {
       } catch (e) {
         value = '<读取异常: $e>';
       }
-      lines.add('  $name = ${value.isEmpty ? '<空>' : value}');
+      final safeValue = name == 'http-proxy' ? LogSanitizer.redactUrl(value) : value;
+      lines.add('  $name = ${safeValue.isEmpty ? '<空>' : safeValue}');
     }
     Log.d(lines.join('\n'));
   }

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 import 'package:simple_live_app/requests/custom_log_interceptor.dart';
 import 'package:simple_live_app/requests/http_error.dart';
 
@@ -22,6 +23,13 @@ class HttpClient {
       ),
     );
     dio.interceptors.add(CustomLogInterceptor());
+  }
+
+  /// 重置底层 HTTP 适配器，清理旧代理路由下的 keep-alive 连接池。
+  void resetAdapter() {
+    final prev = dio.httpClientAdapter;
+    dio.httpClientAdapter = IOHttpClientAdapter();
+    prev.close(force: true);
   }
 
   /// Get请求，返回String

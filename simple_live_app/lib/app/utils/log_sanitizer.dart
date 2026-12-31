@@ -62,10 +62,14 @@ class LogSanitizer {
     'douyudydid',
     'douyultp0',
     'synctoken',
+    'proxyuser',
+    'proxyusername',
+    'proxypassword',
+    'proxyauth',
   };
 
   static final RegExp _urlInTextPattern = RegExp(
-    r'https?://[^\s\])">,}]+',
+    r'(?:https?|socks5h?)://[^\s\])">,}]+',
     caseSensitive: false,
   );
 
@@ -94,6 +98,7 @@ class LogSanitizer {
     "'"
     r'](?:cookie|credential|password|passwd|passphrase|ltp0|dy_did|'
     r'access_token|refresh_token|authorization|secret|webdavpassword|kwebdavpassword|'
+    r'proxy_?user(?:name)?|proxy_?password|proxy_?auth|'
     r'sync_token|token)["'
     "'"
     r']\s*:\s*)(?:"(?:\\.|[^"\\])*"|'

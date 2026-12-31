@@ -21,6 +21,9 @@ class EventBus {
 
   /// 系统媒体控制开关变更：直播间要立刻挂上/摘掉媒体会话，不能等下一次播放事件
   static const String kMediaControlsChanged = "MediaControlsChanged";
+
+  /// 应用内代理配置变更：直播间下次开流/重连或刷新时需应用最新 http-proxy
+  static const String kProxyChanged = "ProxyChanged";
   static EventBus? _instance;
 
   static EventBus get instance {

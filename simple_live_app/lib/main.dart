@@ -41,6 +41,7 @@ import 'package:simple_live_app/services/history_service.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
 import 'package:simple_live_app/services/migration_service.dart';
 import 'package:simple_live_app/services/platform_service.dart';
+import 'package:simple_live_app/services/proxy/proxy_service.dart';
 import 'package:simple_live_app/services/playback/live_playback_audio_handler.dart';
 import 'package:simple_live_app/services/playback/system_playback_hud.dart';
 import 'package:simple_live_app/services/recording/recording_service.dart';
@@ -253,6 +254,7 @@ Future initServices({required String storageDir, required bool isPortable}) asyn
   await Get.put(SecureVaultService()).init(storageDir: storageDir, isPortable: isPortable);
   //初始化设置控制器
   await Get.put(AppSettingsController()).onInit();
+  await Get.put(ProxyService()).init();
   await Get.put(ChangelogService()).init();
 
   await Get.put(AppStyleSettingController()).init();

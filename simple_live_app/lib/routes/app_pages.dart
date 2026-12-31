@@ -38,6 +38,8 @@ import 'package:simple_live_app/modules/settings/other/other_settings_controller
 import 'package:simple_live_app/modules/settings/other/other_settings_page.dart';
 import 'package:simple_live_app/modules/settings/play_settings_page.dart';
 import 'package:simple_live_app/modules/settings/player_layout_settings_page.dart';
+import 'package:simple_live_app/modules/settings/proxy/proxy_settings_controller.dart';
+import 'package:simple_live_app/modules/settings/proxy/proxy_settings_page.dart';
 import 'package:simple_live_app/modules/settings/shortcut_settings_page.dart';
 import 'package:simple_live_app/modules/sync/local_sync/device/sync_device_controller.dart';
 import 'package:simple_live_app/modules/sync/local_sync/device/sync_device_page.dart';
@@ -277,6 +279,14 @@ class AppPages {
       page: () => const OtherSettingsPage(),
       bindings: [
         BindingsBuilder.put(() => OtherSettingsController()),
+      ],
+    ),
+    //网络代理设置
+    GetPage(
+      name: RoutePath.kSettingsProxy,
+      page: () => const ProxySettingsPage(),
+      bindings: [
+        BindingsBuilder.put(() => ProxySettingsController()),
       ],
     ),
     //关注设置

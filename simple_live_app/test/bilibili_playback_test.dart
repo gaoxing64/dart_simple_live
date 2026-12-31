@@ -49,6 +49,9 @@ class _Player implements Player {
   PlayerStream get stream => _stream;
 
   @override
+  PlatformPlayer? get platform => null;
+
+  @override
   Future<void> open(Playable playable, {bool play = true}) async {
     opened.add(playable as Media);
   }

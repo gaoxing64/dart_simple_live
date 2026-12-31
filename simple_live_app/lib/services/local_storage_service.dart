@@ -410,6 +410,21 @@ class LocalStorageService extends GetxService {
   /// 聚合搜索：一次搜索所有支持平台，结果不按平台 Tab 分隔
   static const String kAggregateSearchEnabled = "AggregateSearchEnabled";
 
+  /// 应用内代理模式：0=关闭（直连），1=跟随系统代理，2=自定义代理
+  static const String kProxyMode = "ProxyMode";
+
+  /// 自定义代理协议：0=HTTP，1=SOCKS5
+  static const String kProxyType = "ProxyType";
+
+  /// 自定义代理服务器地址
+  static const String kProxyHost = "ProxyHost";
+
+  /// 自定义代理端口
+  static const String kProxyPort = "ProxyPort";
+
+  /// 绕过代理（直连）规则文本
+  static const String kProxyBypass = "ProxyBypass";
+
   late Box settingsBox;
   late Box<String> shieldBox;
   late Box<String> cdnPoolBox;
@@ -437,6 +452,8 @@ class LocalStorageService extends GetxService {
     kWebDAVUri,
     kWebDAVUser,
     kWebDAVPassword,
+    kProxyHost,
+    kProxyBypass,
   };
 
   static bool isSensitiveKey(dynamic key) => key is String && sensitiveKeys.contains(key);

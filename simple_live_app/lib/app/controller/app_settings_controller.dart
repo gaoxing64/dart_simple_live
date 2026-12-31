@@ -15,6 +15,7 @@ import 'package:simple_live_app/models/shortcut_binding.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_layout.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
+import 'package:simple_live_app/services/proxy/proxy_models.dart';
 import 'package:simple_live_app/services/recording/recording_models.dart';
 import 'package:simple_live_app/services/translation/chat_translation_models.dart';
 
@@ -281,6 +282,17 @@ class AppSettingsController extends GetxController {
     final rawRecMode = storage.getNullValue<int>(LocalStorageService.kRecordingContentMode, null);
     recordingContentMode.value = RecordingContentMode.fromStorageValue(rawRecMode)?.storageValue;
     recordingDirectory.value = storage.getValue(LocalStorageService.kRecordingDirectory, '');
+
+    proxyMode.value = ProxyMode.fromStorage(
+      storage.getValue(LocalStorageService.kProxyMode, ProxyMode.system.storageValue),
+    ).storageValue;
+    proxyType.value = ProxyProtocol.fromStorage(
+      storage.getValue(LocalStorageService.kProxyType, ProxyProtocol.http.storageValue),
+    ).storageValue;
+    proxyHost.value = storage.getValue(LocalStorageService.kProxyHost, '');
+    final storedProxyPort = storage.getValue(LocalStorageService.kProxyPort, 7897);
+    proxyPort.value = (storedProxyPort >= 1 && storedProxyPort <= 65535) ? storedProxyPort : 7897;
+    proxyBypass.value = storage.getValue(LocalStorageService.kProxyBypass, '');
 
     logEnable.value = LocalStorageService.instance.getValue(LocalStorageService.kLogEnable, false);
     if (logEnable.value) {
@@ -761,6 +773,51 @@ class AppSettingsController extends GetxController {
 
   /// 直播录制自定义保存目录（空串表示使用平台默认目录）。
   final RxString recordingDirectory = ''.obs;
+
+  /// 应用内代理模式（默认跟随系统代理）。
+  final RxInt proxyMode = ProxyMode.system.storageValue.obs;
+
+  /// 自定义代理协议（HTTP / SOCKS5）。
+  final RxInt proxyType = ProxyProtocol.http.storageValue.obs;
+
+  /// 自定义代理服务器地址。
+  final RxString proxyHost = ''.obs;
+
+  /// 自定义代理端口。
+  final RxInt proxyPort = 7897.obs;
+
+  /// 绕过代理（直连）规则文本。
+  final RxString proxyBypass = ''.obs;
+
+  void setProxyMode(int mode) {
+    final normalized = ProxyMode.fromStorage(mode).storageValue;
+    proxyMode.value = normalized;
+    LocalStorageService.instance.setValue(LocalStorageService.kProxyMode, normalized);
+  }
+
+  void setProxyType(int type) {
+    final normalized = ProxyProtocol.fromStorage(type).storageValue;
+    proxyType.value = normalized;
+    LocalStorageService.instance.setValue(LocalStorageService.kProxyType, normalized);
+  }
+
+  void setProxyHost(String host) {
+    final normalized = host.trim();
+    proxyHost.value = normalized;
+    LocalStorageService.instance.setValue(LocalStorageService.kProxyHost, normalized);
+  }
+
+  void setProxyPort(int port) {
+    final clamped = port.clamp(1, 65535);
+    proxyPort.value = clamped;
+    LocalStorageService.instance.setValue(LocalStorageService.kProxyPort, clamped);
+  }
+
+  void setProxyBypass(String bypass) {
+    final normalized = bypass.trim();
+    proxyBypass.value = normalized;
+    LocalStorageService.instance.setValue(LocalStorageService.kProxyBypass, normalized);
+  }
 
   void setRecordingContentMode(int? mode) {
     final normalized = RecordingContentMode.fromStorageValue(mode)?.storageValue;
