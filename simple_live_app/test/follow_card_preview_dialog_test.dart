@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/modules/follow_user/widgets/follow_card_preview_dialog.dart';
+import 'support/prism_test_app.dart';
 
 void main() {
   setUp(() => Get.testMode = true);
@@ -19,18 +20,14 @@ void main() {
     )..title.value = '直播标题';
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: FollowCardPreviewDialog(
-              item: item,
-              onSetGroup: () {},
-              onViewDetail: () {},
-              onRemove: () {},
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: FollowCardPreviewDialog(
+          item: item,
+          onSetGroup: () {},
+          onViewDetail: () {},
+          onRemove: () {},
         ),
-      ),
+      )),
     );
 
     expect(find.text('直播标题'), findsOneWidget);
@@ -59,19 +56,15 @@ void main() {
     )..title.value = '直播标题';
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: FollowCardPreviewDialog(
-              item: item,
-              groupNames: const ['CS解说', 'LOL解说', '单机', '手游'],
-              onSetGroup: () {},
-              onViewDetail: () {},
-              onRemove: () {},
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: FollowCardPreviewDialog(
+          item: item,
+          groupNames: const ['CS解说', 'LOL解说', '单机', '手游'],
+          onSetGroup: () {},
+          onViewDetail: () {},
+          onRemove: () {},
         ),
-      ),
+      )),
     );
 
     for (final tag in ['CS解说', 'LOL解说', '单机', '手游']) {
@@ -86,18 +79,14 @@ void main() {
     expect((tagCenter.dy - statusCenter.dy).abs(), lessThan(6));
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: FollowCardPreviewDialog(
-              item: item,
-              onSetGroup: () {},
-              onViewDetail: () {},
-              onRemove: () {},
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: FollowCardPreviewDialog(
+          item: item,
+          onSetGroup: () {},
+          onViewDetail: () {},
+          onRemove: () {},
         ),
-      ),
+      )),
     );
     expect(find.text('未分组'), findsOneWidget);
   });
@@ -116,18 +105,14 @@ void main() {
       tester.view.physicalSize = Size(width, 900);
       tester.view.devicePixelRatio = 1;
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: FollowCardPreviewDialog(
-                item: item,
-                onSetGroup: () {},
-                onViewDetail: () {},
-                onRemove: () {},
-              ),
-            ),
+        wrapPrismTestApp(Center(
+          child: FollowCardPreviewDialog(
+            item: item,
+            onSetGroup: () {},
+            onViewDetail: () {},
+            onRemove: () {},
           ),
-        ),
+        )),
       );
       await tester.pump();
     }
@@ -153,24 +138,20 @@ void main() {
     )..title.value = '直播标题';
 
     await tester.pumpWidget(
-      GetMaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: Builder(
-              builder: (context) => FilledButton(
-                onPressed: () => showFollowCardPreviewDialog(
-                  item: item,
-                  groupNames: const [],
-                  onSetGroup: () {},
-                  onViewDetail: () {},
-                  onRemove: () {},
-                ),
-                child: const Text('打开预览'),
-              ),
+      wrapPrismTestApp(Center(
+        child: Builder(
+          builder: (context) => FilledButton(
+            onPressed: () => showFollowCardPreviewDialog(
+              item: item,
+              groupNames: const [],
+              onSetGroup: () {},
+              onViewDetail: () {},
+              onRemove: () {},
             ),
+            child: const Text('打开预览'),
           ),
         ),
-      ),
+      )),
     );
 
     await tester.tap(find.text('打开预览'));
@@ -207,18 +188,14 @@ void main() {
     )..title.value = '直播标题';
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: FollowCardPreviewDialog(
-              item: item,
-              onSetGroup: () => groupTaps++,
-              onViewDetail: () => detailTaps++,
-              onRemove: () {},
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: FollowCardPreviewDialog(
+          item: item,
+          onSetGroup: () => groupTaps++,
+          onViewDetail: () => detailTaps++,
+          onRemove: () {},
         ),
-      ),
+      )),
     );
 
     await tester.tap(find.byTooltip('设置分组'));
@@ -242,18 +219,14 @@ void main() {
     )..title.value = '直播标题';
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: FollowCardPreviewDialog(
-              item: item,
-              onSetGroup: () => groupTaps++,
-              onViewDetail: () => detailTaps++,
-              onRemove: () => removeTaps++,
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: FollowCardPreviewDialog(
+          item: item,
+          onSetGroup: () => groupTaps++,
+          onViewDetail: () => detailTaps++,
+          onRemove: () => removeTaps++,
         ),
-      ),
+      )),
     );
 
     expect(find.byTooltip('取消关注'), findsOneWidget);

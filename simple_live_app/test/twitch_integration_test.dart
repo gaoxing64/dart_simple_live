@@ -3,7 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'support/prism_test_app.dart';
 import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
@@ -103,7 +104,7 @@ void main() {
     final settings = AppSettingsController.instance;
     final indexed = Get.put(IndexedSettingsController());
 
-    await tester.pumpWidget(const GetMaterialApp(home: IndexedSettingsPage()));
+    await tester.pumpWidget(wrapPrismTestApp(const IndexedSettingsPage()));
     await tester.pumpAndSettle();
 
     final twitchTile = find.byKey(const ValueKey(Constant.kTwitch));
@@ -117,10 +118,10 @@ void main() {
     expect(twitchTile, findsOneWidget);
     expect(find.text('Twitch'), findsOneWidget);
 
-    final siteSortListView = tester.widget<ReorderableListView>(
-      find.ancestor(of: twitchTile, matching: find.byType(ReorderableListView)),
+    final siteSortList = tester.widget<ReorderableList>(
+      find.ancestor(of: twitchTile, matching: find.byType(ReorderableList)),
     );
-    expect(siteSortListView.itemCount, indexed.siteSort.length);
+    expect(siteSortList.itemCount, indexed.siteSort.length);
     expect(indexed.siteSort.length, settings.siteSort.length);
   });
 }

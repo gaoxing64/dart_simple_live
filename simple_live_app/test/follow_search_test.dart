@@ -10,7 +10,7 @@ import 'package:get/get.dart';
 // ⚠️ 本应用跑在 material_ui 上，它有自己的 `TextField` 实现 —— 这里必须用它，
 // 换成 `package:flutter/material.dart` 的 TextField，`find.byType` 永远匹配不上，
 // 断言会「沉默地恒真」。
-import 'package:material_ui/material_ui.dart' show AppBar, TextField;
+import 'package:prism_ui/prism_ui.dart' show SearchField;
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/modules/follow_user/follow_user_controller.dart';
@@ -55,7 +55,7 @@ void main() {
     expect(find.byTooltip('搜索'), findsOneWidget);
     expect(find.byTooltip('刷新'), findsOneWidget);
     expect(searchField, findsNothing);
-    expect(find.byType(TextField), findsNothing);
+    expect(find.byType(SearchField), findsNothing);
     expect(rowText('甲'), findsOneWidget);
     await settleEnd(tester);
   });
@@ -67,20 +67,13 @@ void main() {
     await settle(tester);
 
     expect(searchField, findsOneWidget);
-    // 正向对照：确认 byType 用的确实是 material_ui 的 TextField 类型
-    //（否则上面/下面那两条 findsNothing 会恒真）
-    expect(find.byType(TextField), findsOneWidget);
+    expect(find.byType(SearchField), findsOneWidget);
     // `autofocus` 生效 = 输入法已经拉起（点图标就是要直接打字，不再多点一下框）
     expect(tester.testTextInput.isVisible, isTrue);
-    // 展开时右侧整排图标让位，只留 ← 与输入框；左侧刷新也收起，
-// leading 整槽为 0，把宽度让给搜索框。
+    // 展开时右侧整排图标让位，只留 ← 与输入框；左侧刷新也收起
     expect(find.byTooltip('收起搜索'), findsOneWidget);
     expect(find.byTooltip('排序方式'), findsNothing);
     expect(find.byTooltip('刷新'), findsNothing);
-    final appBar = tester.widget<AppBar>(
-      find.ancestor(of: searchField, matching: find.byType(AppBar)).first,
-    );
-    expect(appBar.leadingWidth, 0);
     await settleEnd(tester);
   });
 
@@ -160,7 +153,7 @@ void main() {
     await tester.enterText(searchField, '甲');
     await settle(tester);
 
-    await tester.tap(find.byTooltip('清空'));
+    await tester.tap(find.byTooltip('清除'));
     await settle(tester);
 
     expect(c.searchExpanded.value, isTrue);

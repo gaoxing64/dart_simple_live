@@ -8,8 +8,11 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/modules/live_room/player/player_tooltip.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/multi_play/multi_play_session.dart';
@@ -18,6 +21,7 @@ import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_volume_action.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
+import 'support/prism_test_app.dart';
 
 /// 被测的那一格：音量逻辑（`volumeFactor` / `muted` / `toggleMute` /
 /// `nudgeVolumeFactor`）用真实现，只把「下发给 mpv」这一步空掉——
@@ -102,16 +106,11 @@ void main() {
     // 起点放在中间偏左，往右拖才是「变大」（系数上限 1.0）
     tile.volumeFactor.value = 0.4;
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: VolumeActionWidget(
-              target: VolumeTarget.tile(tile),
-              style: const ButtonStyle(),
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: VolumeActionWidget(
+          target: VolumeTarget.tile(tile),
         ),
-      ),
+      )),
     );
 
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -180,17 +179,12 @@ void main() {
   testWidgets('触屏：点音量颗弹滑条、再点收起；这颗不再负责静音', (tester) async {
     final tile = _FakeTile();
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: VolumeActionWidget(
-              target: VolumeTarget.tile(tile),
-              style: const ButtonStyle(),
-              isTouch: true,
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: VolumeActionWidget(
+          target: VolumeTarget.tile(tile),
+          isTouch: true,
         ),
-      ),
+      )),
     );
     final button = find.byType(IconButton);
     expect(
@@ -216,16 +210,11 @@ void main() {
   testWidgets('桌面（isTouch 默认 false）：点音量颗仍是静音、不弹滑条', (tester) async {
     final tile = _FakeTile();
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: VolumeActionWidget(
-              target: VolumeTarget.tile(tile),
-              style: const ButtonStyle(),
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: VolumeActionWidget(
+          target: VolumeTarget.tile(tile),
         ),
-      ),
+      )),
     );
     await tester.tap(find.byType(IconButton));
     await tester.pump();
@@ -240,24 +229,19 @@ void main() {
     final page = _FakeMaster();
     final settings = AppSettingsController.instance;
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: VolumeActionWidget(
-              target: VolumeTarget.master(page),
-              style: const ButtonStyle(),
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: VolumeActionWidget(
+          target: VolumeTarget.master(page),
         ),
-      ),
+      )),
     );
     // 这一路系数 1、总音量 100：volume_up。
-    expect(find.byIcon(Icons.volume_up), findsOneWidget);
+    expect(find.byIcon(AppIcons.volumeUp), findsOneWidget);
     // 显示侧读合并：总音量拖到 0 时用户听到的是无声，图标不能还说「这一路没静音」。
     settings.playerVolume.value = 0.0;
     await tester.pump();
     expect(
-      find.byIcon(Icons.volume_off),
+      find.byIcon(AppIcons.volumeOff),
       findsOneWidget,
       reason: '总音量为 0 时图标必须说实话',
     );
@@ -266,31 +250,26 @@ void main() {
     // 拖回去，图标自己回来。
     settings.playerVolume.value = 100.0;
     await tester.pump();
-    expect(find.byIcon(Icons.volume_up), findsOneWidget);
+    expect(find.byIcon(AppIcons.volumeUp), findsOneWidget);
   });
 
   testWidgets('总音量拖到 0 后点图标可双向恢复', (tester) async {
     final page = _FakeMaster();
     final settings = AppSettingsController.instance;
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: VolumeActionWidget(
-              target: VolumeTarget.master(page),
-              style: const ButtonStyle(),
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: VolumeActionWidget(
+          target: VolumeTarget.master(page),
         ),
-      ),
+      )),
     );
     final button = find.byType(IconButton);
-    expect(find.byIcon(Icons.volume_up), findsOneWidget);
+    expect(find.byIcon(AppIcons.volumeUp), findsOneWidget);
 
     // 用户把总音量滑条拖到 0：图标如实变成静音态。
     settings.playerVolume.value = 0.0;
     await tester.pump();
-    expect(find.byIcon(Icons.volume_off), findsOneWidget);
+    expect(find.byIcon(AppIcons.volumeOff), findsOneWidget);
 
     // 此时点图标必须把声音还回来 —— 修复前这里点下去毫无变化：
     // toggleMute 只写 volumeFactor（它还是 1.0），总音量仍是 0。
@@ -302,7 +281,7 @@ void main() {
       reason: '点图标必须把总音量带回来，否则控件是单向的',
     );
     expect(
-      find.byIcon(Icons.volume_up),
+      find.byIcon(AppIcons.volumeUp),
       findsOneWidget,
       reason: '总音量恢复后图标必须回到 volume_up',
     );
@@ -313,12 +292,12 @@ void main() {
     await tester.pump();
     // 静音写的就是总音量本身，不再另设一套 `volumeFactor` 静音态。
     expect(settings.playerVolume.value, 0.0, reason: '点一下应当把总音量写 0');
-    expect(find.byIcon(Icons.volume_off), findsOneWidget);
+    expect(find.byIcon(AppIcons.volumeOff), findsOneWidget);
     expect(page.gestureTipText.value, '已静音');
     await tester.tap(button);
     await tester.pump();
     expect(settings.playerVolume.value, greaterThan(0.0), reason: '再点一下应当还原总音量');
-    expect(find.byIcon(Icons.volume_up), findsOneWidget);
+    expect(find.byIcon(AppIcons.volumeUp), findsOneWidget);
     expect(page.gestureTipText.value, '取消静音');
     // 居中提示的自动隐藏计时器：收尾把它走完，否则测试框架会报 pending timer。
     await tester.pump(kPlayerTipDuration);
@@ -330,19 +309,14 @@ void main() {
     // 页面上残留的按格系数（多开期调过）：单画面的静音动作不该再动它。
     page.volumeFactor.value = 0.4;
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: VolumeActionWidget(
-              target: VolumeTarget.master(page),
-              style: const ButtonStyle(),
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: VolumeActionWidget(
+          target: VolumeTarget.master(page),
         ),
-      ),
+      )),
     );
     expect(
-      find.byIcon(Icons.volume_up),
+      find.byIcon(AppIcons.volumeUp),
       findsOneWidget,
       reason: '总音量在 100，图标只看绑定的总音量，不该被残留系数误报成静音',
     );
@@ -350,12 +324,12 @@ void main() {
     await tester.pump();
     expect(settings.playerVolume.value, 0.0, reason: '静音写的就是总音量');
     expect(page.volumeFactor.value, 0.4, reason: '总音量静音不再另写一套系数');
-    expect(find.byIcon(Icons.volume_off), findsOneWidget);
+    expect(find.byIcon(AppIcons.volumeOff), findsOneWidget);
     await tester.tap(find.byType(IconButton));
     await tester.pump();
     expect(settings.playerVolume.value, 100.0, reason: '取消静音还原静音前的总音量');
     expect(page.volumeFactor.value, 0.4, reason: '还原同样不碰每路系数');
-    expect(find.byIcon(Icons.volume_up), findsOneWidget);
+    expect(find.byIcon(AppIcons.volumeUp), findsOneWidget);
     expect(page.gestureTipText.value, '取消静音');
     // 居中提示的自动隐藏计时器：收尾把它走完，否则测试框架会报 pending timer。
     await tester.pump(kPlayerTipDuration);
@@ -369,22 +343,17 @@ void main() {
     // 仍算静音）。还原这个值等于原地打转，点一下图标必须能真的听见声音。
     settings.setPlayerVolume(0.1);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: VolumeActionWidget(
-              target: VolumeTarget.master(page),
-              style: const ButtonStyle(),
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: VolumeActionWidget(
+          target: VolumeTarget.master(page),
         ),
-      ),
+      )),
     );
-    expect(find.byIcon(Icons.volume_off), findsOneWidget);
+    expect(find.byIcon(AppIcons.volumeOff), findsOneWidget);
     await tester.tap(find.byType(IconButton));
     await tester.pump();
     expect(settings.playerVolume.value, 130.0, reason: '记忆值本身在静音侧时退回上限');
-    expect(find.byIcon(Icons.volume_up), findsOneWidget);
+    expect(find.byIcon(AppIcons.volumeUp), findsOneWidget);
     // 居中提示的自动隐藏计时器：收尾把它走完，否则测试框架会报 pending timer。
     await tester.pump(kPlayerTipDuration);
   });
@@ -395,16 +364,11 @@ void main() {
     settings.playerMaxVolume.value = 130;
     settings.setPlayerVolume(120);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: VolumeActionWidget(
-              target: VolumeTarget.master(page),
-              style: const ButtonStyle(),
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: VolumeActionWidget(
+          target: VolumeTarget.master(page),
         ),
-      ),
+      )),
     );
     final button = find.byType(IconButton);
     // 静音（记忆值 120）。
@@ -429,22 +393,17 @@ void main() {
     final settings = AppSettingsController.instance;
     settings.setPlayerVolume(100);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: VolumeActionWidget(
-              target: VolumeTarget.master(page),
-              style: const ButtonStyle(),
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: VolumeActionWidget(
+          target: VolumeTarget.master(page),
         ),
-      ),
+      )),
     );
     final button = find.byType(IconButton);
     await tester.tap(button);
     await tester.pump();
     expect(settings.playerVolume.value, 0.0);
-    expect(find.byIcon(Icons.volume_off), findsOneWidget);
+    expect(find.byIcon(AppIcons.volumeOff), findsOneWidget);
     await tester.pump(kPlayerTipDuration);
 
     // 悬停展开滑条，从 0 的位置往右拖：写的是同一个总音量，>0 即自动解除静音。
@@ -467,7 +426,7 @@ void main() {
 
     expect(settings.playerVolume.value, greaterThan(0.0), reason: '拖动滑条写的就是总音量');
     expect(
-      find.byIcon(Icons.volume_up),
+      find.byIcon(AppIcons.volumeUp),
       findsOneWidget,
       reason: '总音量 >0 即自动解除静音，没有第二套静音状态',
     );
@@ -526,16 +485,11 @@ void main() {
     settings.playerMaxVolume.value = 130;
     settings.setPlayerVolume(100);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: VolumeActionWidget(
-              target: VolumeTarget.master(page),
-              style: const ButtonStyle(),
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: VolumeActionWidget(
+          target: VolumeTarget.master(page),
         ),
-      ),
+      )),
     );
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(gesture.removePointer);
@@ -576,17 +530,12 @@ void main() {
     final settings = AppSettingsController.instance;
     settings.playerVolume.value = 100.0;
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: VolumeActionWidget(
-              target: VolumeTarget.master(page),
-              style: const ButtonStyle(),
-              isTouch: false,
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: VolumeActionWidget(
+          target: VolumeTarget.master(page),
+          isTouch: false,
         ),
-      ),
+      )),
     );
     final button = find.byType(IconButton);
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -601,7 +550,7 @@ void main() {
     );
 
     // tooltip 不再提「悬停可调音量」：悬停滚动那条入口已经撤掉。
-    final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
+    final tooltip = tester.widget<PlayerTooltip>(find.byType(PlayerTooltip));
     final label = (tooltip.richMessage! as TextSpan).children!.first as TextSpan;
     expect(label.text, '静音');
 
@@ -626,17 +575,12 @@ void main() {
     final tile = _FakeTile();
     tile.volumeFactor.value = 0.4;
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: VolumeActionWidget(
-              target: VolumeTarget.tile(tile),
-              style: const ButtonStyle(),
-              isTouch: false,
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: VolumeActionWidget(
+          target: VolumeTarget.tile(tile),
+          isTouch: false,
         ),
-      ),
+      )),
     );
     final button = find.byType(IconButton);
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -671,16 +615,11 @@ void main() {
     final tile = _FakeTile();
     tile.volumeFactor.value = 0.4;
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: VolumeActionWidget(
-              target: VolumeTarget.tile(tile),
-              style: const ButtonStyle(),
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: VolumeActionWidget(
+          target: VolumeTarget.tile(tile),
         ),
-      ),
+      )),
     );
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(gesture.removePointer);
@@ -724,43 +663,33 @@ void main() {
   testWidgets('桌面音量颗 tooltip 带静音键帽 M', (tester) async {
     final tile = _FakeTile();
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: VolumeActionWidget(
-              target: VolumeTarget.tile(tile),
-              style: const ButtonStyle(),
-              isTouch: false,
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: VolumeActionWidget(
+          target: VolumeTarget.tile(tile),
+          isTouch: false,
         ),
-      ),
+      )),
     );
-    final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
+    final tooltip = tester.widget<PlayerTooltip>(find.byType(PlayerTooltip));
     expect(tooltip.richMessage, isNotNull);
     // 键帽是 WidgetSpan：toPlainText() 只给 U+FFFC，读不到它的文字，必须把
     // WidgetSpan 的 child 单独 pump 出来断言（同 player_tooltip_test 的 _keycapText）。
     final keycap = (tooltip.richMessage! as TextSpan).children!.whereType<WidgetSpan>().single.child;
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: keycap)));
+    await tester.pumpWidget(wrapPrismTestApp(keycap));
     expect(find.text('M'), findsOneWidget);
   });
 
   testWidgets('触屏音量颗不挂静音键帽（点它是弹滑条，不是静音）', (tester) async {
     final tile = _FakeTile();
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: VolumeActionWidget(
-              target: VolumeTarget.tile(tile),
-              style: const ButtonStyle(),
-              isTouch: true,
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: VolumeActionWidget(
+          target: VolumeTarget.tile(tile),
+          isTouch: true,
         ),
-      ),
+      )),
     );
-    final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
+    final tooltip = tester.widget<PlayerTooltip>(find.byType(PlayerTooltip));
     expect(tooltip.richMessage, isNull);
     expect(tooltip.message, '音量');
   });

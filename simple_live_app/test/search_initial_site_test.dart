@@ -21,7 +21,11 @@ import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/modules/home/home_controller.dart';
 import 'package:simple_live_app/modules/search/search_controller.dart';
-import 'package:simple_live_app/routes/app_pages.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:prism_ui/prism_ui.dart';
+import 'package:simple_live_app/app/prism/app_prism_localizations.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
 
 import 'support/test_app_settings.dart';
@@ -96,9 +100,16 @@ void main() {
   group('端到端：首页在虎牙时点搜索', () {
     testWidgets('搜索页默认停在虎牙', (tester) async {
       await tester.pumpWidget(
-        GetMaterialApp(
-          home: const Scaffold(),
-          getPages: AppPages.routes,
+        PrismApp(
+          navigatorKey: AppRouter.navigatorKey,
+          locale: const Locale('zh', 'CN'),
+          localizationsDelegates: const [
+            AppPrismLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          supportedLocales: const [Locale('zh', 'CN')],
+          home: const SizedBox.shrink(),
+          onGenerateRoute: AppRouter.onGenerateRoute,
         ),
       );
 
@@ -120,9 +131,16 @@ void main() {
 
     testWidgets('首页在抖音时点搜索，搜索页默认停在抖音', (tester) async {
       await tester.pumpWidget(
-        GetMaterialApp(
-          home: const Scaffold(),
-          getPages: AppPages.routes,
+        PrismApp(
+          navigatorKey: AppRouter.navigatorKey,
+          locale: const Locale('zh', 'CN'),
+          localizationsDelegates: const [
+            AppPrismLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          supportedLocales: const [Locale('zh', 'CN')],
+          home: const SizedBox.shrink(),
+          onGenerateRoute: AppRouter.onGenerateRoute,
         ),
       );
 
@@ -140,9 +158,16 @@ void main() {
       // 「每次打开都继承」而不是「只在第一次打开时继承」——所以这里要确认搜索页
       // 的控制器确实随路由销毁，第二次打开拿到的是新实例。
       await tester.pumpWidget(
-        GetMaterialApp(
-          home: const Scaffold(),
-          getPages: AppPages.routes,
+        PrismApp(
+          navigatorKey: AppRouter.navigatorKey,
+          locale: const Locale('zh', 'CN'),
+          localizationsDelegates: const [
+            AppPrismLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          supportedLocales: const [Locale('zh', 'CN')],
+          home: const SizedBox.shrink(),
+          onGenerateRoute: AppRouter.onGenerateRoute,
         ),
       );
 
@@ -155,7 +180,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(Get.find<AppSearchController>().index, huyaIndex);
 
-      Get.back();
+      AppRouter.pop();
       await tester.pumpAndSettle();
 
       // 回到首页后切到抖音，再打开搜索

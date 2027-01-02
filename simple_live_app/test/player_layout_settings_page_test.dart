@@ -2,7 +2,8 @@
 // 四个场景默认共享一份通用布局，只有显式「为此场景单独设置」才 fork 出例外。
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'support/prism_test_app.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_layout.dart';
@@ -43,7 +44,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      const GetMaterialApp(home: PlayerLayoutSettingsPage()),
+      wrapPrismTestApp(const PlayerLayoutSettingsPage()),
     );
     await tester.pumpAndSettle();
   }

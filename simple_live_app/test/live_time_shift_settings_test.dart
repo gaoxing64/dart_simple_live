@@ -3,7 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'support/prism_test_app.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
@@ -97,7 +98,7 @@ void main() {
 
   testWidgets('直播间设置只在打开时移后展示时长和预算', (tester) async {
     Get.put<AppSettingsController>(_UiSettingsController(directory));
-    await tester.pumpWidget(const MaterialApp(home: PlaySettingsPage()));
+    await tester.pumpWidget(wrapPrismTestApp(const PlaySettingsPage()));
     expect(find.text('最大回看时长'), findsNothing);
     await tester.tap(find.text('直播时移'));
     await tester.pump();

@@ -7,25 +7,22 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/modules/live_room/live_room_page.dart';
+import 'support/prism_test_app.dart';
 
 const double _panelWidth = 320;
 const Key _contentKey = ValueKey("chat-panel-content");
 
 Widget _host({required bool visible, double width = _panelWidth}) {
-  return MaterialApp(
-    home: Scaffold(
-      body: Row(
-        children: [
-          const Expanded(child: SizedBox()),
-          CollapsibleSidebar(
-            visible: visible,
-            width: width,
-            child: Container(key: _contentKey, color: Colors.black),
-          ),
-        ],
+  return wrapPrismTestApp(Row(
+    children: [
+      const Expanded(child: SizedBox()),
+      CollapsibleSidebar(
+        visible: visible,
+        width: width,
+        child: Container(key: _contentKey, color: Colors.black),
       ),
-    ),
-  );
+    ],
+  ));
 }
 
 void main() {
@@ -105,21 +102,17 @@ void main() {
     const double panelHeight = 400;
 
     Widget verticalHost({required bool visible, double height = panelHeight}) {
-      return MaterialApp(
-        home: Scaffold(
-          body: Column(
-            children: [
-              const Expanded(child: SizedBox()),
-              CollapsiblePanel(
-                axis: Axis.vertical,
-                visible: visible,
-                extent: height,
-                child: Container(key: _contentKey, color: Colors.black),
-              ),
-            ],
+      return wrapPrismTestApp(Column(
+        children: [
+          const Expanded(child: SizedBox()),
+          CollapsiblePanel(
+            axis: Axis.vertical,
+            visible: visible,
+            extent: height,
+            child: Container(key: _contentKey, color: Colors.black),
           ),
-        ),
-      );
+        ],
+      ));
     }
 
     testWidgets('展开时占满配置高度', (tester) async {

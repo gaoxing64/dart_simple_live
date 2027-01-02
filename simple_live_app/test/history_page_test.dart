@@ -1,7 +1,8 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:simple_live_app/app/app_style.dart';
+import 'package:prism_ui/prism_ui.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/models/db/history.dart';
 import 'package:simple_live_app/modules/mine/history/history_controller.dart';
 import 'package:simple_live_app/modules/mine/history/history_page.dart';
@@ -68,8 +69,8 @@ void main() {
   late HistoryController controller;
 
   Widget buildApp() {
-    return GetMaterialApp(
-      theme: AppStyle.light(),
+    return PrismApp(
+      theme: AppTheme.light(),
       home: const HistoryPage(firstRefresh: false),
     );
   }

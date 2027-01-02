@@ -1,9 +1,10 @@
 import 'dart:io';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
 
@@ -100,16 +101,16 @@ void main() {
 
       await tester.pumpWidget(
         Obx(
-          () => GetMaterialApp(
+          () => PrismApp(
             theme: ThemeData(
               colorScheme: ColorScheme.fromSeed(
-                seedColor: Colors.blue,
+                seedColor: const Color(0xFF007AFF),
                 brightness: Brightness.light,
               ),
             ),
             darkTheme: ThemeData(
               colorScheme: ColorScheme.fromSeed(
-                seedColor: Colors.blue,
+                seedColor: const Color(0xFF007AFF),
                 brightness: Brightness.dark,
               ),
             ),
@@ -117,7 +118,7 @@ void main() {
               controller.themeModeIndex,
             ),
             home: Builder(
-              builder: (context) => Text('brightness=${Theme.of(context).brightness.name}'),
+              builder: (context) => Text('brightness=${context.colorScheme.brightness.name}'),
             ),
           ),
         ),

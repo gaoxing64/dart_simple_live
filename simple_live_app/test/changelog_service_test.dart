@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'support/prism_test_app.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/utils.dart';
@@ -140,9 +141,7 @@ void main() {
       await service.init();
 
       await tester.pumpWidget(
-        GetMaterialApp(
-          home: const Scaffold(body: SizedBox.shrink()),
-        ),
+        wrapPrismTestApp(const SizedBox.shrink()),
       );
       final showing = service.showIfNeeded();
       await tester.pumpAndSettle();

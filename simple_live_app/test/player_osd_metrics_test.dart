@@ -1,7 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
 import 'package:simple_live_app/modules/live_room/player/player_osd_overlay.dart';
 import 'package:simple_live_app/modules/live_room/player/player_osd_widgets.dart';
+import 'support/prism_test_app.dart';
 
 /// OSD 尺寸表与组件的回归测试。
 ///
@@ -286,32 +289,22 @@ void main() {
       double height = 620,
       Brightness brightness = Brightness.dark,
     }) {
-      return MaterialApp(
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xff3498db),
-            brightness: brightness,
-          ),
-        ),
-        home: Scaffold(
-          body: Align(
-            alignment: Alignment.topLeft,
-            child: SizedBox(
-              width: width,
-              height: height,
-              child: OsdMetricsScope(
-                metrics: metrics,
-                child: OsdPanel(
-                  maxWidth: width,
-                  maxHeight: height,
-                  radius: metrics.panelRadius,
-                  child: child,
-                ),
-              ),
+      return wrapPrismTestApp(Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: width,
+          height: height,
+          child: OsdMetricsScope(
+            metrics: metrics,
+            child: OsdPanel(
+              maxWidth: width,
+              maxHeight: height,
+              radius: metrics.panelRadius,
+              child: child,
             ),
           ),
         ),
-      );
+      ));
     }
 
     Widget wrap(Widget child, {Brightness brightness = Brightness.dark}) {
@@ -396,7 +389,7 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.tap(find.byIcon(AppIcons.closeRounded));
       await tester.pump();
       expect(closed, 1);
     });
@@ -453,32 +446,22 @@ void main() {
               ],
             )
           : child;
-      return MaterialApp(
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xff3498db),
-            brightness: Brightness.dark,
-          ),
-        ),
-        home: Scaffold(
-          body: Align(
-            alignment: Alignment.bottomCenter,
-            child: SizedBox(
-              width: width,
-              height: height,
-              child: OsdMetricsScope(
-                metrics: metrics,
-                child: OsdPanel(
-                  maxWidth: width,
-                  maxHeight: height,
-                  radius: metrics.panelRadius,
-                  child: body,
-                ),
-              ),
+      return wrapPrismTestApp(Align(
+        alignment: Alignment.bottomCenter,
+        child: SizedBox(
+          width: width,
+          height: height,
+          child: OsdMetricsScope(
+            metrics: metrics,
+            child: OsdPanel(
+              maxWidth: width,
+              maxHeight: height,
+              radius: metrics.panelRadius,
+              child: body,
             ),
           ),
         ),
-      );
+      ));
     }
 
     testWidgets('一行四个指标卡能放下，不溢出', (tester) async {

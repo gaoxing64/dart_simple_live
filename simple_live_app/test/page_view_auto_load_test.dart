@@ -20,6 +20,7 @@ import 'package:simple_live_app/modules/indexed/indexed_controller.dart';
 import 'package:simple_live_app/modules/indexed/indexed_page.dart';
 import 'package:simple_live_app/widgets/page_grid_view.dart';
 import 'package:livecore/livecore.dart';
+import 'support/prism_test_app.dart';
 
 /// 假设置：跳过本地存储，直接指定顶/底栏收起开关。
 class FakeSettings extends AppSettingsController {
@@ -92,7 +93,7 @@ Future<FakeHomeListController> pumpApp(
   }
   Get.put(IndexedController());
 
-  await tester.pumpWidget(GetMaterialApp(home: const IndexedPage()));
+  await tester.pumpWidget(wrapPrismTestApp(const IndexedPage()));
   for (var i = 0; i < 8; i++) {
     await tester.pump(const Duration(milliseconds: 300));
   }
@@ -191,16 +192,12 @@ void main() {
     addTearDown(tester.view.reset);
 
     final controller = EmptyController();
-    await tester.pumpWidget(GetMaterialApp(
-      home: Scaffold(
-        body: PageGridView(
-          pageController: controller,
-          firstRefresh: false,
-          crossAxisCount: 2,
-          itemBuilder: (_, i) => Text(controller.list[i]),
-        ),
-      ),
-    ));
+    await tester.pumpWidget(wrapPrismTestApp(PageGridView(
+      pageController: controller,
+      firstRefresh: false,
+      crossAxisCount: 2,
+      itemBuilder: (_, i) => Text(controller.list[i]),
+    )));
     await tester.pump(const Duration(milliseconds: 500));
     expect(controller.dataCalls, 0);
 
@@ -218,20 +215,16 @@ void main() {
     addTearDown(tester.view.reset);
 
     final controller = LateDataController();
-    await tester.pumpWidget(GetMaterialApp(
-      home: Scaffold(
-        body: PageGridView(
-          pageController: controller,
-          firstRefresh: false,
-          crossAxisCount: 2,
-          itemBuilder: (_, i) => Container(
-            height: 160,
-            color: const Color(0xFF00FF00),
-            child: Text(controller.list[i]),
-          ),
-        ),
+    await tester.pumpWidget(wrapPrismTestApp(PageGridView(
+      pageController: controller,
+      firstRefresh: false,
+      crossAxisCount: 2,
+      itemBuilder: (_, i) => Container(
+        height: 160,
+        color: const Color(0xFF00FF00),
+        child: Text(controller.list[i]),
       ),
-    ));
+    )));
     await tester.pump(const Duration(milliseconds: 500));
     expect(controller.requestedPages, isEmpty);
 
@@ -258,22 +251,18 @@ void main() {
 
     // 每页只返回 4 条（两行），单页远不足以填满窗口
     final controller = ShortPageController();
-    await tester.pumpWidget(GetMaterialApp(
-      home: Scaffold(
-        body: PageGridView(
-          pageController: controller,
-          firstRefresh: true,
-          crossAxisCount: 2,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          itemBuilder: (_, i) => Container(
-            height: 160,
-            color: const Color(0xFF00FF00),
-            child: Text(controller.list[i]),
-          ),
-        ),
+    await tester.pumpWidget(wrapPrismTestApp(PageGridView(
+      pageController: controller,
+      firstRefresh: true,
+      crossAxisCount: 2,
+      crossAxisSpacing: 12,
+      mainAxisSpacing: 12,
+      itemBuilder: (_, i) => Container(
+        height: 160,
+        color: const Color(0xFF00FF00),
+        child: Text(controller.list[i]),
       ),
-    ));
+    )));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 300));
     }
@@ -321,22 +310,18 @@ void main() {
     addTearDown(tester.view.reset);
 
     final controller = PagedGridController();
-    await tester.pumpWidget(GetMaterialApp(
-      home: Scaffold(
-        body: PageGridView(
-          pageController: controller,
-          firstRefresh: true,
-          crossAxisCount: 2,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          itemBuilder: (_, i) => Container(
-            height: 160,
-            color: const Color(0xFF00FF00),
-            child: Text(controller.list[i]),
-          ),
-        ),
+    await tester.pumpWidget(wrapPrismTestApp(PageGridView(
+      pageController: controller,
+      firstRefresh: true,
+      crossAxisCount: 2,
+      crossAxisSpacing: 12,
+      mainAxisSpacing: 12,
+      itemBuilder: (_, i) => Container(
+        height: 160,
+        color: const Color(0xFF00FF00),
+        child: Text(controller.list[i]),
       ),
-    ));
+    )));
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 300));
     }
@@ -412,22 +397,18 @@ void main() {
     addTearDown(tester.view.reset);
 
     final controller = FailAfterFirstPageController();
-    await tester.pumpWidget(GetMaterialApp(
-      home: Scaffold(
-        body: PageGridView(
-          pageController: controller,
-          firstRefresh: true,
-          crossAxisCount: 2,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          itemExtent: 120,
-          itemBuilder: (_, i) => Container(
-            color: const Color(0xFF00FF00),
-            child: Text(controller.list[i]),
-          ),
-        ),
+    await tester.pumpWidget(wrapPrismTestApp(PageGridView(
+      pageController: controller,
+      firstRefresh: true,
+      crossAxisCount: 2,
+      crossAxisSpacing: 12,
+      mainAxisSpacing: 12,
+      itemExtent: 120,
+      itemBuilder: (_, i) => Container(
+        color: const Color(0xFF00FF00),
+        child: Text(controller.list[i]),
       ),
-    ));
+    )));
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 300));
     }
@@ -475,22 +456,18 @@ void main() {
     addTearDown(tester.view.reset);
 
     final controller = FailAfterFirstPageController(firstPageCount: 24);
-    await tester.pumpWidget(GetMaterialApp(
-      home: Scaffold(
-        body: PageGridView(
-          pageController: controller,
-          firstRefresh: true,
-          crossAxisCount: 2,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          itemExtent: 120,
-          itemBuilder: (_, i) => Container(
-            color: const Color(0xFF00FF00),
-            child: Text(controller.list[i]),
-          ),
-        ),
+    await tester.pumpWidget(wrapPrismTestApp(PageGridView(
+      pageController: controller,
+      firstRefresh: true,
+      crossAxisCount: 2,
+      crossAxisSpacing: 12,
+      mainAxisSpacing: 12,
+      itemExtent: 120,
+      itemBuilder: (_, i) => Container(
+        color: const Color(0xFF00FF00),
+        child: Text(controller.list[i]),
       ),
-    ));
+    )));
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 300));
     }
@@ -536,22 +513,18 @@ void main() {
 
     // 首屏仅 4 条（不足一屏），之后每页都失败
     final controller = FailAfterFirstPageController(firstPageCount: 4);
-    await tester.pumpWidget(GetMaterialApp(
-      home: Scaffold(
-        body: PageGridView(
-          pageController: controller,
-          firstRefresh: true,
-          crossAxisCount: 2,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          itemExtent: 120,
-          itemBuilder: (_, i) => Container(
-            color: const Color(0xFF00FF00),
-            child: Text(controller.list[i]),
-          ),
-        ),
+    await tester.pumpWidget(wrapPrismTestApp(PageGridView(
+      pageController: controller,
+      firstRefresh: true,
+      crossAxisCount: 2,
+      crossAxisSpacing: 12,
+      mainAxisSpacing: 12,
+      itemExtent: 120,
+      itemBuilder: (_, i) => Container(
+        color: const Color(0xFF00FF00),
+        child: Text(controller.list[i]),
       ),
-    ));
+    )));
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 300));
     }
@@ -691,22 +664,18 @@ Future<PagedGridController> pumpGrid(WidgetTester tester) async {
   addTearDown(tester.view.reset);
 
   final controller = PagedGridController();
-  await tester.pumpWidget(GetMaterialApp(
-    home: Scaffold(
-      body: PageGridView(
-        pageController: controller,
-        firstRefresh: true,
-        crossAxisCount: 2,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        itemBuilder: (_, i) => Container(
-          height: 160,
-          color: const Color(0xFF00FF00),
-          child: Text(controller.list[i]),
-        ),
-      ),
+  await tester.pumpWidget(wrapPrismTestApp(PageGridView(
+    pageController: controller,
+    firstRefresh: true,
+    crossAxisCount: 2,
+    crossAxisSpacing: 12,
+    mainAxisSpacing: 12,
+    itemBuilder: (_, i) => Container(
+      height: 160,
+      color: const Color(0xFF00FF00),
+      child: Text(controller.list[i]),
     ),
-  ));
+  )));
   for (var i = 0; i < 8; i++) {
     await tester.pump(const Duration(milliseconds: 300));
   }

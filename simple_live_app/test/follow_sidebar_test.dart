@@ -1,9 +1,10 @@
 // 关注页第二栏（标签侧栏）与「按平台分类」设置的测试：
 // 侧栏内容驱动宽度（随标签长短 / 系统字号增长、窄窗两字模式、超长封顶）、
 // 标签两端对齐、平台标签显隐与顺序、同名分组静默清理、布局设置读法。
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
@@ -13,6 +14,7 @@ import 'package:simple_live_app/modules/follow_user/follow_user_controller.dart'
 import 'package:simple_live_app/modules/follow_user/widgets/follow_sidebar.dart';
 import 'package:simple_live_app/services/follow_service.dart';
 import 'follow_test_harness.dart';
+import 'support/prism_test_app.dart';
 
 FollowSidebarItem _item(FollowSidebarKind kind, String label, int count, {Site? site}) => FollowSidebarItem(
       // 内置项的 key 只取 kind 名；分组 / 平台用 label 当稳定 id。
@@ -34,20 +36,18 @@ Future<void> _pumpSidebar(
   String? selectedKey,
 }) async {
   await tester.pumpWidget(
-    MaterialApp(
-      home: Builder(
+    wrapPrismTestApp(
+      Builder(
         builder: (context) => MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
-          child: Scaffold(
-            body: Align(
-              alignment: Alignment.topLeft,
-              child: FollowSidebar(
-                items: items,
-                selectedKey: selectedKey ?? items.first.key,
-                onSelect: (_) {},
-                availableWidth: availableWidth,
-                compact: compact,
-              ),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: FollowSidebar(
+              items: items,
+              selectedKey: selectedKey ?? items.first.key,
+              onSelect: (_) {},
+              availableWidth: availableWidth,
+              compact: compact,
             ),
           ),
         ),
@@ -131,7 +131,7 @@ void main() {
       await tester.longPress(find.byKey(const ValueKey('sidebar-site:哔哩哔哩')));
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('哔哩哔哩'), findsOneWidget);
-      Tooltip.dismissAllToolTips();
+      RawTooltip.dismissAllToolTips();
       await tester.pump();
 
       // 读屏也读完整名，而不是「哔哩」。直接检查标签节点里的 Semantics

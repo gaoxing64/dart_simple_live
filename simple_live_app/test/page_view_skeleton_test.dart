@@ -8,6 +8,7 @@ import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/widgets/page_grid_view.dart';
 import 'package:simple_live_app/widgets/page_list_view.dart';
 import 'package:simple_live_app/widgets/skeleton.dart';
+import 'support/prism_test_app.dart';
 
 /// 第二页会挂起，直到 [release] 被调用
 class SlowSecondPageController extends BasePageController<String> {
@@ -32,22 +33,18 @@ Future<void> pumpGrid(
   tester.view.physicalSize = const Size(400 * 3, 800 * 3);
   tester.view.devicePixelRatio = 3.0;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(GetMaterialApp(
-    home: Scaffold(
-      body: PageGridView(
-        pageController: controller,
-        firstRefresh: true,
-        crossAxisCount: 2,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        itemBuilder: (_, i) => Container(
-          height: 160,
-          color: const Color(0xFF00FF00),
-          child: Text(controller.list[i]),
-        ),
-      ),
+  await tester.pumpWidget(wrapPrismTestApp(PageGridView(
+    pageController: controller,
+    firstRefresh: true,
+    crossAxisCount: 2,
+    crossAxisSpacing: 12,
+    mainAxisSpacing: 12,
+    itemBuilder: (_, i) => Container(
+      height: 160,
+      color: const Color(0xFF00FF00),
+      child: Text(controller.list[i]),
     ),
-  ));
+  )));
   for (var i = 0; i < 8; i++) {
     await tester.pump(const Duration(milliseconds: 300));
   }
@@ -116,19 +113,15 @@ void main() {
     addTearDown(tester.view.reset);
 
     final controller = SlowSecondPageController();
-    await tester.pumpWidget(GetMaterialApp(
-      home: Scaffold(
-        body: PageListView(
-          pageController: controller,
-          firstRefresh: true,
-          itemBuilder: (_, i) => Container(
-            height: 80,
-            color: const Color(0xFF00FF00),
-            child: Text(controller.list[i]),
-          ),
-        ),
+    await tester.pumpWidget(wrapPrismTestApp(PageListView(
+      pageController: controller,
+      firstRefresh: true,
+      itemBuilder: (_, i) => Container(
+        height: 80,
+        color: const Color(0xFF00FF00),
+        child: Text(controller.list[i]),
       ),
-    ));
+    )));
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 300));
     }
@@ -172,22 +165,18 @@ void main() {
 
     // 20 条真实数据（6 列，最后一行不满，瀑布流列高不齐）
     final controller = _OddCountController();
-    await tester.pumpWidget(GetMaterialApp(
-      home: Scaffold(
-        body: PageGridView(
-          pageController: controller,
-          firstRefresh: false,
-          padding: const EdgeInsets.all(12),
-          crossAxisCount: 6,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          itemBuilder: (_, i) => Container(
-            color: const Color(0xFF00FF00),
-            child: Text(controller.list[i]),
-          ),
-        ),
+    await tester.pumpWidget(wrapPrismTestApp(PageGridView(
+      pageController: controller,
+      firstRefresh: false,
+      padding: const EdgeInsets.all(12),
+      crossAxisCount: 6,
+      crossAxisSpacing: 12,
+      mainAxisSpacing: 12,
+      itemBuilder: (_, i) => Container(
+        color: const Color(0xFF00FF00),
+        child: Text(controller.list[i]),
       ),
-    ));
+    )));
     await tester.pump(const Duration(milliseconds: 100));
     await controller.loadData();
     await tester.pump();
@@ -309,18 +298,14 @@ Future<Object?> pumpGridWithSkeleton(
   // 阻止自动加载干扰（直接模拟"正在加载下一页"的状态）
   controller.loadding = true;
   controller.loadingMore.value = loadingMore;
-  await tester.pumpWidget(GetMaterialApp(
-    home: Scaffold(
-      body: PageGridView(
-        pageController: controller,
-        firstRefresh: false,
-        crossAxisCount: 1,
-        itemExtent: itemExtent,
-        skeletonBuilder: skeletonBuilder,
-        itemBuilder: (_, i) => ListTile(title: Text(controller.list[i])),
-      ),
-    ),
-  ));
+  await tester.pumpWidget(wrapPrismTestApp(PageGridView(
+    pageController: controller,
+    firstRefresh: false,
+    crossAxisCount: 1,
+    itemExtent: itemExtent,
+    skeletonBuilder: skeletonBuilder,
+    itemBuilder: (_, i) => ListTile(title: Text(controller.list[i])),
+  )));
   await tester.pump(const Duration(milliseconds: 300));
   return tester.takeException();
 }

@@ -1,15 +1,17 @@
 // 可视化布局编辑器的交互回归：托盘拖入、跨区搬家、垃圾桶/× 移除、落点限制、
 // 点击分区聚焦、关键项移除警告、通用布局与场景作用域。拖拽走窗口平台（测试 VM 是 Windows，编辑器用即时 Draggable）。
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/modules/live_room/player/player_layout_editor_session.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_layout.dart';
 import 'package:simple_live_app/modules/settings/player_layout_settings_page.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
+
+import 'support/prism_test_app.dart';
 
 class _FakeStorage extends LocalStorageService {
   bool fail = false;
@@ -53,11 +55,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      GetMaterialApp(
-        home: PlayerLayoutSettingsPage(host: host),
-        navigatorObservers: [FlutterSmartDialog.observer],
-        builder: FlutterSmartDialog.init(),
-      ),
+      wrapPrismTestApp(PlayerLayoutSettingsPage(host: host), size: size),
     );
     await tester.pumpAndSettle();
   }
@@ -129,7 +127,7 @@ void main() {
   testWidgets('空白分区聚焦、非法落点拦截、切换场景清除聚焦', (t) async {
     await pumpEditor(t, PlayerHost.windowed);
     await tap(t, focusBlock(PlayerLayoutSlot.topLeft));
-    expect(t.widget<ActionChip>(paletteKey(PlayerActionId.copyUrl)).onPressed, isNull);
+    expect(t.widget<PressSurface>(paletteKey(PlayerActionId.copyUrl)).onPressed, isNull);
     await tap(t, paletteKey(PlayerActionId.title));
     expect(key('item-topLeft-title'), findsOneWidget);
     await tap(t, key('scene-tile'));
@@ -137,7 +135,7 @@ void main() {
     expect(key('focus-tile-topLeft'), findsOneWidget);
     await tap(t, key('scene-windowed'));
     expect(key('item-topLeft-title'), findsOneWidget);
-    expect(t.widget<ActionChip>(paletteKey(PlayerActionId.copyUrl)).onPressed, isNotNull);
+    expect(t.widget<PressSurface>(paletteKey(PlayerActionId.copyUrl)).onPressed, isNotNull);
   });
 
   for (final host in PlayerHost.values) {
@@ -207,10 +205,15 @@ void main() {
     t.view.physicalSize = const Size(360, 640);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    await t.pumpWidget(GetMaterialApp(
-        home: MediaQuery(
-            data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
-            child: PlayerLayoutWorkbench(host: PlayerHost.windowed, liveBounds: () => rect))));
+    await t.pumpWidget(
+      wrapPrismTestApp(
+        MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+          child: PlayerLayoutWorkbench(host: PlayerHost.windowed, liveBounds: () => rect),
+        ),
+        size: const Size(360, 640),
+      ),
+    );
     await t.pumpAndSettle();
     expect(t.getRect(key('surface-windowed')), rect);
     await tap(t, key('scene-fullscreen'));

@@ -9,7 +9,8 @@
 // 本测试直接使用真实的 IndexedPage，仅替换网络数据源与本地存储。
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'support/prism_test_app.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
@@ -97,7 +98,7 @@ Future<IndexedController> pumpIndexed(
   }
   Get.put(IndexedController());
 
-  await tester.pumpWidget(GetMaterialApp(home: const IndexedPage()));
+  await tester.pumpWidget(wrapPrismTestApp(const IndexedPage()));
   for (var i = 0; i < 8; i++) {
     await tester.pump(const Duration(milliseconds: 300));
   }
@@ -198,6 +199,7 @@ void main() {
     final indexed = await pumpIndexed(tester, landscape: true);
     final settled = viewportTop(tester);
     final settledLeft = viewportLeft(tester);
+    final settledCenterX = tester.getCenter(find.byType(PageView).first).dx;
 
     indexed.setIndex(3);
     await tester.pump();
@@ -207,12 +209,13 @@ void main() {
       reason: '横屏时导航栏在左侧、视口是垂直的，位移也该跟着换轴',
     );
     expect(
-      viewportLeft(tester),
-      moreOrLessEquals(settledLeft, epsilon: 0.01),
-      reason: '换轴后不该在水平方向留下位移',
+      tester.getCenter(find.byType(PageView).first).dx,
+      moreOrLessEquals(settledCenterX, epsilon: 0.01),
+      reason: '换轴后不该在水平方向留下平移位移（允许中心微缩）',
     );
 
     await tester.pump(const Duration(milliseconds: 400));
     expect(viewportTop(tester), moreOrLessEquals(settled, epsilon: 0.01));
+    expect(viewportLeft(tester), moreOrLessEquals(settledLeft, epsilon: 0.01));
   });
 }

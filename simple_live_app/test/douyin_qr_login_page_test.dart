@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:livecore/livecore.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'support/prism_test_app.dart';
 import 'package:simple_live_app/app/constant.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/models/db/account.dart';
 import 'package:simple_live_app/modules/mine/account/douyin/douyin_qr_backend.dart';
@@ -105,7 +107,7 @@ DouyinQrLoginController _createController({required bool embedded}) {
       liveSite: _StubLiveSite(),
       logo: 'assets/images/douyin.png',
       name: '抖音直播',
-      iconData: Icons.live_tv,
+      iconData: AppIcons.liveTv,
     ),
     protocol: _StubProtocol(),
     backendFactory: (_) => _StubBackend(isEmbeddedInPage: embedded),
@@ -114,7 +116,7 @@ DouyinQrLoginController _createController({required bool embedded}) {
   return controller;
 }
 
-Widget _wrapPage() => const MaterialApp(home: DouyinQrLoginPage());
+Widget _wrapPage() => wrapPrismTestApp(const DouyinQrLoginPage());
 
 void main() {
   tearDown(() {

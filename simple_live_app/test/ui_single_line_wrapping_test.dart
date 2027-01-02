@@ -12,6 +12,7 @@ import 'package:simple_live_app/modules/live_room/live_room_page.dart';
 import 'package:simple_live_app/modules/settings/appstyle_settings/appstyle_setting_controller.dart';
 import 'package:simple_live_app/modules/settings/appstyle_settings/appstyle_setting_page.dart';
 import 'package:simple_live_app/widgets/filter_button.dart';
+import 'support/prism_test_app.dart';
 
 class _FakeSettings extends AppSettingsController {
   @override
@@ -88,10 +89,7 @@ void main() {
         addTearDown(tester.view.reset);
 
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppStyle.darkTheme(),
-            home: const AppStyleSettingPage(),
-          ),
+          wrapPrismTestApp(const AppStyleSettingPage(), brightness: Brightness.dark),
         );
         await tester.pumpAndSettle();
 
@@ -120,15 +118,12 @@ void main() {
         const page = LiveRoomPage();
 
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppStyle.darkTheme(),
-            home: Scaffold(
-              body: Align(
+          wrapPrismTestApp(
+              Align(
                 alignment: Alignment.bottomCenter,
                 child: Builder(builder: page.buildBottomActions),
               ),
-            ),
-          ),
+              brightness: Brightness.dark),
         );
         await tester.pumpAndSettle();
 
@@ -176,10 +171,8 @@ void main() {
       const page = LiveRoomPage();
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppStyle.darkTheme(),
-          home: Scaffold(
-            body: SizedBox(
+        wrapPrismTestApp(
+            SizedBox(
               width: 240,
               height: 400,
               child: Column(
@@ -188,8 +181,7 @@ void main() {
                 ],
               ),
             ),
-          ),
-        ),
+            brightness: Brightness.dark),
       );
       await tester.pumpAndSettle();
 
@@ -200,18 +192,15 @@ void main() {
 
     testWidgets('FilterButton 长文本在窄容器中保持单行且不溢出', (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppStyle.darkTheme(),
-          home: const Scaffold(
-            body: SizedBox(
+        wrapPrismTestApp(
+            SizedBox(
               width: 110,
               child: FilterButton(
                 text: '这是一个很长的分组名称',
                 selected: true,
               ),
             ),
-          ),
-        ),
+            brightness: Brightness.dark),
       );
       await tester.pumpAndSettle();
 

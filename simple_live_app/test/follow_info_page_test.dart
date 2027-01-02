@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'support/prism_test_app.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/modules/follow_user/follow_info_setting/follow_info_controller.dart';
@@ -31,9 +32,7 @@ void main() {
     addTearDown(() => Get.reset());
 
     await tester.pumpWidget(
-      const GetMaterialApp(
-        home: FollowInfoPage(),
-      ),
+      wrapPrismTestApp(const FollowInfoPage()),
     );
     await tester.pump();
 

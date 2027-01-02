@@ -1,7 +1,9 @@
 // 关注页分组胶囊：GroupBadge 本身 + 卡面 / 紧凑行的接线与手势透传。
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
+import 'support/prism_test_app.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/models/db/follow_user_tag.dart';
@@ -48,13 +50,11 @@ Future<void> _pumpBadge(
   double textScale = 1,
 }) async {
   await tester.pumpWidget(
-    MaterialApp(
-      home: Builder(
+    wrapPrismTestApp(
+      Builder(
         builder: (context) => MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
-          child: Scaffold(
-            body: Center(child: badge),
-          ),
+          child: Center(child: badge),
         ),
       ),
     ),
@@ -117,7 +117,7 @@ void main() {
     testWidgets('胶囊内没有点击 / 长按识别器', (tester) async {
       await _pumpBadge(tester, const GroupBadge(names: ['CS解说']));
       final badge = find.byType(GroupBadge);
-      expect(find.descendant(of: badge, matching: find.byType(InkWell)), findsNothing);
+      expect(find.descendant(of: badge, matching: find.byType(PressSurface)), findsNothing);
       expect(find.descendant(of: badge, matching: find.byType(GestureDetector)), findsNothing);
       expect(find.descendant(of: badge, matching: find.byType(Tooltip)), findsNothing);
     });

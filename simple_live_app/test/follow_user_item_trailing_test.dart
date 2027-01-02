@@ -10,6 +10,7 @@ import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/widgets/follow_user_item.dart';
+import 'support/prism_test_app.dart';
 
 FollowUser _user(String id) => FollowUser(
       id: id,
@@ -23,30 +24,26 @@ FollowUser _user(String id) => FollowUser(
 /// 把三种形态并排摆在一个固定宽度的列表里——正是直播间关注面板的实况
 /// （正在播的那行是在播指示，其余行是按钮）。
 Widget _harness() {
-  return MaterialApp(
-    home: Scaffold(
-      body: SizedBox(
-        width: 320,
-        child: Column(
-          children: [
-            // 形态一：在播指示
-            FollowUserItem(item: _user("playing"), playing: true),
-            // 形态二：取消关注按钮
-            FollowUserItem(item: _user("removable"), onRemove: () {}),
-            // 形态三：调用方自定义（直播间面板挂的就是这颗「加入多开」）
-            FollowUserItem(
-              item: _user("custom"),
-              trailing: IconButton(
-                tooltip: "加入多开播放",
-                onPressed: () {},
-                icon: const Icon(Icons.playlist_add),
-              ),
-            ),
-          ],
+  return wrapPrismTestApp(SizedBox(
+    width: 320,
+    child: Column(
+      children: [
+        // 形态一：在播指示
+        FollowUserItem(item: _user("playing"), playing: true),
+        // 形态二：取消关注按钮
+        FollowUserItem(item: _user("removable"), onRemove: () {}),
+        // 形态三：调用方自定义（直播间面板挂的就是这颗「加入多开」）
+        FollowUserItem(
+          item: _user("custom"),
+          trailing: IconButton(
+            tooltip: "加入多开播放",
+            onPressed: () {},
+            icon: const Icon(Icons.playlist_add),
+          ),
         ),
-      ),
+      ],
     ),
-  );
+  ));
 }
 
 void main() {

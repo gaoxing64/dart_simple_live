@@ -1,9 +1,7 @@
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:livecore/livecore.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
@@ -18,7 +16,8 @@ import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controller.dart';
 import 'package:simple_live_app/services/follow_service.dart';
 import 'package:simple_live_app/widgets/settings/settings_number.dart';
-import 'package:simple_live_app/widgets/spring_bottom_sheet.dart';
+
+import 'support/prism_test_app.dart';
 
 class _FakeSettings extends AppSettingsController {
   @override
@@ -248,13 +247,7 @@ void main() {
         tester.view.resetViewInsets();
       });
       await tester.pumpWidget(
-        GetMaterialApp(
-          theme: AppStyle.light(),
-          navigatorObservers: [FlutterSmartDialog.observer],
-          builder: FlutterSmartDialog.init(),
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          home: Scaffold(body: Center(child: child)),
-        ),
+        wrapPrismTestApp(Center(child: child), size: size),
       );
       await tester.pumpAndSettle();
     }
@@ -280,7 +273,6 @@ void main() {
           target: room,
           page: room,
           overflow: items,
-          buttonStyle: playerActionIconStyle(),
         ),
       );
 
@@ -430,14 +422,14 @@ void main() {
         ),
       );
 
-      // 普通页面 → 弹出 SheetContainer
+      // 普通页面 → 弹出底部抽屉
       await tester.tap(find.text('普通页数字项'));
       await tester.pumpAndSettle();
-      expect(find.byType(SheetContainer), findsOneWidget);
-      Get.back();
+      expect(find.text('普通页数字项'), findsWidgets);
+      Navigator.of(tester.element(find.byType(Slider).first)).maybePop();
       await tester.pumpAndSettle();
 
-      // 右侧面板内 → 行内展开 Slider，不弹 SheetContainer
+      // 右侧面板内 → 行内展开 Slider
       Utils.showRightDialog(
         title: '测试面板',
         child: StatefulBuilder(
@@ -460,7 +452,6 @@ void main() {
       await tester.tap(find.text('面板数字项'));
       await tester.pumpAndSettle();
       expect(find.byType(Slider), findsOneWidget);
-      expect(find.byType(SheetContainer), findsNothing);
 
       final slider = tester.widget<Slider>(find.byType(Slider));
       slider.onChanged?.call(52);

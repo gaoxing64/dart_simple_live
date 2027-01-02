@@ -17,6 +17,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/modules/live_room/chat_emoticon_span.dart';
 import 'package:simple_live_app/modules/live_room/player/danmaku_emoticon.dart';
 import 'package:livecore/livecore.dart';
+import 'support/prism_test_app.dart';
 
 const double _fontSize = 14;
 
@@ -39,22 +40,18 @@ const _doge = LiveMessageEmoticon(
 
 /// 与生产一致：spans 挂在 `SelectableText.rich` 上（见 live_room_page.dart）。
 Widget _host(LiveMessage message) {
-  return MaterialApp(
-    home: Scaffold(
-      body: Builder(
-        builder: (context) => SelectableText.rich(
-          TextSpan(
-            style: const TextStyle(fontSize: _fontSize),
-            children: buildChatMessageSpans(
-              context,
-              message,
-              const TextStyle(fontSize: _fontSize),
-            ),
-          ),
+  return wrapPrismTestApp(Builder(
+    builder: (context) => SelectableText.rich(
+      TextSpan(
+        style: const TextStyle(fontSize: _fontSize),
+        children: buildChatMessageSpans(
+          context,
+          message,
+          const TextStyle(fontSize: _fontSize),
         ),
       ),
     ),
-  );
+  ));
 }
 
 void main() {
@@ -62,18 +59,16 @@ void main() {
     testWidgets('占位符切成「文本 / 表情 / 文本」三段', (tester) async {
       late List<InlineSpan> spans;
       await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
-            builder: (context) {
-              spans = buildChatMessageSpans(
-                context,
-                _message('哈哈哈[doge]笑死', const [_doge]),
-                const TextStyle(fontSize: _fontSize),
-              );
-              return const SizedBox();
-            },
-          ),
-        ),
+        wrapPrismTestApp(Builder(
+          builder: (context) {
+            spans = buildChatMessageSpans(
+              context,
+              _message('哈哈哈[doge]笑死', const [_doge]),
+              const TextStyle(fontSize: _fontSize),
+            );
+            return const SizedBox();
+          },
+        )),
       );
 
       expect(spans, hasLength(3));
@@ -138,19 +133,17 @@ void main() {
     testWidgets('关掉表情包开关时正文一字不少，也不渲染图片', (tester) async {
       late List<InlineSpan> spans;
       await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
-            builder: (context) {
-              spans = buildChatMessageSpans(
-                context,
-                _message('哈哈哈[doge]笑死', const [_doge]),
-                const TextStyle(fontSize: _fontSize),
-                emoticonsEnabled: false,
-              );
-              return const SizedBox();
-            },
-          ),
-        ),
+        wrapPrismTestApp(Builder(
+          builder: (context) {
+            spans = buildChatMessageSpans(
+              context,
+              _message('哈哈哈[doge]笑死', const [_doge]),
+              const TextStyle(fontSize: _fontSize),
+              emoticonsEnabled: false,
+            );
+            return const SizedBox();
+          },
+        )),
       );
 
       expect(spans, hasLength(1));
@@ -276,18 +269,16 @@ void main() {
       // 用户调「聊天字号」后文字与表情尺寸脱节
       late List<InlineSpan> spans;
       await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
-            builder: (context) {
-              spans = buildChatMessageSpans(
-                context,
-                _message('哈哈哈[doge]笑死', const [_doge]),
-                const TextStyle(fontSize: 28),
-              );
-              return const SizedBox();
-            },
-          ),
-        ),
+        wrapPrismTestApp(Builder(
+          builder: (context) {
+            spans = buildChatMessageSpans(
+              context,
+              _message('哈哈哈[doge]笑死', const [_doge]),
+              const TextStyle(fontSize: 28),
+            );
+            return const SizedBox();
+          },
+        )),
       );
 
       final image = (((spans[1] as WidgetSpan).child as Padding).child as SizedBox).child as ImageFade;

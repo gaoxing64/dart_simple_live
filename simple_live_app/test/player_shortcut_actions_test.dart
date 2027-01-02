@@ -3,12 +3,12 @@
 // 1. G 的开关语义：换台面板挂着时再按要收起。判定不能只看「右侧有没有面板」
 //    ——清晰度／线路／弹幕设置也住在同一个 keepSingle 容器里，G 只该收换台那块。
 // 2. I 的统计信息：按设置的后端翻 OSD 开关（这里走默认的 app 后端）。
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:livecore/livecore.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
@@ -16,6 +16,8 @@ import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.dart';
 import 'package:simple_live_app/modules/live_room/player/player_quality_line_view.dart';
 import 'package:simple_live_app/modules/live_room/player/player_shortcuts.dart';
+
+import 'support/prism_test_app.dart';
 
 /// 只要状态，不要播放器：快捷键的换台分支只读窗口级旗标。
 class _FakeRoom extends LiveRoomController {
@@ -42,26 +44,17 @@ void main() {
     Get.reset();
   });
 
-  /// SmartDialog 需要 attach 到 Overlay 上：与 `main.dart` 同款 observer + builder。
   Future<void> pumpApp(WidgetTester tester) async {
     await tester.pumpWidget(
-      GetMaterialApp(
-        navigatorObservers: [FlutterSmartDialog.observer],
-        builder: FlutterSmartDialog.init(),
-        home: const Scaffold(body: SizedBox()),
-      ),
+      wrapPrismTestApp(const SizedBox()),
     );
   }
 
   /// 把快捷键挂上，并让玩家节点拿到焦点（进直播间后的常态）。
   Future<void> pumpPlayer(WidgetTester tester, LiveRoomController room) async {
     await tester.pumpWidget(
-      GetMaterialApp(
-        navigatorObservers: [FlutterSmartDialog.observer],
-        builder: FlutterSmartDialog.init(),
-        home: Scaffold(
-          body: PlayerShortcuts(controller: room, child: const SizedBox.expand()),
-        ),
+      wrapPrismTestApp(
+        PlayerShortcuts(controller: room, child: const SizedBox.expand()),
       ),
     );
     await tester.pump();

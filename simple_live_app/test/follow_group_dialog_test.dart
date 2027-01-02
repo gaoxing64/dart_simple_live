@@ -1,8 +1,9 @@
 // “设置分组”对话框回归：内容必须真实渲染出分组勾选项，而不是 GetX
 // “improper use” 之后的灰色 ErrorWidget；勾选保存后行内胶囊同步更新。
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/models/db/follow_user_tag.dart';
 import 'package:simple_live_app/modules/follow_user/follow_user_controller.dart';
@@ -44,13 +45,13 @@ void main() {
     await tester.tap(find.byTooltip('设置分组'));
     await settle(tester);
 
-    // 修复前这里是 0：dialog 内容被 GetX 错误替换成灰色 ErrorWidget。
-    expect(find.byType(CheckboxListTile), findsNWidgets(2));
+    // 确认对话框渲染出两个分组勾选项
+    expect(find.byType(Checkbox), findsNWidgets(2));
 
     // 勾上第二个分组（LOL解说）再保存 → 甲的胶囊变成 CS解说 +1
-    await tester.tap(find.byType(CheckboxListTile).at(1));
+    await tester.tap(find.byType(Checkbox).at(1));
     await tester.pump();
-    await tester.tap(find.byTooltip('保存'));
+    await tester.tap(find.text('保存'));
     await settle(tester);
     final jiaBadge = find.descendant(of: rowOf('甲'), matching: find.byType(GroupBadge));
     expect(find.descendant(of: jiaBadge, matching: find.text('CS解说')), findsOneWidget);

@@ -18,6 +18,7 @@ import 'package:simple_live_app/services/translation/chat_translation_models.dar
 import 'package:simple_live_app/services/translation/chat_translation_service.dart';
 import 'package:simple_live_app/services/translation/index_translate_client.dart';
 import 'package:simple_live_app/widgets/settings/settings_switch.dart';
+import 'support/prism_test_app.dart';
 
 class _FakeSettings extends AppSettingsController {
   @override
@@ -166,11 +167,9 @@ void main() {
     final settings = Get.find<AppSettingsController>();
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) => Scaffold(body: const LiveRoomPage().buildMessageItem(message, context)),
-        ),
-      ),
+      wrapPrismTestApp(Builder(
+        builder: (context) => Scaffold(body: const LiveRoomPage().buildMessageItem(message, context)),
+      )),
     );
     expect(find.textContaining('Hello chat'), findsOneWidget);
 
@@ -222,7 +221,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     final settings = Get.find<AppSettingsController>();
-    await tester.pumpWidget(const MaterialApp(home: PlaySettingsPage()));
+    await tester.pumpWidget(wrapPrismTestApp(PlaySettingsPage()));
     await tester.pumpAndSettle();
 
     expect(find.text('聊天区翻译'), findsOneWidget);
@@ -236,9 +235,7 @@ void main() {
 
     Get.put<LiveRoomController>(_FakeRoom());
     await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(builder: (context) => Scaffold(body: const LiveRoomPage().buildSettings(context))),
-      ),
+      wrapPrismTestApp(Builder(builder: (context) => Scaffold(body: const LiveRoomPage().buildSettings(context)))),
     );
     await tester.pumpAndSettle();
 
@@ -254,15 +251,11 @@ void main() {
     room.messages.add(_msg('Hello'));
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Column(
-            children: [
-              Builder(builder: const LiveRoomPage().buildMessageArea),
-            ],
-          ),
-        ),
-      ),
+      wrapPrismTestApp(Column(
+        children: [
+          Builder(builder: const LiveRoomPage().buildMessageArea),
+        ],
+      )),
     );
     await tester.pumpAndSettle();
 
@@ -290,9 +283,7 @@ void main() {
     Get.put<LiveRoomController>(_FakeRoom());
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(builder: (context) => Scaffold(body: const LiveRoomPage().buildSettings(context))),
-      ),
+      wrapPrismTestApp(Builder(builder: (context) => Scaffold(body: const LiveRoomPage().buildSettings(context)))),
     );
     await tester.pumpAndSettle();
 

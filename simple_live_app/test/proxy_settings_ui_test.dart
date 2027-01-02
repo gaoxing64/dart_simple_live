@@ -1,4 +1,6 @@
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+
+import 'support/prism_test_app.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -105,9 +107,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      GetMaterialApp(
-        builder: FlutterSmartDialog.init(),
-        home: const ProxySettingsPage(),
+      wrapPrismTestApp(
+        const ProxySettingsPage(),
       ),
     );
     await tester.pumpAndSettle();

@@ -1,10 +1,13 @@
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
+
+import 'support/prism_test_app.dart';
 
 class _FakeRoom extends LiveRoomController {
   _FakeRoom() : super(pSite: Sites.allSites.values.first, pRoomId: 'form-test');
@@ -50,19 +53,15 @@ void main() {
     addTearDown(room.onClose);
 
     await tester.pumpWidget(
-      GetMaterialApp(
-        navigatorObservers: [FlutterSmartDialog.observer],
-        builder: FlutterSmartDialog.init(),
-        home: const Scaffold(body: SizedBox()),
-      ),
+      wrapPrismTestApp(const SizedBox()),
     );
 
     room.showAspectRatioSheet();
     await tester.pumpAndSettle();
 
     expect(
-      find.byType(BottomSheet),
-      findsNothing,
+      AppOverlay.hasRightPanel,
+      isTrue,
       reason: '横屏 800×600 下应走右侧面板',
     );
     final fields = tester.widgetList<TextField>(find.byType(TextField)).toList();
@@ -88,17 +87,13 @@ void main() {
     addTearDown(room.onClose);
 
     await tester.pumpWidget(
-      GetMaterialApp(
-        navigatorObservers: [FlutterSmartDialog.observer],
-        builder: FlutterSmartDialog.init(),
-        home: const Scaffold(body: SizedBox()),
-      ),
+      wrapPrismTestApp(const SizedBox()),
     );
 
     room.showAspectRatioSheet();
     await tester.pumpAndSettle();
 
-    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(AppOverlay.hasRightPanel, isFalse);
     final fields = tester.widgetList<TextField>(find.byType(TextField)).toList();
     expect(fields, hasLength(2));
     expect(fields[0].textInputAction, TextInputAction.next);
@@ -106,6 +101,6 @@ void main() {
 
     await tester.tap(find.text('确定'));
     await tester.pumpAndSettle();
-    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('自定义缩放比例'), findsNothing);
   });
 }

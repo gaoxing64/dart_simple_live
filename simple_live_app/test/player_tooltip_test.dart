@@ -12,9 +12,11 @@
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'support/prism_test_app.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
 import 'package:simple_live_app/modules/live_room/player/player_tooltip.dart';
 import 'package:simple_live_app/models/shortcut_binding.dart';
 
@@ -30,7 +32,7 @@ class _FakeSettings extends AppSettingsController {
 /// 好在设置页返回后即时改掉键帽），直接 cast 成 Tooltip 会失败。`Obx.builder`
 /// 是公开字段，直接调一遍就是它此刻会建出来的那棵树——本组测试关心的正是这个
 /// 构造产物。
-Tooltip _tooltipOf(Widget widget) => widget is Obx ? widget.builder() as Tooltip : widget as Tooltip;
+PlayerTooltip _tooltipOf(Widget widget) => widget is Obx ? widget.builder() as PlayerTooltip : widget as PlayerTooltip;
 
 /// 从 [tooltip] 的 richMessage 里取出键帽文字。
 ///
@@ -39,9 +41,9 @@ Tooltip _tooltipOf(Widget widget) => widget is Obx ? widget.builder() as Tooltip
 /// 根本不占字符位——纯文本只有「label + ￼」。所以 label 归 label（走
 /// `toPlainText()`），键帽单独把那颗 child 塞进最小 MaterialApp 里 pump 一次：
 /// 既拿到文字，也顺手证明它是**真能渲染**的 widget，而不是个没接线的对象。
-Future<String> _keycapText(Tooltip tooltip, WidgetTester tester) async {
+Future<String> _keycapText(PlayerTooltip tooltip, WidgetTester tester) async {
   final cap = (tooltip.richMessage! as TextSpan).children!.whereType<WidgetSpan>().single.child;
-  await tester.pumpWidget(MaterialApp(home: Scaffold(body: cap)));
+  await tester.pumpWidget(wrapPrismTestApp(cap));
   return tester.widget<Text>(find.byType(Text)).data!;
 }
 
@@ -95,7 +97,7 @@ void main() {
       final tooltip = _tooltipOf(shortcutTooltip(
         label: '全屏播放',
         shortcut: PlayerShortcut.fullscreen,
-        child: const Icon(Icons.fullscreen),
+        child: const Icon(AppIcons.fullscreen),
       ));
       expect(tooltip.richMessage, isNotNull);
       expect(tooltip.message, isNull);
@@ -110,7 +112,7 @@ void main() {
       final tooltip = _tooltipOf(shortcutTooltip(
         label: '全屏播放',
         shortcut: PlayerShortcut.fullscreen,
-        child: const Icon(Icons.fullscreen),
+        child: const Icon(AppIcons.fullscreen),
       ));
       expect(tooltip.richMessage!.toPlainText(), contains('全屏播放'));
       expect(await _keycapText(tooltip, tester), 'J');
@@ -123,7 +125,7 @@ void main() {
       final tooltip = _tooltipOf(shortcutTooltip(
         label: '全屏播放',
         shortcut: PlayerShortcut.fullscreen,
-        child: const Icon(Icons.fullscreen),
+        child: const Icon(AppIcons.fullscreen),
       ));
       expect(tooltip.richMessage, isNull);
       expect(tooltip.message, '全屏播放');
@@ -133,7 +135,7 @@ void main() {
       final tooltip = _tooltipOf(shortcutTooltip(
         label: '弹幕设置',
         shortcut: null,
-        child: const Icon(Icons.tune),
+        child: const Icon(AppIcons.tune),
       ));
       expect(tooltip.richMessage, isNull);
       expect(tooltip.message, '弹幕设置');
@@ -149,7 +151,7 @@ void main() {
       final tooltip = _tooltipOf(shortcutTooltip(
         label: '全屏播放',
         shortcut: PlayerShortcut.fullscreen,
-        child: const Icon(Icons.fullscreen),
+        child: const Icon(AppIcons.fullscreen),
       ));
       expect(await _keycapText(tooltip, tester), 'Ctrl + F');
     });
@@ -159,7 +161,7 @@ void main() {
       final tooltip = _tooltipOf(shortcutTooltip(
         label: '全屏播放',
         shortcut: PlayerShortcut.fullscreen,
-        child: const Icon(Icons.fullscreen),
+        child: const Icon(AppIcons.fullscreen),
       ));
       // 键位本身没变（还是默认的 F），但画面上已经不响应键盘了，
       // 提示里再挂一颗键帽就是在教用户按一个没有反应的键。
@@ -175,7 +177,7 @@ void main() {
       final tooltip = _tooltipOf(shortcutTooltip(
         label: '全屏播放',
         shortcut: PlayerShortcut.fullscreen,
-        child: const Icon(Icons.fullscreen),
+        child: const Icon(AppIcons.fullscreen),
       ));
       expect(await _keycapText(tooltip, tester), 'F');
     });

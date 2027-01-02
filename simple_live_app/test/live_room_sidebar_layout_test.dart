@@ -8,6 +8,7 @@ import 'package:simple_live_app/modules/live_room/live_room_page.dart';
 import 'package:simple_live_app/models/layout/sidebar_layout.dart';
 import 'package:simple_live_app/modules/settings/appstyle_settings/appstyle_setting_controller.dart';
 import 'package:livecore/livecore.dart';
+import 'support/prism_test_app.dart';
 
 class _FakeSettings extends AppSettingsController {
   @override
@@ -118,15 +119,11 @@ void main() {
       );
       const page = LiveRoomPage();
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Column(
-              children: [
-                Builder(builder: page.buildMessageArea),
-              ],
-            ),
-          ),
-        ),
+        wrapPrismTestApp(Column(
+          children: [
+            Builder(builder: page.buildMessageArea),
+          ],
+        )),
       );
       await tester.pump();
       final before = tester.element(find.byType(ListView));
@@ -160,13 +157,9 @@ void main() {
     testWidgets('侧栏紧贴视频区右缘，交界处没有空带', (tester) async {
       Get.put<LiveRoomController>(_FakeRoom());
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => const _LayoutProbePage().buildTabletUI(context),
-            ),
-          ),
-        ),
+        wrapPrismTestApp(Builder(
+          builder: (context) => const _LayoutProbePage().buildTabletUI(context),
+        )),
       );
       await tester.pumpAndSettle();
 
@@ -194,13 +187,11 @@ void main() {
       const page = _LayoutProbePage();
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            appBar: AppBar(
-              actions: page.buildAppbarActions(orientation: Orientation.portrait),
-            ),
+        wrapPrismTestApp(Scaffold(
+          appBar: AppBar(
+            actions: page.buildAppbarActions(orientation: Orientation.portrait),
           ),
-        ),
+        )),
       );
       await tester.pumpAndSettle();
 
@@ -218,13 +209,11 @@ void main() {
       // 横屏使用左右箭头
       room.sidebarVisible.value = true;
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            appBar: AppBar(
-              actions: page.buildAppbarActions(orientation: Orientation.landscape),
-            ),
+        wrapPrismTestApp(Scaffold(
+          appBar: AppBar(
+            actions: page.buildAppbarActions(orientation: Orientation.landscape),
           ),
-        ),
+        )),
       );
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.keyboard_double_arrow_right), findsOneWidget);
@@ -245,15 +234,13 @@ void main() {
       const page = _LayoutProbePage();
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            appBar: AppBar(
-              title: const Text('直播间'),
-              actions: page.buildAppbarActions(orientation: Orientation.portrait),
-            ),
-            body: Builder(builder: page.buildPhoneUI),
+        wrapPrismTestApp(Scaffold(
+          appBar: AppBar(
+            title: const Text('直播间'),
+            actions: page.buildAppbarActions(orientation: Orientation.portrait),
           ),
-        ),
+          body: Builder(builder: page.buildPhoneUI),
+        )),
       );
       await tester.pumpAndSettle();
 

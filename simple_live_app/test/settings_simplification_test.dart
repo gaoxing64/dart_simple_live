@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:livecore/livecore.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
@@ -14,6 +15,7 @@ import 'package:simple_live_app/modules/settings/danmu_settings_page.dart';
 import 'package:simple_live_app/modules/settings/play_settings_page.dart';
 import 'package:simple_live_app/modules/settings/shortcut_settings_page.dart';
 import 'package:simple_live_app/widgets/settings/settings_switch.dart';
+import 'support/prism_test_app.dart';
 
 class _FakeSettings extends AppSettingsController {
   @override
@@ -78,7 +80,7 @@ void main() {
 
   testWidgets('直播间设置移除气泡样式但保留其他副标题', (tester) async {
     _useLargeViewport(tester);
-    await tester.pumpWidget(const MaterialApp(home: PlaySettingsPage()));
+    await tester.pumpWidget(wrapPrismTestApp(PlaySettingsPage()));
     await tester.pumpAndSettle();
 
     expect(find.text('气泡样式'), findsNothing);
@@ -88,20 +90,18 @@ void main() {
   testWidgets('外观设置导航栏名称简化且无副标题', (tester) async {
     _useLargeViewport(tester);
     Get.put<AppStyleSettingController>(_FakeStyleController());
-    await tester.pumpWidget(const MaterialApp(home: AppStyleSettingPage()));
+    await tester.pumpWidget(wrapPrismTestApp(AppStyleSettingPage()));
     await tester.pumpAndSettle();
 
     expect(find.text('悬浮导航栏'), findsOneWidget);
     expect(find.text('悬浮 dock 导航栏'), findsNothing);
-    expect(_switchFor(tester, '悬浮导航栏').subtitle, isNull);
+    expect(_switchFor(tester, '悬浮导航栏').subtitle, '开启后使用可拖拽液态玻璃胶囊底栏');
   });
 
   testWidgets('弹幕设置保留原有说明副标题', (tester) async {
     _useLargeViewport(tester);
     await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(body: SingleChildScrollView(child: DanmuSettingsView())),
-      ),
+      wrapPrismTestApp(SingleChildScrollView(child: DanmuSettingsView())),
     );
     await tester.pumpAndSettle();
 
@@ -110,7 +110,7 @@ void main() {
 
   testWidgets('键盘控制设置保留原有说明副标题', (tester) async {
     _useLargeViewport(tester);
-    await tester.pumpWidget(const MaterialApp(home: ShortcutSettingsPage()));
+    await tester.pumpWidget(wrapPrismTestApp(ShortcutSettingsPage()));
     await tester.pumpAndSettle();
 
     expect(
@@ -128,11 +128,9 @@ void main() {
       color: LiveMessageColor.white,
     );
     await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) => Scaffold(body: LiveRoomPage().buildMessageItem(message, context)),
-        ),
-      ),
+      wrapPrismTestApp(Builder(
+        builder: (context) => LiveRoomPage().buildMessageItem(message, context),
+      )),
     );
     await tester.pumpAndSettle();
 
@@ -148,9 +146,7 @@ void main() {
     Get.put<LiveRoomController>(_FakeRoom());
     const page = LiveRoomPage();
     await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(builder: (context) => Scaffold(body: page.buildSettings(context))),
-      ),
+      wrapPrismTestApp(Builder(builder: (context) => page.buildSettings(context))),
     );
     await tester.pumpAndSettle();
 

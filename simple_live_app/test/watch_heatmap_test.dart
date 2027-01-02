@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_live_app/app/utils/watch_history_stats.dart';
 import 'package:simple_live_app/modules/follow_user/follow_info_setting/watch_heatmap.dart';
+import 'support/prism_test_app.dart';
 
 void main() {
   test('年度网格 7 行，年份外补 null，天数与年份一致', () {
@@ -38,21 +39,17 @@ void main() {
   testWidgets('窄屏横向滑动，有记录的日子显示日期和时长提示', (tester) async {
     final day = DateTime(2026, 10, 24);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: SizedBox(
-              width: 360,
-              child: WatchHeatmap(
-                year: 2026,
-                dailyWatchSeconds: {watchDateKey(day): 3661},
-                // 锚定 1 月，保持本用例只验证格子间距，不被首帧对齐今天影响。
-                today: DateTime(2026, 1, 2),
-              ),
-            ),
+      wrapPrismTestApp(Center(
+        child: SizedBox(
+          width: 360,
+          child: WatchHeatmap(
+            year: 2026,
+            dailyWatchSeconds: {watchDateKey(day): 3661},
+            // 锚定 1 月，保持本用例只验证格子间距，不被首帧对齐今天影响。
+            today: DateTime(2026, 1, 2),
           ),
         ),
-      ),
+      )),
     );
 
     expect(tester.takeException(), isNull);
@@ -92,20 +89,16 @@ void main() {
   testWidgets('移动端首帧把当前日期滚进可视区域', (tester) async {
     final today = DateTime(2026, 10, 24);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: SizedBox(
-              width: 360,
-              child: WatchHeatmap(
-                year: 2026,
-                dailyWatchSeconds: const {},
-                today: today,
-              ),
-            ),
+      wrapPrismTestApp(Center(
+        child: SizedBox(
+          width: 360,
+          child: WatchHeatmap(
+            year: 2026,
+            dailyWatchSeconds: const {},
+            today: today,
           ),
         ),
-      ),
+      )),
     );
     await tester.pumpAndSettle();
 
@@ -125,20 +118,16 @@ void main() {
 
   testWidgets('非当前年份不做当前日期对齐，仍从 1 月开始', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: SizedBox(
-              width: 360,
-              child: WatchHeatmap(
-                year: 2025,
-                dailyWatchSeconds: const {},
-                today: DateTime(2026, 10, 24),
-              ),
-            ),
+      wrapPrismTestApp(Center(
+        child: SizedBox(
+          width: 360,
+          child: WatchHeatmap(
+            year: 2025,
+            dailyWatchSeconds: const {},
+            today: DateTime(2026, 10, 24),
           ),
         ),
-      ),
+      )),
     );
     await tester.pumpAndSettle();
 
@@ -156,16 +145,12 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: SizedBox(
-              width: 900,
-              child: WatchHeatmap(year: 2026, dailyWatchSeconds: const {}),
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: SizedBox(
+          width: 900,
+          child: WatchHeatmap(year: 2026, dailyWatchSeconds: const {}),
         ),
-      ),
+      )),
     );
 
     expect(find.byType(SingleChildScrollView), findsNothing);

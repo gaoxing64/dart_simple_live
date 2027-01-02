@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/prism_test_app.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
@@ -60,9 +61,7 @@ void main() {
     Get.put(IndexedSettingsController());
 
     await tester.pumpWidget(
-      GetMaterialApp(
-        home: const IndexedSettingsPage(),
-      ),
+      wrapPrismTestApp(const IndexedSettingsPage()),
     );
     await tester.pump(const Duration(milliseconds: 200));
 

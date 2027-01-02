@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/widgets/page_grid_view.dart';
+import 'support/prism_test_app.dart';
 
 /// 一次性全量数据的控制器：分段场景没有下一页，list 直接给满。
 class FixedController extends BasePageController<String> {
@@ -26,15 +27,11 @@ class FixedController extends BasePageController<String> {
 
 void main() {
   Widget host(BasePageController<String> controller, {required List<GridSection> sections}) {
-    return GetMaterialApp(
-      home: Scaffold(
-        body: PageGridView(
-          pageController: controller,
-          firstRefresh: false,
-          sections: sections,
-        ),
-      ),
-    );
+    return wrapPrismTestApp(PageGridView(
+      pageController: controller,
+      firstRefresh: false,
+      sections: sections,
+    ));
   }
 
   tearDown(Get.reset);

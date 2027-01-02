@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'support/prism_test_app.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_scroll_behavior.dart';
 import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
@@ -42,9 +44,11 @@ Future<void> pumpSearchPage(
   Get.put<AppSettingsController>(_FakeSettings());
   Get.put(AppSearchController());
   await tester.pumpWidget(
-    GetMaterialApp(
-      home: const SearchPage(),
-      scrollBehavior: const AppScrollBehavior(),
+    wrapPrismTestApp(
+      const ScrollConfiguration(
+        behavior: AppScrollBehavior(),
+        child: SearchPage(),
+      ),
     ),
   );
   await drainEasyRefreshTimers(tester);
@@ -77,16 +81,7 @@ void main() {
     expect(find.text('哔哩哔哩'), findsNothing);
     expect(find.text('斗鱼直播'), findsNothing);
     expect(find.byType(AggregateSearchView), findsOneWidget);
-    expect(find.byType(DropdownButton<int>), findsNothing);
-    expect(find.byType(PopupMenuButton<int>), findsOneWidget);
-    final searchModeMenu = tester.widget<PopupMenuButton<int>>(
-      find.byType(PopupMenuButton<int>),
-    );
-    expect(searchModeMenu.position, PopupMenuPosition.under);
-    expect(
-      searchModeMenu.borderRadius,
-      const BorderRadius.all(Radius.circular(20)),
-    );
+    expect(find.byType(PopupAnchor), findsOneWidget);
     expect(find.text('房间'), findsOneWidget);
     final aggregateController = Get.find<AggregateSearchController>(
       tag: AggregateSearchController.tag,
@@ -173,7 +168,7 @@ void main() {
 
     expect(find.text('主播一'), findsOneWidget);
     expect(find.text('直播中'), findsOneWidget);
-    expect(find.byType(ListTile), findsOneWidget);
+    expect(find.byType(ListRow), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

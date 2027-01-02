@@ -9,6 +9,7 @@ import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_mouse_gestures.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
+import 'support/prism_test_app.dart';
 
 /// 与 `player_center_tip_test.dart` 同一套替身。
 class _FakeRoom extends LiveRoomController {
@@ -93,26 +94,22 @@ void main() {
       ),
     );
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: SizedBox(
-              width: 400,
-              height: 300,
-              // 全屏宿主外层就是 `DragToMoveArea`（pan 阈值 2px）：这里必须挂一个
-              // 竞争的 pan，竞技场里才会真的有对手；否则本层是唯一成员，down 一
-              // 关闭竞技场就被直接判赢，2px 阈值根本量不出来。
-              child: competesWithWindowDrag
-                  ? GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onPanStart: (_) {},
-                      child: layer,
-                    )
-                  : layer,
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: SizedBox(
+          width: 400,
+          height: 300,
+          // 全屏宿主外层就是 `DragToMoveArea`（pan 阈值 2px）：这里必须挂一个
+          // 竞争的 pan，竞技场里才会真的有对手；否则本层是唯一成员，down 一
+          // 关闭竞技场就被直接判赢，2px 阈值根本量不出来。
+          child: competesWithWindowDrag
+              ? GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onPanStart: (_) {},
+                  child: layer,
+                )
+              : layer,
         ),
-      ),
+      )),
     );
     return room;
   }

@@ -13,29 +13,26 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_live_app/app/app_scroll_behavior.dart';
+import 'support/prism_test_app.dart';
 
 Widget host(ScrollController controller) {
-  return MaterialApp(
-    home: Scaffold(
-      body: SizedBox(
-        height: 300,
-        child: CustomScrollView(
-          controller: controller,
-          slivers: [
-            SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (_, i) => SizedBox(
-                  height: 50,
-                  child: Text('item $i'),
-                ),
-                childCount: 200,
-              ),
+  return wrapPrismTestApp(SizedBox(
+    height: 300,
+    child: CustomScrollView(
+      controller: controller,
+      slivers: [
+        SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (_, i) => SizedBox(
+              height: 50,
+              child: Text('item $i'),
             ),
-          ],
+            childCount: 200,
+          ),
         ),
-      ),
+      ],
     ),
-  );
+  ));
 }
 
 /// 派发一次鼠标滚轮事件。

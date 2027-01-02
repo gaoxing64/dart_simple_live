@@ -21,6 +21,7 @@ import 'package:simple_live_app/modules/indexed/indexed_page.dart';
 import 'package:simple_live_app/modules/search/search_controller.dart';
 import 'package:simple_live_app/modules/search/search_page.dart';
 import 'package:livecore/livecore.dart';
+import 'support/prism_test_app.dart';
 
 /// 假设置：跳过本地存储，保持顶/底栏常驻（首页走 _buildNormal 分支）。
 class FakeSettings extends AppSettingsController {
@@ -75,7 +76,11 @@ Future<void> pumpHome(
   Get.put(IndexedController());
 
   await tester.pumpWidget(
-    GetMaterialApp(home: const IndexedPage(), scrollBehavior: scrollBehavior),
+    wrapPrismTestApp(
+      scrollBehavior != null
+          ? ScrollConfiguration(behavior: scrollBehavior, child: const IndexedPage())
+          : const IndexedPage(),
+    ),
   );
   for (var i = 0; i < 8; i++) {
     await tester.pump(const Duration(milliseconds: 300));
@@ -96,10 +101,7 @@ Future<void> pumpSearch(WidgetTester tester) async {
   Get.put(AppSearchController());
 
   await tester.pumpWidget(
-    GetMaterialApp(
-      home: const SearchPage(),
-      scrollBehavior: const AppScrollBehavior(),
-    ),
+    wrapPrismTestApp(ScrollConfiguration(behavior: const AppScrollBehavior(), child: const SearchPage())),
   );
   for (var i = 0; i < 8; i++) {
     await tester.pump(const Duration(milliseconds: 300));
@@ -138,16 +140,14 @@ Future<void> mouseDrag(
 /// 用它当基线测不出任何东西。应用级 scrollBehavior 真正影响的是这类列表
 /// （例如直播间的聊天列表）以及 TabBarView / PageView。
 Widget verticalListHost(ScrollBehavior? behavior, {ScrollPhysics? physics}) {
-  return MaterialApp(
-    scrollBehavior: behavior,
-    home: Scaffold(
-      body: ListView.builder(
-        physics: physics,
-        itemExtent: 40,
-        itemCount: 60,
-        itemBuilder: (_, i) => Text('row $i'),
-      ),
-    ),
+  final list = ListView.builder(
+    physics: physics,
+    itemExtent: 40,
+    itemCount: 60,
+    itemBuilder: (_, i) => Text('row $i'),
+  );
+  return wrapPrismTestApp(
+    behavior != null ? ScrollConfiguration(behavior: behavior, child: list) : list,
   );
 }
 

@@ -3,9 +3,12 @@
 // locked 时开关不可被拨动（取值由外部控制），点击给出 lockedHint 提示。
 // 之前 locked=true 但没传 lockedHint 时，这一行是「能点但毫无反馈」的
 // 静默失败——现在 debug 下会断言，这里把两条路径都钉住。
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
 import 'package:simple_live_app/widgets/settings/settings_switch.dart';
+import 'support/prism_test_app.dart';
 
 void main() {
   Widget host({
@@ -14,17 +17,13 @@ void main() {
     String? lockedHint,
     required ValueChanged<bool> onChanged,
   }) {
-    return MaterialApp(
-      home: Scaffold(
-        body: SettingsSwitch(
-          title: '测试开关',
-          value: value,
-          locked: locked,
-          lockedHint: lockedHint,
-          onChanged: onChanged,
-        ),
-      ),
-    );
+    return wrapPrismTestApp(SettingsSwitch(
+      title: '测试开关',
+      value: value,
+      locked: locked,
+      lockedHint: lockedHint,
+      onChanged: onChanged,
+    ));
   }
 
   testWidgets('未锁定时点击翻转取值', (tester) async {
@@ -72,28 +71,19 @@ void main() {
       onChanged: (_) {},
     ));
 
-    // ⚠️ 不能用 find.byIcon：M3 Switch 的 thumbIcon 是画家用 TextPainter
-    // 按 `String.fromCharCode(iconData.codePoint)` 画出来的
-    // （见 material_ui 的 switch.dart），树里**没有** Icon widget，
-    // byIcon 永远是 0 个。这里直接断言传下去的 thumbIcon 解析结果。
-    Icon? resolveThumbIcon() => tester
-        .widget<SwitchListTile>(find.byType(SwitchListTile))
-        .thumbIcon
-        ?.resolve(<WidgetState>{WidgetState.selected});
-
     expect(
-      resolveThumbIcon()?.icon,
-      Icons.lock,
-      reason: '锁定时滑块必须是锁图标，否则用户看不出这一项不可改',
+      find.byIcon(AppIcons.lock),
+      findsOneWidget,
+      reason: '锁定时必须显示锁图标，否则用户看不出这一项不可改',
     );
 
-    // 未锁定时不给锁图标（走默认的对勾）
+    // 未锁定时不再显示锁图标
     await tester.pumpWidget(host(
       value: true,
       locked: false,
       onChanged: (_) {},
     ));
-    expect(resolveThumbIcon()?.icon, Icons.check);
+    expect(find.byIcon(AppIcons.lock), findsNothing);
   });
 
   testWidgets('锁定但没给 lockedHint 时断言（静默失败要能在 debug 看到）', (tester) async {

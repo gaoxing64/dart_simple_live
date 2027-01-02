@@ -14,6 +14,7 @@ import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/modules/home/home_list_view.dart';
 import 'package:simple_live_app/widgets/page_grid_view.dart';
 import 'package:livecore/livecore.dart';
+import 'support/prism_test_app.dart';
 
 LiveRoomItem _room(int id) => LiveRoomItem(
       roomId: 'r$id',
@@ -101,22 +102,18 @@ Future<C> pumpGrid<C extends BasePageController<LiveRoomItem>>(
   tester.view.devicePixelRatio = 3.0;
   addTearDown(tester.view.reset);
 
-  await tester.pumpWidget(GetMaterialApp(
-    home: Scaffold(
-      body: PageGridView(
-        pageController: controller,
-        firstRefresh: true,
-        showEndBar: showEndBar,
-        crossAxisCount: 6,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        itemBuilder: (_, i) => SizedBox(
-          height: 168,
-          child: Text(controller.list[i].roomId),
-        ),
-      ),
+  await tester.pumpWidget(wrapPrismTestApp(PageGridView(
+    pageController: controller,
+    firstRefresh: true,
+    showEndBar: showEndBar,
+    crossAxisCount: 6,
+    crossAxisSpacing: 12,
+    mainAxisSpacing: 12,
+    itemBuilder: (_, i) => SizedBox(
+      height: 168,
+      child: Text(controller.list[i].roomId),
     ),
-  ));
+  )));
   for (var i = 0; i < 8; i++) {
     await tester.pump(const Duration(milliseconds: 300));
   }

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/modules/follow_user/follow_info_setting/follow_profile_header.dart';
+import 'support/prism_test_app.dart';
 
 FollowUser _follow() => FollowUser(
       id: 'huya_123456',
@@ -19,17 +20,13 @@ Future<void> _pumpHeader(
   bool isFollowed = true,
 }) async {
   await tester.pumpWidget(
-    MaterialApp(
-      home: Scaffold(
-        body: SingleChildScrollView(
-          child: FollowProfileHeader(
-            follow: _follow(),
-            site: Sites.allSites['huya']!,
-            isFollowed: isFollowed,
-          ),
-        ),
+    wrapPrismTestApp(SingleChildScrollView(
+      child: FollowProfileHeader(
+        follow: _follow(),
+        site: Sites.allSites['huya']!,
+        isFollowed: isFollowed,
       ),
-    ),
+    )),
   );
   await tester.pump();
 }

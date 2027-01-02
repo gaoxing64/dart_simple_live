@@ -10,6 +10,7 @@ import 'package:simple_live_app/modules/live_room/player/player_action_views.dar
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controller.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
+import 'support/prism_test_app.dart';
 
 /// 与 `player_volume_action_test.dart` 同一套替身：只空掉「下发给 mpv」那一步，
 /// 提示与开关状态走真实现。
@@ -119,16 +120,12 @@ void main() {
   testWidgets('条带上的弹幕按钮：真的调到开关与居中提示（不是只测分派器）', (tester) async {
     final room = _FakeRoom();
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: buildPlayerActionItem(
-              host: PlayerHost.windowed,
-              target: room,
-              page: room,
-              action: const PlayerAction(id: PlayerActionId.danmakuToggle, title: '弹幕'),
-              textStyle: null),
-        ),
-      ),
+      wrapPrismTestApp(buildPlayerActionItem(
+          host: PlayerHost.windowed,
+          target: room,
+          page: room,
+          action: const PlayerAction(id: PlayerActionId.danmakuToggle, title: '弹幕'),
+          textStyle: null)),
     );
     // 只有弹幕这一件：条带里唯一的 IconButton 就是它。
     final button = find.byType(IconButton);

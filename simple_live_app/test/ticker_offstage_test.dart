@@ -14,6 +14,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/widgets/ticker_offstage.dart';
+import 'support/prism_test_app.dart';
 
 /// 一个持续循环动画的子树，模拟 AppLoaddingWidget 里的
 /// CupertinoActivityIndicator（无限旋转）。
@@ -57,11 +58,7 @@ class _TickerModeProbe extends StatelessWidget {
 }
 
 Widget _host({required bool offstage, required Widget child}) {
-  return MaterialApp(
-    home: Scaffold(
-      body: TickerOffstage(offstage: offstage, child: child),
-    ),
-  );
+  return wrapPrismTestApp(TickerOffstage(offstage: offstage, child: child));
 }
 
 void main() {

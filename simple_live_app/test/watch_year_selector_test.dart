@@ -2,22 +2,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/modules/follow_user/follow_info_setting/watch_year_selector.dart';
+import 'support/prism_test_app.dart';
 
 void main() {
   testWidgets('年份选择使用圆角菜单并可切换', (tester) async {
     int? selected;
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: WatchYearSelector(
-              years: const [2026, 2025],
-              value: 2026,
-              onChanged: (value) => selected = value,
-            ),
-          ),
+      wrapPrismTestApp(Center(
+        child: WatchYearSelector(
+          years: const [2026, 2025],
+          value: 2026,
+          onChanged: (value) => selected = value,
         ),
-      ),
+      )),
     );
 
     expect(find.byType(DropdownButton<int>), findsNothing);

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/widgets/net_image.dart';
+import 'support/prism_test_app.dart';
 
 void main() {
   testWidgets('NetImage 加载中或失败时保持封面高度不塌陷', (tester) async {
@@ -11,21 +12,17 @@ void main() {
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(GetMaterialApp(
-      home: Scaffold(
-        body: Center(
-          child: SizedBox(
-            width: 200,
-            child: NetImage(
-              'https://example.com/not-exist.png',
-              height: 110,
-              width: double.infinity,
-              fit: BoxFit.cover,
-            ),
-          ),
+    await tester.pumpWidget(wrapPrismTestApp(Center(
+      child: SizedBox(
+        width: 200,
+        child: NetImage(
+          'https://example.com/not-exist.png',
+          height: 110,
+          width: double.infinity,
+          fit: BoxFit.cover,
         ),
       ),
-    ));
+    )));
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 300));
     }

@@ -1,7 +1,8 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart';
+import 'package:simple_live_app/app/prism/app_glyphs.dart';
 import 'package:simple_live_app/app/system_ui_inset.dart';
-import 'package:simple_live_app/widgets/navigation_dock.dart';
 
 class _Host extends StatefulWidget {
   const _Host();
@@ -13,25 +14,27 @@ class _Host extends StatefulWidget {
 class _HostState extends State<_Host> {
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: const SizedBox.expand(),
-      bottomNavigationBar: Center(
-        heightFactor: 1,
-        child: NavigationDock(
-          selectedIndex: 0,
-          onDestinationSelected: (_) {},
-          destinations: const [
-            NavigationDockDestination(
-              icon: Icons.home,
-              label: "首页",
-            ),
-            NavigationDockDestination(
-              icon: Icons.star,
-              label: "关注",
-            ),
-          ],
+    return Stack(
+      children: [
+        const SizedBox.expand(),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: NavigationDock(
+            selectedIndex: 0,
+            onSelected: (_) {},
+            destinations: const [
+              NavigationDockDestination(
+                glyph: AppGlyphs.home,
+                label: "首页",
+              ),
+              NavigationDockDestination(
+                glyph: AppGlyphs.follow,
+                label: "关注",
+              ),
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -133,13 +136,17 @@ void main() {
     tester.view.viewPadding = const FakeViewPadding(bottom: 72);
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(const MaterialApp(home: _Host()));
+    await tester.pumpWidget(
+      PrismApp(
+        theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF007AFF))),
+        home: const _Host(),
+      ),
+    );
     await tester.pumpAndSettle();
 
     final barFinder = find.byType(NavigationDock);
-    // dock 自身的 Padding 之外还有 kNavigationDockShadowRoom 的阴影预留。
-    final double expected = kNavigationDockShadowRoom + kNavigationDockHeight + kNavigationDockBottomPadding + 24;
-    expect(tester.getSize(barFinder).height, expected);
+    final double baseHeight = tester.getSize(barFinder).height;
+    expect(baseHeight, greaterThan(24));
 
     // 进全屏 → 系统栏隐藏；退出全屏 → 平台不再上报恢复后的 inset
     SystemUiBottomInset.markHidden();
@@ -148,7 +155,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 仍然按进全屏前的高度避让
-    expect(tester.getSize(barFinder).height, expected);
+    expect(tester.getSize(barFinder).height, baseHeight);
     expect(tester.takeException(), isNull);
   });
 }

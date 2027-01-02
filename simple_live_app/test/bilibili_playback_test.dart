@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:livecore/livecore.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'support/prism_test_app.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:simple_live_app/app/constant.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controller.dart';
@@ -115,7 +117,7 @@ void main() {
   testWidgets('两条直链同秒打开失败也能结束加载，旧线路事件不会跳过新线路', (tester) async {
     ScreenAwakeService.instance.acquire(room);
     room.player.buffering = true;
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: buildPlaybackOverlay(room))));
+    await tester.pumpWidget(wrapPrismTestApp(buildPlaybackOverlay(room)));
     expect(find.byType(PlayerLoadingOverlay), findsOneWidget);
 
     await room.setPlayer();
@@ -144,7 +146,7 @@ void main() {
   test('换线前发起的画质请求晚到，不得覆盖新线路或重置时移', () async {
     Get.put<LocalStorageService>(_TestStorage());
     final source = _DelayedSource();
-    final site = Site(id: 'delayed', name: '测试', logo: '', iconData: Icons.live_tv, liveSite: source);
+    final site = Site(id: 'delayed', name: '测试', logo: '', iconData: AppIcons.liveTv, liveSite: source);
     final other = _Room(source: site)
       ..detail.value = LiveRoomDetail(
         roomId: '6',

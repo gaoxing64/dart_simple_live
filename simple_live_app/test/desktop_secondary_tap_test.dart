@@ -6,9 +6,12 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/widgets/shadow_card.dart';
 import 'package:simple_live_app/widgets/ui/secondary_tap_region.dart';
+import 'support/prism_test_app.dart';
 
 void main() {
   setUp(() {
@@ -19,17 +22,17 @@ void main() {
     var secondary = 0;
     var primary = 0;
     await tester.pumpWidget(
-      GetMaterialApp(
-        home: Scaffold(
-          body: SecondaryTapRegion(
-            onSecondaryTap: () => secondary++,
-            child: ListTile(
-              title: const Text('row'),
-              onTap: () => primary++,
-            ),
+      wrapPrismTestApp(SecondaryTapRegion(
+        onSecondaryTap: () => secondary++,
+        child: PressSurface(
+          fill: AppPalette.transparent,
+          shape: AppShape.none,
+          onPressed: () => primary++,
+          child: const ListRow(
+            title: Text('row'),
           ),
         ),
-      ),
+      )),
     );
 
     // 主点击仍走 ListTile 自己的 onTap
@@ -48,16 +51,16 @@ void main() {
   testWidgets('SecondaryTapRegion：回调为 null 时右键是空操作，主点击不受影响', (tester) async {
     var primary = 0;
     await tester.pumpWidget(
-      GetMaterialApp(
-        home: Scaffold(
-          body: SecondaryTapRegion(
-            child: ListTile(
-              title: const Text('row'),
-              onTap: () => primary++,
-            ),
+      wrapPrismTestApp(SecondaryTapRegion(
+        child: PressSurface(
+          fill: AppPalette.transparent,
+          shape: AppShape.none,
+          onPressed: () => primary++,
+          child: const ListRow(
+            title: Text('row'),
           ),
         ),
-      ),
+      )),
     );
     await tester.tap(find.text('row'), buttons: kSecondaryButton);
     await tester.pump();
@@ -72,19 +75,15 @@ void main() {
     var longPressed = 0;
     var tapped = 0;
     await tester.pumpWidget(
-      GetMaterialApp(
-        home: Scaffold(
-          body: ShadowCard(
-            onTap: () => tapped++,
-            onLongPress: () => longPressed++,
-            child: const SizedBox(
-              width: 120,
-              height: 60,
-              child: Text('card'),
-            ),
-          ),
+      wrapPrismTestApp(ShadowCard(
+        onTap: () => tapped++,
+        onLongPress: () => longPressed++,
+        child: const SizedBox(
+          width: 120,
+          height: 60,
+          child: Text('card'),
         ),
-      ),
+      )),
     );
 
     await tester.tap(find.text('card'), buttons: kSecondaryButton);

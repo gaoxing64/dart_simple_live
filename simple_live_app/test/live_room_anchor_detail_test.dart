@@ -6,6 +6,7 @@ import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/live_room_page.dart';
 import 'package:livecore/livecore.dart';
+import 'support/prism_test_app.dart';
 
 class _FakeSettings extends AppSettingsController {
   @override
@@ -61,11 +62,7 @@ void main() {
 
     const page = LiveRoomPage();
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Builder(builder: page.buildUserProfile),
-        ),
-      ),
+      wrapPrismTestApp(Builder(builder: page.buildUserProfile)),
     );
 
     expect(find.byTooltip('查看主播详情'), findsOneWidget);

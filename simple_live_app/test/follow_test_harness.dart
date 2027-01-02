@@ -3,7 +3,6 @@
 // 从 `collapsible_top_bar_follow_test.dart` 提取，供收起顶栏回归与
 // 分组视图测试共用。
 import 'package:collection/collection.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +12,8 @@ import 'package:simple_live_app/app/app_scroll_behavior.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
+
+import 'support/prism_test_app.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/models/db/follow_user_tag.dart';
 import 'package:simple_live_app/modules/home/home_list_controller.dart';
@@ -215,12 +216,14 @@ Future<IndexedController> pumpIndexed(
   // 挂 observer + builder，否则 showToast 抛 LateInitializationError。
   // scrollBehavior 也与 main.dart 对齐（AppScrollBehavior 放开鼠标拖拽），
   // 否则「鼠标拖拽切页」类用例在测试里测不到真实行为。
-  await tester.pumpWidget(GetMaterialApp(
-    scrollBehavior: const AppScrollBehavior(),
-    navigatorObservers: [FlutterSmartDialog.observer],
-    builder: FlutterSmartDialog.init(),
-    home: const IndexedPage(),
-  ));
+  await tester.pumpWidget(
+    wrapPrismTestApp(
+      const ScrollConfiguration(
+        behavior: AppScrollBehavior(),
+        child: IndexedPage(),
+      ),
+    ),
+  );
   for (var i = 0; i < 8; i++) {
     await tester.pump(const Duration(milliseconds: 300));
   }

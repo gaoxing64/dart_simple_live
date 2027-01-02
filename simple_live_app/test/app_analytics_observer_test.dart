@@ -1,9 +1,10 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
 import 'package:simple_live_app/routes/app_analytics_observer.dart';
-import 'package:simple_live_app/routes/app_pages.dart';
+import 'package:simple_live_app/routes/route_path.dart';
 
 class _AnalyticsSettingsController extends AppSettingsController {
   _AnalyticsSettingsController() {
@@ -49,9 +50,18 @@ void main() {
     expect(screens, isEmpty);
   });
 
-  test('应用内页面路由都有非空名称', () {
-    for (final page in AppPages.routes) {
-      expect(page.name, isNotEmpty, reason: '${page.page} 缺少路由名称');
+  test('AppRouter 可以生成主要命名路由', () {
+    for (final name in [
+      RoutePath.kIndex,
+      RoutePath.kHistory,
+      RoutePath.kFollowUser,
+      RoutePath.kSettingsDanmu,
+      RoutePath.kAppstyleSetting,
+      RoutePath.kSettingsPlay,
+      RoutePath.kSync,
+    ]) {
+      final route = AppRouter.onGenerateRoute(RouteSettings(name: name));
+      expect(route, isNotNull, reason: '缺少路由 $name');
     }
   });
 }
