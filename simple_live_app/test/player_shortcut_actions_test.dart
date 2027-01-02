@@ -196,8 +196,12 @@ void main() {
 
     final dividers = find.byType(Divider);
     expect(dividers, findsNWidgets(2), reason: '底栏标题与内容分组各有一条分隔线');
-    final sheetHeaderDivider = tester.getRect(dividers.at(0));
-    final groupDivider = tester.getRect(dividers.at(1));
+    final dividerRects = [
+      tester.getRect(dividers.at(0)),
+      tester.getRect(dividers.at(1)),
+    ]..sort((a, b) => a.top.compareTo(b.top));
+    final sheetHeaderDivider = dividerRects[0];
+    final groupDivider = dividerRects[1];
     final qualityHeader = tester.getRect(find.byKey(PlayerQualityLineView.qualityHeaderKey));
     final lineHeader = tester.getRect(find.byKey(PlayerQualityLineView.lineHeaderKey));
 

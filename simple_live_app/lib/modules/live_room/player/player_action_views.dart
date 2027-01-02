@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/prism/app_icons.dart';
@@ -12,6 +13,7 @@ import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/multi_play/multi_play_session.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
+import 'package:simple_live_app/modules/live_room/player/player_glyphs.dart';
 import 'package:simple_live_app/modules/live_room/player/player_volume_action.dart';
 import 'package:simple_live_app/services/recording/recording_service.dart';
 
@@ -139,7 +141,7 @@ List<PlayerAction> actionableMenuItems(List<PlayerAction> items) {
   return items.where((item) => item.id != PlayerActionId.volume).toList();
 }
 
-typedef _ActionMenuEntry = ({IconData icon, String title, VoidCallback onTap});
+typedef _ActionMenuEntry = ({Glyph glyph, String title, VoidCallback onTap});
 
 /// `⋮` 的内容：按清单顺序列出「图标 + 标题」，容器由调用方给。
 ///
@@ -184,13 +186,13 @@ void showActionMenu({
   final entries = <_ActionMenuEntry>[
     if (onCustomize != null)
       (
-        icon: AppIcons.dashboardCustomizeOutlined,
+        glyph: PlayerGlyphs.layoutGrid,
         title: '自定义 OSC',
         onTap: () => dismissThen(onCustomize),
       ),
     for (final item in rows)
       (
-        icon: playerActionIcon(item.id),
+        glyph: PlayerGlyphs.glyphForAction(item.id),
         title: item.title,
         onTap: () {
           if (rightPanel && directPanelActions.contains(item.id)) {
@@ -211,7 +213,7 @@ void showActionMenu({
             shape: AppShape.none,
             onPressed: entry.onTap,
             child: ListRow(
-              leading: Icon(entry.icon),
+              leading: GlyphIcon(entry.glyph, size: 22),
               title: Text(entry.title),
             ),
           ),
@@ -251,7 +253,7 @@ class _ActionMenuBottomSheetBody extends StatelessWidget {
                 shape: AppShape.none,
                 onPressed: entry.onTap,
                 child: ListRow(
-                  leading: Icon(entry.icon),
+                  leading: GlyphIcon(entry.glyph, size: 22),
                   title: Text(entry.title),
                 ),
               );
@@ -293,7 +295,7 @@ class _ActionMenuBottomSheetBody extends StatelessWidget {
       onPressed: entry.onTap,
       child: ListRow(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        leading: Icon(entry.icon, size: 20),
+        leading: GlyphIcon(entry.glyph, size: 20),
         title: Text(entry.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
     );

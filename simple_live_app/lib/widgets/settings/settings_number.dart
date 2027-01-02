@@ -18,7 +18,7 @@ class SettingsNumberSliderScope extends InheritedWidget {
   final bool inline;
 
   static bool isInlineOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<SettingsNumberSliderScope>()?.inline ?? false;
+      context.dependOnInheritedWidgetOfExactType<SettingsNumberSliderScope>()?.inline ?? true;
 
   @override
   bool updateShouldNotify(SettingsNumberSliderScope oldWidget) => inline != oldWidget.inline;

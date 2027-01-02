@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/gestures.dart' show PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
-import 'package:simple_live_app/app/prism/app_icons.dart';
 import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
+import 'package:simple_live_app/modules/live_room/player/live_time_shift_bar.dart';
+import 'package:simple_live_app/modules/live_room/player/player_glyphs.dart';
 import 'package:simple_live_app/modules/live_room/player/player_tooltip.dart';
 import 'package:simple_live_app/models/shortcut_binding.dart';
 
@@ -310,22 +312,28 @@ class _VolumeActionWidgetState extends State<VolumeActionWidget> {
     _showTip();
   }
 
-  /// 使用默认 Material `Slider`，跟随当前主题配色。
+  /// 使用与直播时移进度条同款的纤细滑条，保持播放器 OSC 视觉统一。
   Widget _buildSlider() {
+    final scheme = context.colorScheme;
     return Obx(() {
-      // 只夹**显示**用的比值，不引入第二条音量权威：存储里可能留着比后来调低的
-      // `playerMaxVolume` 更大的值（只有 `setPlayerMaxVolume` 会夹一次，读盘时不夹），
-      // 而 `Slider(value:)` 断言 `value <= max`，越界就直接崩。写回去仍然是原值。
       final ratio = widget.target.ratio.clamp(0.0, 1.0);
       return SizedBox(
         width: VolumeActionWidget._sliderWidth,
         child: Slider(
           value: ratio,
+          shape: PlayerSlimSliderShape(
+            activeColor: scheme.primary,
+            inactiveColor: scheme.onSurface.withValues(alpha: 0.18),
+            thumbColor: scheme.primary,
+            height: 28,
+            restTrackHeight: 4,
+            activeTrackHeight: 5.5,
+            restThumbRadius: 5,
+            activeThumbRadius: 6.5,
+          ),
           onChanged: (value) {
             widget.onInteract?.call();
             widget.target.setValueRatio(value);
-            // 拖动时浮一下读数：眼睛盯着滑条的时候，最需要读数确认拖到了哪儿。
-            // 每次拖动都重新计时，持续拖动期间读数会一直挂着。
             _showTip();
             if (widget.isTouch) {
               _restartTouchLinger();
@@ -420,8 +428,9 @@ class _VolumeActionWidgetState extends State<VolumeActionWidget> {
           shortcut: widget.isTouch ? null : PlayerShortcut.mute,
           child: IconButton(
             tooltip: null,
-            icon: Icon(
-              muted ? AppIcons.volumeOff : AppIcons.volumeUp,
+            iconSize: widget.iconSize,
+            icon: GlyphIcon(
+              muted ? PlayerGlyphs.volumeOff : PlayerGlyphs.volumeUp,
               size: widget.iconSize,
               color: AppPalette.white,
             ),

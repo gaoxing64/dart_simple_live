@@ -18,6 +18,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
@@ -215,6 +216,65 @@ class _PlayerTooltipState extends State<PlayerTooltip> {
         ),
       ),
     );
+  }
+}
+
+/// 键帽视觉色调：深色 OSC tooltip 用白底深字，普通/液态玻璃面板标题栏用表面色调徽章。
+enum ShortcutKeyCapTone {
+  darkTooltip,
+  surface,
+}
+
+/// 响应式快捷键键帽：实时订阅全局「键盘控制」开关与当前动作键位绑定。
+class PlayerShortcutKeyCap extends StatelessWidget {
+  const PlayerShortcutKeyCap({
+    super.key,
+    required this.shortcut,
+    this.tone = ShortcutKeyCapTone.surface,
+  });
+
+  final PlayerShortcut shortcut;
+  final ShortcutKeyCapTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!Get.isRegistered<AppSettingsController>()) {
+      return const SizedBox.shrink();
+    }
+    return Obx(() {
+      final settings = AppSettingsController.instance;
+      final binding = settings.keyboardControl.value ? settings.bindingFor(shortcut) : null;
+      if (binding == null) {
+        return const SizedBox.shrink();
+      }
+      final label = shortcutBindingLabel(binding);
+      if (tone == ShortcutKeyCapTone.darkTooltip) {
+        return _ShortcutKeyCap(label);
+      }
+      final scheme = context.colorScheme;
+      return Container(
+        key: const ValueKey('shortcut-keycap-badge'),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(
+            color: scheme.outlineVariant.withValues(alpha: 0.6),
+            width: 0.8,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: scheme.onSurfaceVariant,
+            fontSize: 12,
+            height: 1.2,
+            fontWeight: FontWeight.w600,
+            fontFeatures: kTabularFigures,
+          ),
+        ),
+      );
+    });
   }
 }
 

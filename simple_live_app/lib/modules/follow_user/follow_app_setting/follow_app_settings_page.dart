@@ -12,7 +12,9 @@ import 'package:simple_live_app/services/follow_service.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
 import 'package:simple_live_app/widgets/prism_page_scaffold.dart';
 import 'package:simple_live_app/widgets/settings/settings_action.dart';
+import 'package:simple_live_app/modules/follow_user/follow_user_controller.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
+import 'package:simple_live_app/widgets/settings/settings_menu.dart';
 import 'package:simple_live_app/widgets/settings/settings_menu_check.dart';
 import 'package:simple_live_app/widgets/settings/settings_number.dart';
 import 'package:simple_live_app/widgets/settings/settings_section_header.dart';
@@ -84,13 +86,13 @@ class FollowSettingsPage extends GetView<FollowAppSettingsController> {
                       );
                     }),
                     AppStyle.divider,
-                    // 关注样式：紧凑行 / 卡片网格，全局生效（直播中、未开播、
-                    // 平台与分组平铺都读它）。与关注页 ⋮「模式切换」同一个弹窗。
+                    // 关注样式：紧凑行 / 卡片网格，全局生效（二选一直接走 Prism Dropdown）。
                     Obx(
-                      () => SettingsAction(
+                      () => SettingsMenu<bool>(
                         title: "关注样式",
-                        value: controller.appC.followStyleNotGrid.value ? "紧凑模式" : "卡片模式",
-                        onTap: controller.showFollowStyleDialog,
+                        value: controller.appC.followStyleNotGrid.value,
+                        valueMap: FollowUserController.followStyleMap,
+                        onChanged: controller.appC.setFollowStyleNotGrid,
                       ),
                     ),
                   ],

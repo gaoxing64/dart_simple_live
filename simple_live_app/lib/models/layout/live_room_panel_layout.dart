@@ -12,6 +12,9 @@ import 'package:flutter/foundation.dart' show immutable;
 import 'package:simple_live_app/models/layout/multi_play_layout.dart';
 import 'package:simple_live_app/models/layout/sidebar_layout.dart';
 
+/// 直播间右侧面板默认宽度（全屏或侧栏收起时使用，所有二级面板统一口径）。
+const double kDefaultLiveRoomRightPanelWidth = 360;
+
 /// 右侧面板（含右侧安全区）最多占视口宽度的比例。
 const double kRightPanelMaxViewportFraction = 0.50;
 
@@ -41,10 +44,8 @@ double resolveRightPanelWidth({
     return preferredWidth + safeInset;
   }
   if (matchWidth != null) {
-    final content = math.min(
-      preferredWidth,
-      math.max(matchWidth, kRightPanelSidebarMinWidth),
-    );
+    // 侧栏展开时严格贴合侧栏宽度：既不侵入左侧视频画面，也不比侧栏窄而露出聊天区边缘。
+    final content = math.max(matchWidth, kRightPanelSidebarMinWidth);
     return math.min(viewportWidth, content + safeInset);
   }
   final desiredTotal = preferredWidth + safeInset;

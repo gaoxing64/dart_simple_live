@@ -224,6 +224,10 @@ void main() {
       final headerRect = tester.getRect(find.text('更多'));
       expect(headerRect.left, greaterThan(1280 - expectedWidth - 1));
       expect(headerRect.right, lessThanOrEqualTo(1280));
+      // 外部遮罩应立即拦截指针（pointerDown 即时收起），不误触下层播放器。
+      expect(find.byKey(const ValueKey('right-panel-dismiss-barrier')).hitTestable(), findsOneWidget);
+      await tester.tapAt(const Offset(100, 360));
+      await tester.pumpAndSettle();
       expect(find.text('video-area').hitTestable(), findsOneWidget);
     });
   }

@@ -4,7 +4,7 @@ import 'package:get/get.dart';
 import 'package:livecore/livecore.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:remixicon/remixicon.dart';
-import 'package:simple_live_app/app/app_style.dart';
+import 'package:simple_live_app/widgets/prism_floating_tab_bar.dart';
 import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
@@ -262,7 +262,10 @@ void main() {
     expect(find.byIcon(Remix.translate_2), findsNothing);
     expect(find.text('最新'), findsNothing);
     final listView = tester.widget<ListView>(find.byType(ListView));
-    expect(listView.padding, AppStyle.edgeInsetsA12);
+    expect(
+      listView.padding,
+      const EdgeInsets.fromLTRB(12, kFloatingTabBarOverlayHeight + 4, 12, 12),
+    );
 
     room.disableAutoScroll.value = true;
     await tester.pump();

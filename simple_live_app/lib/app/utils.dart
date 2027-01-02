@@ -67,15 +67,17 @@ class Utils {
 
   static void showRightDialog({
     required String title,
+    Widget? titleTrailing,
     Function()? onDismiss,
     required Widget child,
-    double width = 320,
+    double width = kDefaultLiveRoomRightPanelWidth,
     bool useSystem = false,
     double? matchWidth,
     double maxViewportFraction = kRightPanelMaxViewportFraction,
   }) {
     AppOverlay.showRightPanel(
       title: title,
+      titleTrailing: titleTrailing,
       onDismiss: onDismiss,
       child: child,
       width: width,
@@ -103,14 +105,17 @@ class Utils {
 
   static Future showBottomSheet({
     required String title,
+    Widget? titleTrailing,
     required Widget child,
     double maxWidth = 600,
     double? maxHeight,
   }) {
     return AppDialogs.showAdaptiveSheet(
       title: title,
+      titleTrailing: titleTrailing,
       child: child,
       maxWidth: maxWidth,
+      maxHeight: maxHeight,
     );
   }
 

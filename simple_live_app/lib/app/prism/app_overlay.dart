@@ -72,9 +72,10 @@ abstract final class AppOverlay {
 
   static void showRightPanel({
     required String title,
+    Widget? titleTrailing,
     Function()? onDismiss,
     required Widget child,
-    double width = 320,
+    double width = kDefaultLiveRoomRightPanelWidth,
     double? matchWidth,
     double maxViewportFraction = kRightPanelMaxViewportFraction,
   }) {
@@ -84,6 +85,7 @@ abstract final class AppOverlay {
     }
     _rightPanel.value = _RightPanelEntry(
       title: title,
+      titleTrailing: titleTrailing,
       onDismiss: onDismiss,
       child: child,
       preferredWidth: width,
@@ -140,6 +142,7 @@ class _FallbackToast {
 class _RightPanelEntry {
   const _RightPanelEntry({
     required this.title,
+    this.titleTrailing,
     required this.onDismiss,
     required this.child,
     required this.preferredWidth,
@@ -148,6 +151,7 @@ class _RightPanelEntry {
   });
 
   final String title;
+  final Widget? titleTrailing;
   final Function()? onDismiss;
   final Widget child;
   final double preferredWidth;
@@ -197,158 +201,241 @@ class _AppOverlayHostState extends State<AppOverlayHost> {
   }
 }
 
-class _RightPanelLayer extends StatelessWidget {
+class _RightPanelLayer extends StatefulWidget {
   const _RightPanelLayer();
 
   @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<_RightPanelEntry?>(
-      valueListenable: AppOverlay._rightPanel,
-      builder: (context, entry, _) {
-        if (entry == null) {
-          return const SizedBox.shrink();
-        }
-        final scheme = context.colorScheme;
-        final mediaQuery = MediaQuery.of(context);
-        final rightInset = mediaQuery.padding.right;
-        final bottomInset = mediaQuery.viewInsets.bottom;
-        final panelWidth = resolveRightPanelWidth(
-          preferredWidth: entry.preferredWidth,
-          viewportWidth: mediaQuery.size.width,
-          rightInset: rightInset,
-          matchWidth: entry.matchWidth,
-          maxViewportFraction: entry.maxViewportFraction,
-        );
-        final glass = LiquidGlassScope.of(context);
-        final surfaceColor = SurfaceLevel.floatingOf(scheme).colorOf(scheme);
+  State<_RightPanelLayer> createState() => _RightPanelLayerState();
+}
 
-        Widget panelBody = SizedBox(
-          width: panelWidth,
-          height: double.infinity,
-          child: Overlay.wrap(
-            child: SurfaceScope(
-              level: SurfaceLevel.floatingOf(scheme),
-              child: Padding(
-                padding: EdgeInsets.only(
-                  top: mediaQuery.padding.top,
-                  right: rightInset,
-                  bottom: bottomInset > 0 ? bottomInset : mediaQuery.padding.bottom,
-                ),
-                child: MediaQuery.removePadding(
-                  context: context,
-                  removeTop: true,
-                  removeBottom: true,
-                  removeLeft: true,
-                  removeRight: true,
-                  child: MediaQuery.removeViewInsets(
-                    context: context,
-                    removeBottom: true,
-                    child: SettingsNumberSliderScope(
-                      inline: true,
-                      child: Column(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
-                            child: Row(
-                              children: [
-                                IconButton(
-                                  tooltip: '返回',
-                                  onPressed: () {
-                                    AppOverlay.hideRightPanel(invokeCallback: true);
-                                  },
-                                  icon: const GlyphIcon(Glyphs.arrowBack, size: 22),
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(
-                                    entry.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppTextStyle.headline.of(context),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const Divider(height: 1),
-                          Expanded(child: entry.child),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
+class _RightPanelLayerState extends State<_RightPanelLayer> with SingleTickerProviderStateMixin {
+  late final AnimationController _anim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    reverseDuration: const Duration(milliseconds: 160),
+    value: AppOverlay._rightPanel.value != null ? 1.0 : 0.0,
+  );
+  late final Animation<double> _slide = CurvedAnimation(
+    parent: _anim,
+    curve: Easing.emphasizedDecelerate,
+    reverseCurve: Curves.easeInCubic,
+  );
 
-        final shape = AppShape.of(
-          const BorderRadius.horizontal(left: Radius.circular(AppCorner.xl)),
-        );
+  /// 退场动画期间保留上一份内容供丝滑滑出；逻辑状态（hasRightPanel）已在按下瞬间置空。
+  _RightPanelEntry? _displayed = AppOverlay._rightPanel.value;
 
-        Widget panel;
-        if (glass) {
-          panel = LiquidGlass(
-            style: LiquidGlassStyle.menu(scheme),
-            borderRadius: const BorderRadius.horizontal(
-              left: Radius.circular(AppCorner.xl),
-            ),
-            shadows: menuShadows(scheme),
-            child: Surface(
-              color: AppPalette.transparent,
-              shape: shape,
-              clipBehavior: Clip.antiAlias,
-              child: panelBody,
-            ),
-          );
+  @override
+  void initState() {
+    super.initState();
+    AppOverlay._rightPanel.addListener(_onPanelChanged);
+    _anim.addStatusListener(_onAnimStatus);
+  }
+
+  @override
+  void dispose() {
+    AppOverlay._rightPanel.removeListener(_onPanelChanged);
+    _anim.removeStatusListener(_onAnimStatus);
+    _anim.dispose();
+    super.dispose();
+  }
+
+  void _onPanelChanged() {
+    final next = AppOverlay._rightPanel.value;
+    if (next != null) {
+      setState(() {
+        _displayed = next;
+      });
+      if (_anim.status != AnimationStatus.completed && _anim.status != AnimationStatus.forward) {
+        final instant = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+        if (instant) {
+          _anim.value = 1.0;
         } else {
-          panel = DecoratedBox(
-            decoration: ShapeDecoration(
-              shape: shape,
-              shadows: menuShadows(scheme),
-            ),
-            child: Surface(
-              color: surfaceColor,
-              shape: shape.copyWith(
-                side: BorderSide(
-                  color: scheme.outlineVariant.withValues(alpha: 0.45),
-                  width: 0.5,
-                ),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: panelBody,
-            ),
-          );
+          _anim.forward();
         }
+      }
+      return;
+    }
+    if (_displayed != null) {
+      final instant = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+      if (instant) {
+        setState(() {
+          _displayed = null;
+          _anim.value = 0.0;
+        });
+      } else {
+        setState(() {});
+        _anim.reverse();
+      }
+    }
+  }
 
-        return Positioned.fill(
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onTap: () => AppOverlay.hideRightPanel(),
+  void _onAnimStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && AppOverlay._rightPanel.value == null && mounted) {
+      setState(() {
+        _displayed = null;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = _displayed;
+    if (entry == null) {
+      return const SizedBox.shrink();
+    }
+    final active = AppOverlay._rightPanel.value != null;
+    final scheme = context.colorScheme;
+    final mediaQuery = MediaQuery.of(context);
+    final rightInset = mediaQuery.padding.right;
+    final bottomInset = mediaQuery.viewInsets.bottom;
+    final panelWidth = resolveRightPanelWidth(
+      preferredWidth: entry.preferredWidth,
+      viewportWidth: mediaQuery.size.width,
+      rightInset: rightInset,
+      matchWidth: entry.matchWidth,
+      maxViewportFraction: entry.maxViewportFraction,
+    );
+    final glass = LiquidGlassScope.of(context);
+    final surfaceColor = SurfaceLevel.floatingOf(scheme).colorOf(scheme);
+
+    Widget panelBody = SizedBox(
+      width: panelWidth,
+      height: double.infinity,
+      child: Overlay.wrap(
+        child: SurfaceScope(
+          level: SurfaceLevel.floatingOf(scheme),
+          child: Padding(
+            padding: EdgeInsets.only(
+              top: mediaQuery.padding.top,
+              right: rightInset,
+              bottom: bottomInset > 0 ? bottomInset : mediaQuery.padding.bottom,
+            ),
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              removeBottom: true,
+              removeLeft: true,
+              removeRight: true,
+              child: MediaQuery.removeViewInsets(
+                context: context,
+                removeBottom: true,
+                child: SettingsNumberSliderScope(
+                  inline: true,
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
+                        child: Row(
+                          children: [
+                            IconButton(
+                              tooltip: '返回',
+                              onPressed: () {
+                                AppOverlay.hideRightPanel(invokeCallback: true);
+                              },
+                              icon: const GlyphIcon(Glyphs.arrowBack, size: 22),
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      entry.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTextStyle.headline.of(context),
+                                    ),
+                                  ),
+                                  if (entry.titleTrailing != null) ...[
+                                    const SizedBox(width: 8),
+                                    entry.titleTrailing!,
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      Expanded(child: entry.child),
+                    ],
+                  ),
                 ),
               ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 1.0, end: 0.0),
-                  duration: context.motionDuration(
-                    const Duration(milliseconds: 220),
-                  ),
-                  curve: Easing.emphasizedDecelerate,
-                  builder: (context, t, child) => FractionalTranslation(
-                    translation: Offset(t, 0),
-                    child: child,
-                  ),
-                  child: panel,
-                ),
-              ),
-            ],
+            ),
           ),
-        );
-      },
+        ),
+      ),
+    );
+
+    final shape = AppShape.of(
+      const BorderRadius.horizontal(left: Radius.circular(AppCorner.xl)),
+    );
+
+    Widget panel;
+    if (glass) {
+      panel = LiquidGlass(
+        style: LiquidGlassStyle.menu(scheme),
+        borderRadius: const BorderRadius.horizontal(
+          left: Radius.circular(AppCorner.xl),
+        ),
+        shadows: menuShadows(scheme),
+        child: Surface(
+          color: AppPalette.transparent,
+          shape: shape,
+          clipBehavior: Clip.antiAlias,
+          child: panelBody,
+        ),
+      );
+    } else {
+      panel = DecoratedBox(
+        decoration: ShapeDecoration(
+          shape: shape,
+          shadows: menuShadows(scheme),
+        ),
+        child: Surface(
+          color: surfaceColor,
+          shape: shape.copyWith(
+            side: BorderSide(
+              color: scheme.outlineVariant.withValues(alpha: 0.45),
+              width: 0.5,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: panelBody,
+        ),
+      );
+    }
+
+    return Positioned.fill(
+      child: IgnorePointer(
+        ignoring: !active,
+        child: Stack(
+          children: [
+            // 使用 opaque + onPointerDown 立即关闭并阻止穿透到下层视频 DoubleTapGestureRecognizer，
+            // 消除原本 translucent + onTap 的 300ms 手势竞技场等待延迟。
+            Positioned.fill(
+              child: Listener(
+                key: const ValueKey('right-panel-dismiss-barrier'),
+                behavior: HitTestBehavior.opaque,
+                onPointerDown: (_) => AppOverlay.hideRightPanel(),
+                child: const SizedBox.expand(),
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: AnimatedBuilder(
+                animation: _slide,
+                builder: (context, child) => FractionalTranslation(
+                  translation: Offset(1.0 - _slide.value, 0),
+                  child: child,
+                ),
+                child: panel,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

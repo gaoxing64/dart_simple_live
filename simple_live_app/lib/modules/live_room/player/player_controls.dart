@@ -4,16 +4,17 @@ import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
-import 'package:simple_live_app/app/prism/app_icons.dart';
 import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/shortcut_binding.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
+import 'package:simple_live_app/modules/live_room/player/player_glyphs.dart';
 import 'package:simple_live_app/modules/live_room/player/player_mouse_gestures.dart';
 import 'package:simple_live_app/modules/live_room/player/player_osd_overlay.dart';
 import 'package:simple_live_app/modules/live_room/player/player_tooltip.dart';
@@ -339,8 +340,8 @@ Widget buildLockButton(LiveRoomController controller) {
           width: 40,
           height: 40,
           child: Center(
-            child: Icon(
-              controller.lockControlsState.value ? AppIcons.lockOutlineRounded : AppIcons.lockOpenOutlined,
+            child: GlyphIcon(
+              controller.lockControlsState.value ? PlayerGlyphs.lock : PlayerGlyphs.lockOpen,
               color: AppPalette.white,
               size: 20,
             ),

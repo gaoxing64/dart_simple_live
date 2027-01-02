@@ -440,13 +440,14 @@ void showRecordingControlSheet({
   if (useRight) {
     Utils.showRightDialog(
       title: '当前录制',
-      width: 360,
+      width: kDefaultLiveRoomRightPanelWidth,
       matchWidth: matchWidth,
       child: body,
     );
   } else {
     AppDialogs.showAdaptiveSheet(
       title: '当前录制',
+      maxHeight: bottomSheetMaxHeight,
       child: body,
     );
   }
@@ -645,13 +646,14 @@ void showRecordingsSheet({
   if (rightPanel) {
     Utils.showRightDialog(
       title: '已保存录像',
-      width: 380,
+      width: kDefaultLiveRoomRightPanelWidth,
       matchWidth: matchWidth,
       child: body,
     );
   } else {
     AppDialogs.showAdaptiveSheet(
       title: '已保存录像',
+      maxHeight: bottomSheetMaxHeight,
       child: body,
     );
   }

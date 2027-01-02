@@ -240,21 +240,22 @@ void main() {
       await tester.pumpWidget(bar(host, 480));
       await tester.pump(const Duration(milliseconds: 500));
       final slider = find.byType(Slider);
-      expect(find.text('可回看'), findsOneWidget);
-      expect(find.text('01:00'), findsOneWidget);
+      expect(tester.widget<Slider>(slider).shape, isA<PlayerSlimSliderShape>());
+      expect(find.text('可回看'), findsNothing);
+      expect(find.text('−01:00'), findsOneWidget);
       expect(tester.getCenter(slider).dy, lessThan(tester.getCenter(find.text('底栏')).dy));
       final drag = await tester.startGesture(tester.getCenter(slider));
       await drag.moveBy(const Offset(-50, 0));
       await tester.pump(const Duration(seconds: 6));
       expect(controls.showControlsState.value, isTrue);
       expect(c.dragging, isTrue);
-      expect(find.textContaining('−00:'), findsOneWidget);
+      expect(find.textContaining('−00:'), findsWidgets);
       expect(find.text('直播'), findsOneWidget);
       expect(jumps, isEmpty);
       await drag.up();
       await tester.pump();
       expect(jumps.single, inInclusiveRange(40, 90));
-      expect(find.text('落后'), findsOneWidget);
+      expect(find.text('落后'), findsNothing);
       expect(find.text('回到直播'), findsOneWidget);
       await tester.tap(slider, kind: PointerDeviceKind.mouse);
       await tester.pump();
@@ -303,7 +304,7 @@ void main() {
     for (final target in [40.0, 80.0, 100.0]) {
       c.preview(target);
       await tester.pump();
-      final bubble = tester.getRect(find.textContaining(RegExp(r'^−\d{2}:\d{2}$')));
+      final bubble = tester.getRect(find.textContaining(RegExp(r'^−\d{2}:\d{2}$')).last);
       expect(bubble.bottom, lessThan(original.center.dy));
       expect(bubble.left, greaterThanOrEqualTo(bounds.left));
       expect(bubble.right, lessThanOrEqualTo(bounds.right));
@@ -312,14 +313,13 @@ void main() {
     await c.endDrag(80);
     data = (position: 80, ranges: [(start: 40, end: 100)]);
     await tester.pump();
-    expect(find.text('落后'), findsOneWidget);
-    expect(find.text('00:20'), findsOneWidget);
+    expect(find.text('落后'), findsNothing);
+    expect(find.text('−00:20'), findsOneWidget);
     expect(find.text('回到直播'), findsOneWidget);
     expect(tester.getRect(slider), original);
-    expect(find.textContaining(RegExp(r'^−\d{2}:\d{2}$')), findsNothing);
     c.beginDrag(55);
     await tester.pump();
-    expect(find.text('00:20'), findsOneWidget);
+    expect(find.text('−00:20'), findsOneWidget);
     expect(find.text('−00:45'), findsOneWidget);
     c.cancelDrag();
     expect(jumps, [80]);
@@ -377,7 +377,7 @@ void main() {
       final barRect = tester.getRect(find.byType(LiveTimeShiftBar));
       final slider = find.byType(Slider);
       final sliderRect = tester.getRect(slider);
-      expect(barRect.height, greaterThanOrEqualTo(64), reason: 'width=$width 应包含时移轨与底栏');
+      expect(barRect.height, greaterThanOrEqualTo(60), reason: 'width=$width 应包含时移轨与底栏');
       expect(sliderRect.height, greaterThanOrEqualTo(24), reason: 'width=$width');
 
       c.beginDrag(40);
@@ -386,7 +386,7 @@ void main() {
       for (final target in [40.0, 70.0, 100.0]) {
         c.preview(target);
         await tester.pump();
-        final bubble = tester.getRect(find.textContaining(RegExp(r'^−\d{2}:\d{2}$')));
+        final bubble = tester.getRect(find.textContaining(RegExp(r'^−\d{2}:\d{2}$')).last);
         expect(bubble.bottom, lessThan(sliderRect.center.dy), reason: 'width=$width target=$target');
         expect(bubble.left, greaterThanOrEqualTo(barRect.left), reason: 'width=$width target=$target');
         expect(bubble.right, lessThanOrEqualTo(barRect.right), reason: 'width=$width target=$target');
@@ -398,7 +398,7 @@ void main() {
       expect(find.text('回到直播'), findsOneWidget);
       final goLiveRect = tester.getRect(find.text('回到直播'));
       expect(goLiveRect.height, lessThanOrEqualTo(28), reason: 'width=$width 回到直播按钮不可撑高行高');
-      expect(tester.getRect(find.byType(LiveTimeShiftBar)).height, 64, reason: 'width=$width 回看态总高');
+      expect(tester.getRect(find.byType(LiveTimeShiftBar)).height, 60, reason: 'width=$width 回看态总高');
       expect(tester.takeException(), isNull, reason: 'width=$width 回看态');
       controls.hideControlsTimer?.cancel();
       c.reset();

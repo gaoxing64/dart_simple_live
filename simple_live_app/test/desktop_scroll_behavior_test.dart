@@ -7,9 +7,10 @@
 //
 // 本测试直接使用真实的 IndexedPage / HomePage，仅替换网络数据源。
 import 'package:flutter/gestures.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart' show TabBarView;
 import 'package:simple_live_app/app/app_scroll_behavior.dart';
 import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
@@ -18,8 +19,7 @@ import 'package:simple_live_app/modules/home/home_controller.dart';
 import 'package:simple_live_app/modules/home/home_list_controller.dart';
 import 'package:simple_live_app/modules/indexed/indexed_controller.dart';
 import 'package:simple_live_app/modules/indexed/indexed_page.dart';
-import 'package:simple_live_app/modules/search/search_controller.dart';
-import 'package:simple_live_app/modules/search/search_page.dart';
+import 'package:simple_live_app/modules/search/search_list_controller.dart';
 import 'package:livecore/livecore.dart';
 import 'support/prism_test_app.dart';
 
@@ -59,6 +59,25 @@ class FakeHomeListController extends HomeListController {
   }
 }
 
+/// 假搜索数据源：返回静态卡片，避免发真实网络请求。
+class FakeSearchListController extends SearchListController {
+  FakeSearchListController(super.site);
+
+  @override
+  Future<List<dynamic>> getData(int page, int pageSize) async {
+    if (keyword.isEmpty || page > 1) return [];
+    serverHasMore = false;
+    return [
+      LiveRoomItem(
+        roomId: '${site.id}-s1',
+        title: 'search ${site.name} $keyword',
+        cover: '',
+        userName: 'anchor',
+      ),
+    ];
+  }
+}
+
 Future<void> pumpHome(
   WidgetTester tester, {
   ScrollBehavior? scrollBehavior,
@@ -72,6 +91,7 @@ Future<void> pumpHome(
   for (final site in Sites.supportSites) {
     // 先注册，HomeController 初始化时不会覆盖
     Get.put<HomeListController>(FakeHomeListController(site), tag: site.id);
+    Get.put<SearchListController>(FakeSearchListController(site), tag: site.id);
   }
   Get.put(IndexedController());
 
@@ -81,27 +101,6 @@ Future<void> pumpHome(
           ? ScrollConfiguration(behavior: scrollBehavior, child: const IndexedPage())
           : const IndexedPage(),
     ),
-  );
-  for (var i = 0; i < 8; i++) {
-    await tester.pump(const Duration(milliseconds: 300));
-  }
-}
-
-/// 搜索页：验证平台标签不再被 NeverScrollableScrollPhysics 锁死。
-///
-/// 该限制是抖音搜索用 WebView 时的遗留（WebView 会吞横向拖动），后来抖音搜索
-/// 改回普通列表，限制就该撤掉；否则首页能左右滑、搜索页不能，两端都不一致。
-Future<void> pumpSearch(WidgetTester tester) async {
-  tester.view.physicalSize = const Size(400 * 3, 800 * 3);
-  tester.view.devicePixelRatio = 3.0;
-  addTearDown(tester.view.reset);
-
-  Get.reset();
-  Get.put<AppSettingsController>(FakeSettings());
-  Get.put(AppSearchController());
-
-  await tester.pumpWidget(
-    wrapPrismTestApp(ScrollConfiguration(behavior: const AppScrollBehavior(), child: const SearchPage())),
   );
   for (var i = 0; i < 8; i++) {
     await tester.pump(const Duration(milliseconds: 300));
@@ -170,7 +169,7 @@ void main() {
   });
 
   testWidgets('默认滚动行为下鼠标左右拖动不会切换平台标签', (tester) async {
-    await pumpHome(tester);
+    await pumpHome(tester, scrollBehavior: const ScrollBehavior());
     final home = Get.find<HomeController>();
     expect(home.tabController.index, 0);
 
@@ -200,21 +199,28 @@ void main() {
     expect(home.tabController.index, 0, reason: '向右拖动应切回上一个平台');
   });
 
-  testWidgets('搜索页也能左右拖动切换平台', (tester) async {
-    await pumpSearch(tester);
-    final search = Get.find<AppSearchController>();
-    expect(search.tabController.index, 0);
+  testWidgets('首页展开搜索结果时也能左右拖动切换平台', (tester) async {
+    await pumpHome(tester, scrollBehavior: const AppScrollBehavior());
+    final home = Get.find<HomeController>();
+    home.openSearch();
+    home.searchController.text = '英雄联盟';
+    home.submitSearch();
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(home.isShowingSearchResults, isTrue);
+    expect(home.tabController.index, 0);
 
     await mouseDrag(tester, find.byType(TabBarView), -300);
     expect(
-      search.tabController.index,
+      home.tabController.index,
       1,
-      reason: '搜索页的平台标签应与首页一样可以左右拖动切换',
+      reason: '首页搜索结果态也应与推荐流一样可以左右拖动切换平台',
     );
   });
 
   testWidgets('默认滚动行为下鼠标纵向拖动不会滚动列表', (tester) async {
-    await tester.pumpWidget(verticalListHost(null));
+    await tester.pumpWidget(verticalListHost(const ScrollBehavior()));
     await mouseDrag(tester, find.byType(ListView), 0, dy: -200);
 
     expect(

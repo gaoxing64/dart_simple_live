@@ -140,14 +140,14 @@ class SettingsMenuCheck<T> extends StatelessWidget {
         children: [
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               children: [
                 for (final item in items)
                   Obx(() {
                     final checked = controller.selectedItems.contains(item);
                     return Card(
                       fill: AppPalette.transparent,
-                      radius: AppCorner.md,
+                      radius: AppCorner.xl,
                       onPressed: () {
                         AppHaptics.selection();
                         controller.toggle(item);

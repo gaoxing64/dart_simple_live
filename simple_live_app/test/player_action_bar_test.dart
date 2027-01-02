@@ -375,20 +375,25 @@ void main() {
     // 右簇最后一颗＝全屏颗（windowed 宿主的 `⋮` 归顶簇，底栏不画）。
     // 键帽（WidgetSpan）在 toPlainText 里是一个 U+FFFC，会让 byTooltip 的精确
     // 相等匹配落空，所以这里用正则匹配 label 子串。
+    Finder byPlayerTooltip(String pattern) => find.byWidgetPredicate((w) {
+          if (w is! PlayerTooltip) return false;
+          final text = w.richMessage?.toPlainText() ?? w.message ?? '';
+          return text.contains(pattern);
+        });
     expect(
-      tester.getRect(find.byTooltip(RegExp('全屏播放'))).right,
+      tester.getRect(byPlayerTooltip('全屏播放')).right,
       moreOrLessEquals(barRect.right, epsilon: 0.5),
       reason: '右簇必须贴到条带右端，余量留在左右簇之间',
     );
     // 左簇第一颗是播放/暂停（在刷新左边），刷新紧随其后。
     expect(
-      tester.getRect(find.byTooltip(RegExp('暂停'))).left,
+      tester.getRect(byPlayerTooltip('暂停')).left,
       moreOrLessEquals(barRect.left, epsilon: 0.5),
       reason: '左簇贴左端',
     );
     // 左右簇之间那道空是真的空：音量颗（右簇第一颗）离左簇末端远大于按钮间距。
     expect(
-      tester.getRect(find.byType(VolumeActionWidget)).left - tester.getRect(find.byTooltip("弹幕设置")).right,
+      tester.getRect(find.byType(VolumeActionWidget)).left - tester.getRect(byPlayerTooltip('弹幕设置')).right,
       greaterThan(300),
     );
   });
@@ -415,9 +420,9 @@ void main() {
       isNull,
       reason: '合并入口在窄窗口化条带里必须可收缩，不许 RenderFlex 溢出',
     );
-    expect(find.byType(TextButton), findsOneWidget);
     expect(find.text("原画(1080P)"), findsOneWidget);
-    expect(find.byIcon(AppIcons.expandMore), findsOneWidget);
+    expect(find.byIcon(AppIcons.expandMore), findsNothing);
+    expect(find.byIcon(AppIcons.keyboardArrowDownRounded), findsNothing);
     expect(find.text("原画(1080P) · 线路1备份备用"), findsNothing);
     expect(tester.getSize(find.text("原画(1080P)")).width, lessThan(80));
   });
@@ -582,20 +587,22 @@ void main() {
     ];
 
     await tester.pumpWidget(
-      wrapPrismTestApp(ScrollConfiguration(
-          behavior: const AppScrollBehavior(),
-          child: Builder(
-            builder: (context) => TextButton(
-              onPressed: () => showActionMenu(
-                title: '更多',
-                items: actions,
-                rightPanel: false,
-                onCustomize: () {},
-                onSelect: (id) => selected = id,
-              ),
-              child: const Text('打开更多'),
+      wrapPrismTestApp(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showActionMenu(
+              title: '更多',
+              items: actions,
+              rightPanel: false,
+              bottomSheetMaxHeight: 340,
+              onCustomize: () {},
+              onSelect: (id) => selected = id,
             ),
-          ))),
+            child: const Text('打开更多'),
+          ),
+        ),
+        scrollBehavior: const AppScrollBehavior(),
+      ),
     );
 
     await tester.tap(find.text('打开更多'));
@@ -604,8 +611,9 @@ void main() {
 
     expect(find.text('自定义 OSC'), findsOneWidget);
     expect(find.text('更多'), findsOneWidget);
-    // 全局 AppScrollBehavior 已包一层 Scrollbar，抽屉内不得重复挂载第二个。
-    expect(find.byType(Scrollbar), findsOneWidget);
+    // 全局 AppScrollBehavior（桌面）最多包一层 Scrollbar，抽屉内不得重复挂载第二个；
+    // 触屏默认测试平台下 BaseScrollBehavior 不显示滚动条（0 个）。
+    expect(find.byType(Scrollbar).evaluate().length, lessThanOrEqualTo(1));
 
     // 双列同屏显示全部 6 项，无需滚动。
     final customizeRect = tester.getRect(find.text('自定义 OSC'));
@@ -674,11 +682,11 @@ void main() {
     }
     expect(
       tester.getRect(find.text('复制链接')).right,
-      lessThan(tester.getRect(find.text('更多')).right + 160),
+      lessThan(tester.getRect(find.text('更多操作与设置长标题验证')).right + 160),
       reason: '奇数项末行只剩左列',
     );
 
-    Navigator.of(tester.element(find.text('更多'))).maybePop();
+    Navigator.of(tester.element(find.text('更多操作与设置长标题验证'))).maybePop();
     await tester.pumpAndSettle();
   });
 
@@ -734,7 +742,7 @@ void main() {
       tester.getRect(find.text('定时关闭')).top,
       greaterThan(tester.getRect(find.text('播放信息')).bottom),
     );
-    Get.back();
+    Navigator.of(tester.element(find.text('播放信息'))).pop();
     await tester.pumpAndSettle();
 
     // 1.6x 以上字号（14 * 1.7 = 23.8 > 22）→ 单列。
@@ -748,7 +756,7 @@ void main() {
       tester.getRect(find.text('定时关闭')).top,
       greaterThan(tester.getRect(find.text('播放信息')).bottom),
     );
-    Get.back();
+    Navigator.of(tester.element(find.text('播放信息'))).pop();
     await tester.pumpAndSettle();
 
     // 单项 → 单列。
@@ -759,7 +767,7 @@ void main() {
       onCustomize: null,
     );
     expect(find.byType(ListView), findsOneWidget);
-    Get.back();
+    Navigator.of(tester.element(find.text('播放信息'))).pop();
     await tester.pumpAndSettle();
   });
 
@@ -934,8 +942,8 @@ void main() {
         reason: '${testCase.size} touch=${testCase.touch} 底栏',
       );
       expect(timeShiftBar.dense, isTrue, reason: '${testCase.size} 时移栏应进入紧凑档');
-      expect(bottomTotalHeight, 64, reason: '${testCase.size} 时移栏(28)+底栏(36)');
-      expect(topHeight + bottomTotalHeight, 100);
+      expect(bottomTotalHeight, 60, reason: '${testCase.size} 时移栏(24)+底栏(36)');
+      expect(topHeight + bottomTotalHeight, 96);
       expect(
         (topHeight + bottomTotalHeight) / testCase.size.height,
         lessThan(0.5),
@@ -981,9 +989,43 @@ void main() {
         48,
       );
       expect(timeShiftBar.dense, isFalse);
-      expect(tester.getSize(find.byType(LiveTimeShiftBar)).height, 96);
+      expect(tester.getSize(find.byType(LiveTimeShiftBar)).height, 84);
       await tester.pumpWidget(const SizedBox.shrink());
       ts.dispose();
     }
+  });
+
+  testWidgets('OSC 按钮全部使用高清矢量 GlyphIcon（无位图 ImageIcon）且画质按钮无下三角', (t) async {
+    final tile = _FakeTile()..currentQualityInfo.value = '原画';
+    await t.pumpWidget(
+      wrapPrismTestApp(
+        Row(
+          children: [
+            for (final id in const [
+              PlayerActionId.playPause,
+              PlayerActionId.refresh,
+              PlayerActionId.danmakuSettings,
+              PlayerActionId.screenshot,
+              PlayerActionId.record,
+              PlayerActionId.scale,
+              PlayerActionId.smallWindow,
+              PlayerActionId.fullscreenToggle,
+              PlayerActionId.quality,
+            ])
+              buildPlayerActionItem(
+                action: PlayerAction(id: id, title: id.name),
+                host: PlayerHost.windowed,
+                target: tile,
+                page: tile,
+                textStyle: null,
+              ),
+          ],
+        ),
+      ),
+    );
+    await t.pump();
+    expect(find.byType(ImageIcon), findsNothing);
+    expect(find.text('原画'), findsOneWidget);
+    expect(find.byIcon(AppIcons.keyboardArrowDownRounded), findsNothing);
   });
 }

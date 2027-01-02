@@ -28,6 +28,7 @@ import 'package:simple_live_app/models/layout/multi_play_layout.dart';
 import 'package:simple_live_app/models/shortcut_binding.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_shortcut_dismiss.dart';
+import 'package:simple_live_app/modules/live_room/player/player_tooltip.dart';
 import 'package:simple_live_app/modules/live_room/player/recording_ui.dart';
 import 'package:simple_live_app/services/follow_service.dart';
 import 'package:simple_live_app/widgets/desktop_refresh_button.dart';
@@ -67,8 +68,9 @@ LiveRoomPanelLayout liveRoomPanelLayoutOf(
 void showLiveRoomPanel({
   LiveRoomController? controller,
   required String title,
+  Widget? titleTrailing,
   required Widget Function(VoidCallback dismiss) builder,
-  double rightPanelWidth = 360,
+  double rightPanelWidth = kDefaultLiveRoomRightPanelWidth,
   BuildContext? context,
   bool? rightPanel,
   PlayerShortcut? bottomSheetDismissShortcut,
@@ -78,6 +80,7 @@ void showLiveRoomPanel({
   if (useRight) {
     Utils.showRightDialog(
       title: title,
+      titleTrailing: titleTrailing,
       width: rightPanelWidth,
       matchWidth: layout.rightPanelMatchWidth,
       child: builder(Utils.hideRightDialog),
@@ -90,6 +93,7 @@ void showLiveRoomPanel({
   }
   Utils.showBottomSheet(
     title: title,
+    titleTrailing: titleTrailing,
     maxHeight: layout.bottomSheetMaxHeight,
     child: body,
   );
@@ -125,7 +129,6 @@ void showQualityLineInfo(
   showLiveRoomPanel(
     controller: controller,
     title: kQualityPanelTitle,
-    rightPanelWidth: 360,
     context: context,
     rightPanel: rightPanel,
     bottomSheetDismissShortcut: PlayerShortcut.quality,
@@ -146,7 +149,10 @@ void showDanmakuSettings(
   showLiveRoomPanel(
     controller: controller,
     title: "弹幕设置",
-    rightPanelWidth: 400,
+    titleTrailing: const PlayerShortcutKeyCap(
+      shortcut: PlayerShortcut.danmakuToggle,
+      tone: ShortcutKeyCapTone.surface,
+    ),
     context: context,
     rightPanel: useRight,
     builder: (dismiss) => ListView(
@@ -178,7 +184,6 @@ void showScaleModeInfo(
   showLiveRoomPanel(
     controller: controller,
     title: controller.scaleModeSheetTitle,
-    rightPanelWidth: 320,
     context: context,
     rightPanel: rightPanel,
     builder: (_) => ListView(
@@ -197,7 +202,6 @@ void showDebugInfoPanel(
   showLiveRoomPanel(
     controller: controller,
     title: "播放信息",
-    rightPanelWidth: 360,
     context: context,
     rightPanel: rightPanel,
     builder: (_) => controller.buildDebugInfoBody(),
@@ -220,7 +224,6 @@ void showAutoExitPanel(
   showLiveRoomPanel(
     controller: controller,
     title: "定时关闭",
-    rightPanelWidth: 340,
     context: context,
     rightPanel: rightPanel,
     builder: (_) => controller.buildAutoExitBody(),
@@ -237,7 +240,6 @@ void showFollowBlockShieldPanel(
   showLiveRoomPanel(
     controller: controller,
     title: "当前主播${blockWords ? "弹幕" : "用户"}屏蔽",
-    rightPanelWidth: 360,
     context: context,
     rightPanel: rightPanel,
     builder: (_) => controller.buildFollowBlockShieldBody(blockWords: blockWords),
@@ -253,7 +255,6 @@ void showAspectRatioPanel(
   showLiveRoomPanel(
     controller: controller,
     title: "自定义缩放比例",
-    rightPanelWidth: 340,
     context: context,
     rightPanel: rightPanel,
     builder: (dismiss) => controller.buildAspectRatioBody(onDismiss: dismiss),
@@ -307,7 +308,6 @@ void showFollowUser(
   showLiveRoomPanel(
     controller: controller,
     title: kFollowUserPanelTitle,
-    rightPanelWidth: 400,
     context: context,
     rightPanel: rightPanel,
     bottomSheetDismissShortcut: PlayerShortcut.pick,

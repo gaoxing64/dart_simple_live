@@ -1,12 +1,96 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
-import 'package:simple_live_app/app/prism/app_icons.dart';
 import 'package:simple_live_app/app/prism/app_theme.dart';
 
 import 'live_time_shift.dart';
 import 'player_actions.dart';
+import 'player_glyphs.dart';
+
+/// 播放器专用的纤细进度/音量滑条（取代 `prism_ui` 默认 16px 粗轨道与 44px 竖棒游标）。
+class PlayerSlimSliderShape extends SliderShape {
+  const PlayerSlimSliderShape({
+    required this.activeColor,
+    required this.inactiveColor,
+    required this.thumbColor,
+    this.height = 32.0,
+    this.restTrackHeight = 4.0,
+    this.activeTrackHeight = 6.0,
+    this.restThumbRadius = 5.0,
+    this.activeThumbRadius = 7.0,
+  });
+
+  final Color activeColor;
+  final Color inactiveColor;
+  final Color thumbColor;
+  @override
+  final double height;
+  final double restTrackHeight;
+  final double activeTrackHeight;
+  final double restThumbRadius;
+  final double activeThumbRadius;
+
+  @override
+  double get thumbInset => activeThumbRadius;
+
+  @override
+  void paint(
+    Canvas canvas,
+    Size size, {
+    required double value,
+    required double activation,
+    required bool enabled,
+    required int? divisions,
+    required TextDirection textDirection,
+  }) {
+    final ltr = textDirection == TextDirection.ltr;
+    final t = activation.clamp(0.0, 1.0);
+    final trackHeight = restTrackHeight + (activeTrackHeight - restTrackHeight) * t;
+    final thumbRadius = restThumbRadius + (activeThumbRadius - restThumbRadius) * t;
+    final centerY = size.height / 2;
+    final travel = math.max(0.0, size.width - thumbInset * 2);
+    final x = thumbInset + travel * (ltr ? value : 1 - value);
+
+    final trackRect = Rect.fromLTRB(
+      thumbInset,
+      centerY - trackHeight / 2,
+      size.width - thumbInset,
+      centerY + trackHeight / 2,
+    );
+    final radius = Radius.circular(trackHeight / 2);
+
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(trackRect, radius),
+      Paint()..color = enabled ? inactiveColor : inactiveColor.withValues(alpha: inactiveColor.a * 0.45),
+    );
+
+    final activeRect = ltr
+        ? Rect.fromLTRB(trackRect.left, trackRect.top, x, trackRect.bottom)
+        : Rect.fromLTRB(x, trackRect.top, trackRect.right, trackRect.bottom);
+    if (activeRect.width > 0) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(activeRect, radius),
+        Paint()..color = enabled ? activeColor : activeColor.withValues(alpha: 0.45),
+      );
+    }
+
+    final thumbCenter = Offset(x, centerY);
+    canvas.drawCircle(
+      thumbCenter + const Offset(0, 1),
+      thumbRadius + 0.5,
+      Paint()
+        ..color = const Color(0x40000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+    );
+    canvas.drawCircle(
+      thumbCenter,
+      thumbRadius,
+      Paint()..color = enabled ? thumbColor : thumbColor.withValues(alpha: 0.55),
+    );
+  }
+}
 
 String _clock(double seconds) {
   final total = seconds.round().clamp(0, 3600);
@@ -37,7 +121,7 @@ class LiveTimeShiftBar extends StatelessWidget {
       builder: (context, _) {
         final range = controller.window;
         if (range == null && !controller.behind) return _bottomBar(null);
-        final timelineHeight = dense ? 28.0 : 48.0;
+        final timelineHeight = dense ? 24.0 : 36.0;
         return _bottomBar(SizedBox(
           height: timelineHeight,
           child: LayoutBuilder(builder: (context, constraints) {
@@ -49,7 +133,7 @@ class LiveTimeShiftBar extends StatelessWidget {
                 ? 0.0
                 : compact
                     ? 48.0
-                    : 100.0;
+                    : 56.0;
             final actionWidth = iconOnly
                 ? 48.0
                 : compact
@@ -149,32 +233,25 @@ class _TimeReadout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final labelSize = dense ? (compact ? 10.0 : 12.0) : (compact ? 11.0 : 13.0);
-    final timeSize = dense ? (compact ? 11.5 : 12.0) : 13.0;
-    final lineHeight = dense ? (compact ? 1.1 : 1.2) : 1.3;
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: Alignment.centerLeft,
-      child: DefaultTextStyle(
-        style: const TextStyle(
-          color: AppPalette.white,
-          shadows: [Shadow(blurRadius: 5, color: AppPalette.black)],
-        ),
-        child: Flex(
-          direction: compact ? Axis.vertical : Axis.horizontal,
-          crossAxisAlignment: compact ? CrossAxisAlignment.start : CrossAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(behind ? '落后' : '可回看', style: TextStyle(fontSize: labelSize, height: lineHeight)),
-            if (!compact) const SizedBox(width: 8),
-            Text(time,
-                style: TextStyle(
-                  fontSize: timeSize,
-                  height: lineHeight,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: kTabularFigures,
-                )),
-          ],
+    final scheme = context.colorScheme;
+    final fontSize = dense ? (compact ? 11.0 : 12.0) : 13.0;
+    final formatted = '−$time';
+    return Semantics(
+      label: behind ? '落后直播 $time' : '可回看时长 $time',
+      excludeSemantics: true,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(
+          formatted,
+          style: TextStyle(
+            color: behind ? scheme.primary : AppPalette.white,
+            fontSize: fontSize,
+            height: 1.2,
+            fontWeight: FontWeight.w600,
+            fontFeatures: kTabularFigures,
+            shadows: const [Shadow(blurRadius: 5, color: AppPalette.black)],
+          ),
         ),
       ),
     );
@@ -221,16 +298,23 @@ class _SeekSliderState extends State<_SeekSlider> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
+    final scheme = context.colorScheme;
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Listener(
         onPointerCancel: (_) => controller.cancelDrag(),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 6),
           child: Slider(
             min: widget.range.start,
             max: widget.range.end,
             value: widget.value,
+            shape: PlayerSlimSliderShape(
+              activeColor: scheme.primary,
+              inactiveColor: AppPalette.white30,
+              thumbColor: AppPalette.white,
+              height: widget.dense ? 24.0 : 32.0,
+            ),
             onChanged: (value) {
               if (!controller.dragging) {
                 controller.beginDrag(value);
@@ -319,7 +403,14 @@ class _LiveAction extends StatelessWidget {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(AppIcons.circle, size: 8, color: Color(0xFFFF797F)),
+              Container(
+                width: 7,
+                height: 7,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFFF797F),
+                  shape: BoxShape.circle,
+                ),
+              ),
               if (!iconOnly) ...[
                 const SizedBox(width: 5),
                 Text('直播', style: label.copyWith(color: AppPalette.white)),
@@ -341,13 +432,14 @@ class _LiveAction extends StatelessWidget {
                 controller.goLive();
               },
         child: SizedBox(
-          height: dense ? 24 : (compact ? 32 : 36),
+          height: dense ? 24 : (compact ? 28 : 30),
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: iconOnly ? 8 : (dense ? 8 : 10)),
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (!compact || iconOnly) Icon(AppIcons.fastForwardRounded, size: 18, color: colors.onPrimaryContainer),
+                if (!compact || iconOnly)
+                  GlyphIcon(PlayerGlyphs.fastForward, size: 16, color: colors.onPrimaryContainer),
                 if (!compact) const SizedBox(width: 4),
                 if (!iconOnly) Text('回到直播', style: label.copyWith(color: colors.onPrimaryContainer)),
               ]),

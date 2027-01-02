@@ -165,7 +165,7 @@ class _ShortcutCaptureDialogState extends State<_ShortcutCaptureDialog> {
             DecoratedBox(
               decoration: ShapeDecoration(
                 color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                shape: AppShape.sm,
+                shape: AppShape.md,
               ),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 72),

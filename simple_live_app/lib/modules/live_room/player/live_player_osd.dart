@@ -3,13 +3,13 @@ import 'package:get/get.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
-import 'package:simple_live_app/app/prism/app_icons.dart';
 import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/settings/player_layout_settings_page.dart';
 import 'player_action_bar.dart';
 import 'player_action_views.dart';
 import 'player_actions.dart';
+import 'player_glyphs.dart';
 import 'player_osd_frame.dart';
 
 class LivePlayerOsd extends StatefulWidget {
@@ -98,6 +98,7 @@ class _LivePlayerOsdState extends State<LivePlayerOsd> {
         case PlayerActionId.back:
           return IconButton(
               tooltip: PlayerActionDispatcher.backLabel(host),
+              iconSize: m.icon,
               icon: GlyphIcon(Glyphs.arrowBack, size: m.icon, color: AppPalette.white),
               onPressed: () {
                 onInteract();
@@ -119,7 +120,7 @@ class _LivePlayerOsdState extends State<LivePlayerOsd> {
           return FollowPickButton(
               target: target,
               iconSize: m.icon,
-              icon: const Icon(AppIcons.swapHoriz, color: AppPalette.white),
+              icon: GlyphIcon(PlayerGlyphs.swapHoriz, size: m.icon, color: AppPalette.white),
               onOpened: onInteract);
         default:
           return buildPlayerActionItem(

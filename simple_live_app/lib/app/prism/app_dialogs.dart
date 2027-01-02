@@ -5,7 +5,6 @@ import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/prism/app_icons.dart';
 import 'package:simple_live_app/app/prism/app_router.dart';
 import 'package:simple_live_app/app/prism/app_theme.dart';
-import 'package:simple_live_app/app/prism/app_theme.dart' show AppPalette;
 import 'package:simple_live_app/widgets/bottom_padding.dart';
 
 typedef PrismTextValidate = bool Function(String text);
@@ -274,7 +273,7 @@ abstract final class AppDialogs {
           final scheme = dialogContext.colorScheme;
           return AlertDialog(
             title: title,
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(),
@@ -288,7 +287,8 @@ abstract final class AppDialogs {
                 for (final entry in contents.entries)
                   Card(
                     fill: entry.key == value ? scheme.primary.withValues(alpha: 0.12) : AppPalette.transparent,
-                    radius: AppCorner.md,
+                    // 与 AlertDialog 底部胶囊按钮（horizontal: 16, radius: 24）及 34dp 外框保持视觉一致。
+                    radius: AppCorner.xl,
                     onPressed: () {
                       AppHaptics.selection();
                       Navigator.of(dialogContext).pop(entry.key);
@@ -408,46 +408,86 @@ abstract final class AppDialogs {
   static Future<T?> showAdaptiveSheet<T>({
     BuildContext? context,
     required String title,
+    Widget? titleTrailing,
     required Widget child,
     double? maxWidth,
+    double? maxHeight,
   }) {
     FocusManager.instance.primaryFocus?.unfocus();
     final ctx = context ?? _context;
-    return showSheet<T>(
-      context: ctx,
-      props: SheetProps(sideMaxWidth: maxWidth ?? 520),
-      builder: (sheetContext) {
-        final scheme = sheetContext.colorScheme;
-        return PrismScaffold(
-          bar: SheetBar(
-            title: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyle.headline.of(sheetContext),
-            ),
-            actions: [
-              IconButton(
-                tooltip: '关闭',
-                onPressed: () => Navigator.of(sheetContext).pop(),
-                icon: GlyphIcon(
-                  Glyphs.close,
-                  size: 20,
-                  color: scheme.onSurfaceVariant,
+    final viewHeight = MediaQuery.maybeSizeOf(ctx)?.height ?? 0;
+    final detents = (maxHeight != null && maxHeight > 0 && viewHeight > 0)
+        ? <double>[(maxHeight / viewHeight).clamp(0.25, 0.95)]
+        : snapSheetDetents;
+    Widget buildSheetBody(BuildContext sheetContext) {
+      final scheme = sheetContext.colorScheme;
+      final content = AppBarClearance(
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: BottomPadding.of(sheetContext, minimum: 12),
+          ),
+          child: child,
+        ),
+      );
+      return PrismScaffold(
+        bar: SheetBar(
+          title: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.headline.of(sheetContext),
                 ),
               ),
+              if (titleTrailing != null) ...[
+                const SizedBox(width: 8),
+                titleTrailing,
+              ],
             ],
           ),
-          body: AppBarClearance(
-            child: Padding(
-              padding: EdgeInsets.only(
-                bottom: BottomPadding.of(sheetContext, minimum: 12),
+          actions: [
+            IconButton(
+              tooltip: '关闭',
+              onPressed: () => Navigator.of(sheetContext).pop(),
+              icon: GlyphIcon(
+                Glyphs.close,
+                size: 20,
+                color: scheme.onSurfaceVariant,
               ),
-              child: child,
             ),
-          ),
-        );
-      },
+          ],
+        ),
+        body: (maxHeight != null && maxHeight > 0)
+            ? ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxHeight),
+                child: content,
+              )
+            : content,
+      );
+    }
+
+    if (maxHeight != null && maxHeight > 0) {
+      // 显式传入 maxHeight（如竖屏/折叠屏直播间避开视频区）时必须强制走底部抽屉，
+      // 避免 width >= 600 被 prism_ui 的 showSheet 升级为全高 SideSheet 覆盖画面。
+      return sheetNavigatorOf(ctx).push(
+        SnapSheetRoute<T>(
+          builder: (_, __) => Builder(builder: buildSheetBody),
+          detents: detents,
+          fitsContent: true,
+          sheetBarrierColor: ctx.colorScheme.modalScrim,
+          barrierLabel: '关闭',
+        ),
+      );
+    }
+    return showSheet<T>(
+      context: ctx,
+      props: SheetProps(
+        sideMaxWidth: maxWidth ?? 520,
+        detents: detents,
+      ),
+      builder: buildSheetBody,
     );
   }
 }
@@ -470,14 +510,21 @@ class SheetBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       height: sheetToolbarHeight,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          children: [
-            Expanded(child: title),
-            ...actions,
-          ],
-        ),
+      child: Column(
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  Expanded(child: title),
+                  ...actions,
+                ],
+              ),
+            ),
+          ),
+          const Divider(height: 1),
+        ],
       ),
     );
   }

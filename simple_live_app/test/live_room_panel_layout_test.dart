@@ -1,8 +1,11 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:livecore/livecore.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/prism/app_dialogs.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/db/follow_user_block.dart';
@@ -15,6 +18,7 @@ import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_controller.dart';
 import 'package:simple_live_app/services/follow_service.dart';
+import 'package:simple_live_app/widgets/settings/settings_menu.dart';
 import 'package:simple_live_app/widgets/settings/settings_number.dart';
 
 import 'support/prism_test_app.dart';
@@ -56,7 +60,7 @@ class _FakeRoom extends LiveRoomController {
   Widget buildDebugInfoBody() {
     return ListView.builder(
       itemCount: 20,
-      itemBuilder: (_, i) => ListTile(title: Text('调试项 $i')),
+      itemBuilder: (_, i) => ListRow(title: Text('调试项 $i')),
     );
   }
 
@@ -151,7 +155,7 @@ void main() {
         lessThanOrEqualTo(667 * kRightPanelMaxViewportFraction),
       );
 
-      // 桌面窗口化侧栏展开
+      // 桌面窗口化侧栏展开：严格贴合侧栏宽度（不露聊天区边缘、不侵入画面）
       expect(
         resolveRightPanelWidth(
           preferredWidth: 400,
@@ -166,7 +170,7 @@ void main() {
           viewportWidth: 1280,
           matchWidth: 450,
         ),
-        320,
+        450,
       );
       expect(
         resolveRightPanelWidth(
@@ -189,6 +193,7 @@ void main() {
     });
 
     test('竖屏窗口化底部限高不越过视频下沿且不低于下限', () {
+      const kToolbarHeight = 56.0;
       final phone = resolveLiveRoomPanelLayout(
         viewportSize: const Size(390, 844),
         topPadding: 44,
@@ -279,11 +284,11 @@ void main() {
       await tester.tap(find.byTooltip('更多'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.byType(SheetBar), findsNothing);
       expect(Utils.isRightDialogOpen('更多'), isTrue);
       final menuWidth = tester
           .getSize(
-            find.ancestor(of: find.text('更多'), matching: find.byType(Material)).first,
+            find.ancestor(of: find.text('更多'), matching: find.byType(Surface)).first,
           )
           .width;
       expect(
@@ -295,7 +300,7 @@ void main() {
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        expect(find.byType(BottomSheet), findsNothing);
+        expect(find.byType(SheetBar), findsNothing);
         expect(Utils.isRightDialogOpen(expectedTitle), isTrue);
       }
 
@@ -303,17 +308,17 @@ void main() {
       showDanmakuSettings(room, perStreamerShield: true);
       await tester.pumpAndSettle();
       expect(Utils.isRightDialogOpen('弹幕设置'), isTrue);
-      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.byType(SheetBar), findsNothing);
 
       showDebugInfoPanel(room);
       await tester.pumpAndSettle();
       expect(Utils.isRightDialogOpen('播放信息'), isTrue);
-      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.byType(SheetBar), findsNothing);
 
       showAutoExitPanel(room);
       await tester.pumpAndSettle();
       expect(Utils.isRightDialogOpen('定时关闭'), isTrue);
-      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.byType(SheetBar), findsNothing);
 
       Utils.hideRightDialog();
       await tester.pumpAndSettle();
@@ -330,22 +335,22 @@ void main() {
       showQualityLineInfo(room);
       await tester.pumpAndSettle();
       expect(Utils.isRightDialogOpen(kQualityPanelTitle), isTrue);
-      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.byType(SheetBar), findsNothing);
 
       showFollowUser(room);
       await tester.pumpAndSettle();
       expect(Utils.isRightDialogOpen(kFollowUserPanelTitle), isTrue);
-      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.byType(SheetBar), findsNothing);
 
       showDanmakuSettings(room);
       await tester.pumpAndSettle();
       expect(Utils.isRightDialogOpen('弹幕设置'), isTrue);
-      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.byType(SheetBar), findsNothing);
 
       showScaleModeInfo(room);
       await tester.pumpAndSettle();
       expect(Utils.isRightDialogOpen(room.scaleModeSheetTitle), isTrue);
-      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.byType(SheetBar), findsNothing);
 
       Utils.hideRightDialog();
       await tester.pumpAndSettle();
@@ -353,14 +358,14 @@ void main() {
       await pumpApp(tester, size: const Size(390, 844));
       showQualityLineInfo(room);
       await tester.pumpAndSettle();
-      expect(find.byType(BottomSheet), findsOneWidget);
-      Get.back();
+      expect(find.byType(SheetBar), findsOneWidget);
+      Navigator.of(tester.element(find.byType(SheetBar))).pop();
       await tester.pumpAndSettle();
 
       showFollowUser(room);
       await tester.pumpAndSettle();
-      expect(find.byType(BottomSheet), findsOneWidget);
-      Get.back();
+      expect(find.byType(SheetBar), findsOneWidget);
+      Navigator.of(tester.element(find.byType(SheetBar))).pop();
       await tester.pumpAndSettle();
     });
 
@@ -373,11 +378,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
-      final sheetRect = tester.getRect(find.byType(BottomSheet));
-      const videoBottom = kToolbarHeight + 600 * 9 / 16;
+      final sheetRect = tester.getRect(find.byType(SheetBar));
+      const videoBottom = 56.0 + 600 * 9 / 16;
       expect(sheetRect.top, greaterThanOrEqualTo(videoBottom - 0.5));
 
-      Get.back();
+      Navigator.of(tester.element(find.byType(SheetBar))).pop();
       await tester.pumpAndSettle();
     });
 
@@ -405,51 +410,42 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('SettingsNumber 在右侧面板内行内展开滑块，在普通页面仍弹弹簧底部面板', (tester) async {
+    testWidgets('SettingsNumber 默认行内展开滑块，显式关闭时仍弹底部面板', (tester) async {
       var val = 20;
       await pumpApp(
         tester,
         size: const Size(851, 393),
         child: StatefulBuilder(
-          builder: (context, setState) => SettingsNumber(
-            title: '普通页数字项',
-            value: val,
-            min: 0,
-            max: 100,
-            step: 5,
-            onChanged: (v) => setState(() => val = v),
-          ),
-        ),
-      );
-
-      // 普通页面 → 弹出底部抽屉
-      await tester.tap(find.text('普通页数字项'));
-      await tester.pumpAndSettle();
-      expect(find.text('普通页数字项'), findsWidgets);
-      Navigator.of(tester.element(find.byType(Slider).first)).maybePop();
-      await tester.pumpAndSettle();
-
-      // 右侧面板内 → 行内展开 Slider
-      Utils.showRightDialog(
-        title: '测试面板',
-        child: StatefulBuilder(
-          builder: (context, setState) => ListView(
+          builder: (context, setState) => Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
               SettingsNumber(
-                title: '面板数字项',
+                title: '默认行内数字项',
                 value: val,
                 min: 0,
                 max: 100,
                 step: 5,
                 onChanged: (v) => setState(() => val = v),
               ),
+              SettingsNumberSliderScope(
+                inline: false,
+                child: SettingsNumber(
+                  title: '弹窗数字项',
+                  value: val,
+                  min: 0,
+                  max: 100,
+                  step: 5,
+                  onChanged: (v) => setState(() => val = v),
+                ),
+              ),
             ],
           ),
         ),
       );
-      await tester.pumpAndSettle();
+
+      // 默认行为 → 行内展开 Slider
       expect(find.byType(Slider), findsNothing);
-      await tester.tap(find.text('面板数字项'));
+      await tester.tap(find.text('默认行内数字项'));
       await tester.pumpAndSettle();
       expect(find.byType(Slider), findsOneWidget);
 
@@ -458,8 +454,87 @@ void main() {
       await tester.pump();
       expect(val, 50, reason: '应按 step=5 对齐');
 
+      // 显式 inline: false → 弹出面板
+      await tester.tap(find.text('弹窗数字项'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Slider), findsNWidgets(2));
+      Navigator.of(tester.element(find.byType(Slider).last)).maybePop();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('点击右侧面板外部遮罩在 pointerDown 瞬间立即收起且不误触下层双击', (tester) async {
+      var underlyingTaps = 0;
+      await pumpApp(
+        tester,
+        size: const Size(1280, 720),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => underlyingTaps++,
+          onDoubleTapDown: (_) => underlyingTaps++,
+          child: const SizedBox.expand(),
+        ),
+      );
+
+      Utils.showRightDialog(
+        title: '测试即时关闭',
+        child: const SizedBox.expand(),
+      );
+      await tester.pumpAndSettle();
+      expect(AppOverlay.hasRightPanel, isTrue);
+
+      // 按下外部遮罩（尚未抬起、未等待 300ms DoubleTap 超时）即刻关闭逻辑状态。
+      final gesture = await tester.startGesture(const Offset(100, 360));
+      await tester.pump();
+      expect(AppOverlay.hasRightPanel, isFalse);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(underlyingTaps, 0);
+    });
+
+    testWidgets('弹幕设置面板主标题旁显示响应式快捷键键帽', (tester) async {
+      final room = _FakeRoom()..fullScreenState.value = true;
+      addTearDown(room.onClose);
+
+      await pumpApp(tester, size: const Size(1280, 720));
+      showDanmakuSettings(room, perStreamerShield: true);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('shortcut-keycap-badge')), findsOneWidget);
+      expect(find.text('D'), findsOneWidget);
+
+      AppSettingsController.instance.keyboardControl.value = false;
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('shortcut-keycap-badge')), findsNothing);
+
       Utils.hideRightDialog();
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('SettingsMenu 短列表使用原生 Dropdown PopupMenu 而非弹出侧边面板', (tester) async {
+      var selected = 0;
+      await pumpApp(
+        tester,
+        size: const Size(1280, 720),
+        child: StatefulBuilder(
+          builder: (context, setState) => SizedBox(
+            width: 380,
+            child: SettingsMenu<int>(
+              title: '译文展示',
+              value: selected,
+              valueMap: const {0: '双语对照', 1: '仅显示译文'},
+              onChanged: (v) => setState(() => selected = v),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('译文展示'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PopupMenu), findsOneWidget);
+
+      await tester.tap(find.text('仅显示译文'));
+      await tester.pumpAndSettle();
+      expect(selected, 1);
     });
   });
 }

@@ -59,6 +59,7 @@ class ParseController extends GetxController {
         child: Builder(
           builder: (dialogContext) => AlertDialog(
             title: "选择清晰度",
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(),
@@ -71,6 +72,7 @@ class ParseController extends GetxController {
               children: qualites
                   .map(
                     (q) => Card(
+                      radius: AppCorner.xl,
                       onPressed: () => Navigator.of(dialogContext).pop(q),
                       child: ListRow(
                         title: Text(q.quality, textAlign: TextAlign.center),
@@ -94,6 +96,7 @@ class ParseController extends GetxController {
         child: Builder(
           builder: (dialogContext) => AlertDialog(
             title: "选择线路",
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(),
@@ -106,6 +109,7 @@ class ParseController extends GetxController {
               children: [
                 for (var i = 0; i < playUrl.urls.length; i++)
                   Card(
+                    radius: AppCorner.xl,
                     onPressed: () {
                       Clipboard.setData(ClipboardData(text: playUrl.urls[i]));
                       Navigator.of(dialogContext).pop();

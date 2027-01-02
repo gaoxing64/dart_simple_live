@@ -1,16 +1,17 @@
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
-import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
-import 'package:simple_live_app/app/prism/app_icons.dart';
 import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_views.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
+import 'package:simple_live_app/modules/live_room/player/player_glyphs.dart';
 import 'package:simple_live_app/modules/live_room/player/player_tooltip.dart';
 import 'package:simple_live_app/modules/live_room/player/player_volume_action.dart';
+import 'package:simple_live_app/services/recording/recording_models.dart';
 import 'package:simple_live_app/services/recording/recording_service.dart';
 import 'package:simple_live_app/models/shortcut_binding.dart';
 import 'package:simple_live_app/modules/settings/appstyle_settings/appstyle_setting_controller.dart';
@@ -56,7 +57,8 @@ class PlayerOverflowButton extends StatelessWidget {
     }
     return IconButton(
       tooltip: "更多",
-      icon: Icon(AppIcons.moreHoriz, size: iconSize, color: AppPalette.white),
+      iconSize: iconSize,
+      icon: GlyphIcon(Glyphs.more, size: iconSize, color: AppPalette.white),
       onPressed: () {
         onInteract?.call();
         final layout = liveRoomPanelLayoutOf(page, context: context);
@@ -115,11 +117,11 @@ Widget buildPlayerActionItem({
           shortcut: PlayerShortcut.playPause,
           child: IconButton(
             tooltip: null,
-            icon: Icon(
-              host == PlayerHost.tile
-                  ? (playing ? AppIcons.pause : AppIcons.playArrow)
-                  : (playing ? Remix.pause_fill : Remix.play_fill),
+            iconSize: iconSize,
+            icon: GlyphIcon(
+              playing ? PlayerGlyphs.pause : PlayerGlyphs.play,
               size: iconSize,
+              fill: 1,
               color: AppPalette.white,
             ),
             onPressed: () {
@@ -142,12 +144,9 @@ Widget buildPlayerActionItem({
           shortcut: PlayerShortcut.danmakuToggle,
           child: IconButton(
             tooltip: null,
-            icon: ImageIcon(
-              AssetImage(
-                target.showDanmakuState.value
-                    ? 'assets/icons/icon_danmaku_close.png'
-                    : 'assets/icons/icon_danmaku_open.png',
-              ),
+            iconSize: iconSize,
+            icon: GlyphIcon(
+              target.showDanmakuState.value ? PlayerGlyphs.danmakuOff : PlayerGlyphs.danmakuOn,
               size: iconSize,
               color: AppPalette.white,
             ),
@@ -190,30 +189,19 @@ Widget buildPlayerActionItem({
               height: compact ? 30 : 36,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        displayLabel,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: (textStyle ?? const TextStyle()).copyWith(
-                          color: AppPalette.white,
-                          fontSize: labelFontSize,
-                          fontWeight: FontWeight.w600,
-                          height: 1.2,
-                        ),
-                      ),
+                child: Center(
+                  child: Text(
+                    displayLabel,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: (textStyle ?? const TextStyle()).copyWith(
+                      color: AppPalette.white,
+                      fontSize: labelFontSize,
+                      fontWeight: FontWeight.w600,
+                      height: 1.2,
                     ),
-                    const SizedBox(width: 2),
-                    Icon(
-                      AppIcons.keyboardArrowDownRounded,
-                      size: iconSize > 20 ? 18 : 16,
-                      color: const Color(0xD9FFFFFF),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -243,7 +231,8 @@ Widget buildPlayerActionItem({
             onSecondaryTap: openList,
             child: IconButton(
               tooltip: null,
-              icon: Icon(playerActionIcon(action.id), size: iconSize, color: AppPalette.white),
+              iconSize: iconSize,
+              icon: GlyphIcon(PlayerGlyphs.scale, size: iconSize, color: AppPalette.white),
               onPressed: () {
                 onInteract?.call();
                 target.cycleScaleMode();
@@ -266,7 +255,8 @@ Widget buildPlayerActionItem({
           shortcut: PlayerShortcut.smallWindow,
           child: IconButton(
             tooltip: null,
-            icon: Icon(AppIcons.pictureInPicture, size: iconSize, color: AppPalette.white),
+            iconSize: iconSize,
+            icon: GlyphIcon(PlayerGlyphs.smallWindow, size: iconSize, color: AppPalette.white),
             onPressed: () => invokePlayerAction(
               host: host,
               target: target,
@@ -282,15 +272,14 @@ Widget buildPlayerActionItem({
         final pip = page.smallWindowState.value;
         final full = page.fullScreenState.value;
         final showExit = full && !pip;
-        final iconData = host == PlayerHost.tile
-            ? (showExit ? AppIcons.fullscreenExit : AppIcons.fullscreen)
-            : (showExit ? Remix.fullscreen_exit_fill : Remix.fullscreen_line);
+        final glyph = showExit ? PlayerGlyphs.fullscreenExit : PlayerGlyphs.fullscreen;
         return shortcutTooltip(
           label: showExit ? '退出全屏' : '全屏播放',
           shortcut: PlayerShortcut.fullscreen,
           child: IconButton(
             tooltip: null,
-            icon: Icon(iconData, size: iconSize, color: AppPalette.white),
+            iconSize: iconSize,
+            icon: GlyphIcon(glyph, size: iconSize, color: AppPalette.white),
             onPressed: () {
               onInteract?.call();
               if (pip) {
@@ -309,35 +298,29 @@ Widget buildPlayerActionItem({
         );
       });
     case PlayerActionId.danmakuSettings:
-      return IconButton(
-        tooltip: action.title,
-        icon: ImageIcon(
-          const AssetImage('assets/icons/icon_danmaku_setting.png'),
-          size: iconSize,
-          color: AppPalette.white,
+      return PlayerTooltip(
+        message: action.title,
+        child: IconButton(
+          tooltip: null,
+          iconSize: iconSize,
+          icon: GlyphIcon(PlayerGlyphs.danmakuSettings, size: iconSize, color: AppPalette.white),
+          onPressed: () {
+            onInteract?.call();
+            invokePlayerAction(
+              host: host,
+              target: target,
+              page: page,
+              id: action.id,
+              context: context,
+            );
+          },
         ),
-        onPressed: () {
-          onInteract?.call();
-          invokePlayerAction(
-            host: host,
-            target: target,
-            page: page,
-            id: action.id,
-            context: context,
-          );
-        },
       );
     case PlayerActionId.record:
-      return Obx(() {
-        final rec = Get.isRegistered<RecordingService>() ? RecordingService.instance : null;
-        final snap = rec?.snapshot.value;
+      Widget buildRecordButton(RecordingSessionSnapshot? snap) {
         final isThisRecording = snap != null && snap.isRecordingTile(target.tileId);
         final isOtherRecording = snap != null && snap.isActive && !isThisRecording;
-        final icon = isThisRecording
-            ? AppIcons.stopCircleRounded
-            : isOtherRecording
-                ? AppIcons.fiberManualRecordOutlined
-                : AppIcons.fiberManualRecordRounded;
+        final glyph = isThisRecording ? PlayerGlyphs.stopRecord : PlayerGlyphs.record;
         final color = isThisRecording
             ? const Color(0xFFFF4D4F)
             : isOtherRecording
@@ -350,7 +333,8 @@ Widget buildPlayerActionItem({
                 : '录制直播';
         return IconButton(
           tooltip: tooltip,
-          icon: Icon(icon, size: iconSize, color: color),
+          iconSize: iconSize,
+          icon: GlyphIcon(glyph, size: iconSize, color: color),
           onPressed: () {
             onInteract?.call();
             invokePlayerAction(
@@ -362,21 +346,22 @@ Widget buildPlayerActionItem({
             );
           },
         );
-      });
+      }
+
+      if (!Get.isRegistered<RecordingService>()) {
+        return buildRecordButton(null);
+      }
+      final rec = RecordingService.instance;
+      return Obx(() => buildRecordButton(rec.snapshot.value));
     default:
       return shortcutTooltip(
         label: action.title,
         shortcut: shortcutForAction(action.id),
         child: IconButton(
           tooltip: null,
-          icon: Icon(
-            host == PlayerHost.tile
-                ? playerActionIcon(action.id)
-                : switch (action.id) {
-                    PlayerActionId.refresh => Remix.refresh_line,
-                    PlayerActionId.pick => Remix.play_list_2_line,
-                    _ => playerActionIcon(action.id),
-                  },
+          iconSize: iconSize,
+          icon: GlyphIcon(
+            PlayerGlyphs.glyphForAction(action.id),
             size: iconSize,
             color: AppPalette.white,
           ),
