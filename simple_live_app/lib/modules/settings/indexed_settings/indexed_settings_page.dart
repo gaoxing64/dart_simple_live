@@ -31,18 +31,7 @@ class IndexedSettingsPage extends GetView<IndexedSettingsController> {
           BottomPadding.of(context, minimum: 20),
         ),
         children: [
-          const SettingsSectionHeader("搜索", topPadding: 8),
-          SettingsCard(
-            child: Obx(
-              () => SettingsSwitch(
-                value: AppSettingsController.instance.aggregateSearchEnabled.value,
-                title: "聚合搜索",
-                subtitle: "开启后一次搜索所有支持平台，关闭后按平台搜索",
-                onChanged: AppSettingsController.instance.setAggregateSearchEnabled,
-              ),
-            ),
-          ),
-          const SettingsSectionHeader("顶/底栏收起"),
+          const SettingsSectionHeader("顶/底栏收起", topPadding: 8),
           SettingsCard(
             child: Obx(
               () {

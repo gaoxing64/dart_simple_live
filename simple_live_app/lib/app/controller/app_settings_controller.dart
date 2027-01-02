@@ -204,8 +204,6 @@ class AppSettingsController extends GetxController {
 
     keyboardControl.value = LocalStorageService.instance.getValue(LocalStorageService.kKeyboardControl, true);
 
-    loadAggregateSearchEnabled();
-
     loadShortcuts();
 
     loadPlayerLayout();
@@ -293,7 +291,6 @@ class AppSettingsController extends GetxController {
     proxyHost.value = storage.getValue(LocalStorageService.kProxyHost, '');
     final storedProxyPort = storage.getValue(LocalStorageService.kProxyPort, 7897);
     proxyPort.value = (storedProxyPort >= 1 && storedProxyPort <= 65535) ? storedProxyPort : 7897;
-    proxyBypass.value = storage.getValue(LocalStorageService.kProxyBypass, '');
 
     logEnable.value = LocalStorageService.instance.getValue(LocalStorageService.kLogEnable, false);
     if (logEnable.value) {
@@ -787,9 +784,6 @@ class AppSettingsController extends GetxController {
   /// 自定义代理端口。
   final RxInt proxyPort = 7897.obs;
 
-  /// 绕过代理（直连）规则文本。
-  final RxString proxyBypass = ''.obs;
-
   void setProxyMode(int mode) {
     final normalized = ProxyMode.fromStorage(mode).storageValue;
     proxyMode.value = normalized;
@@ -812,12 +806,6 @@ class AppSettingsController extends GetxController {
     final clamped = port.clamp(1, 65535);
     proxyPort.value = clamped;
     LocalStorageService.instance.setValue(LocalStorageService.kProxyPort, clamped);
-  }
-
-  void setProxyBypass(String bypass) {
-    final normalized = bypass.trim();
-    proxyBypass.value = normalized;
-    LocalStorageService.instance.setValue(LocalStorageService.kProxyBypass, normalized);
   }
 
   void setRecordingContentMode(int? mode) {
@@ -887,24 +875,6 @@ class AppSettingsController extends GetxController {
   void setKeyboardControl(bool e) {
     keyboardControl.value = e;
     LocalStorageService.instance.setValue(LocalStorageService.kKeyboardControl, e);
-  }
-
-  /// 聚合搜索开关。开启后搜索页一次查询所有支持平台，不再使用平台 Tab。
-  var aggregateSearchEnabled = false.obs;
-
-  void loadAggregateSearchEnabled() {
-    aggregateSearchEnabled.value = LocalStorageService.instance.getValue(
-      LocalStorageService.kAggregateSearchEnabled,
-      false,
-    );
-  }
-
-  void setAggregateSearchEnabled(bool e) {
-    aggregateSearchEnabled.value = e;
-    LocalStorageService.instance.setValue(
-      LocalStorageService.kAggregateSearchEnabled,
-      e,
-    );
   }
 
   /// 「自定义键位」开关。关＝所有动作走默认键位、设置页隐藏逐条改键区。

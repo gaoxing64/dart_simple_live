@@ -58,7 +58,7 @@ class SearchListView extends StatelessWidget {
                 crossAxisSpacing: 12,
                 crossAxisCount: userRowCount,
                 pageController: controller,
-                firstRefresh: true,
+                firstRefresh: false,
                 showEndBar: true,
                 showPageLoadding: true,
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,

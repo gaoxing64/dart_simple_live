@@ -3,9 +3,6 @@ class RoutePath {
   /// 首页
   static const kIndex = "/index";
 
-  /// 搜索
-  static const kSearch = "/search";
-
   /// 分类详情
   static const kCategoryDetail = "/category/detail";
 

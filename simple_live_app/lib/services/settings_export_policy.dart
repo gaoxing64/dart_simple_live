@@ -98,7 +98,7 @@ class SettingsExportPolicy {
     LocalStorageService.kEnableRtxVsr,
     LocalStorageService.kVolumeNormalize,
     LocalStorageService.kOSDBackend,
-    // 关注 / 窗口 / 搜索 / 虎牙公开 UA
+    // 关注 / 窗口 / 虎牙公开 UA
     LocalStorageService.kAutoUpdateFollowEnable,
     LocalStorageService.kUpdateFollowDuration,
     LocalStorageService.kUpdateFollowThreadCount,
@@ -120,7 +120,6 @@ class SettingsExportPolicy {
     LocalStorageService.kHideRemoveFollow,
     LocalStorageService.kFollowSnapshotEnable,
     LocalStorageService.kDormancyThreshold,
-    LocalStorageService.kAggregateSearchEnabled,
     LocalStorageService.kHuyaSdkUa,
   };
 

@@ -297,8 +297,11 @@ class IndexedController extends GetxController with GetSingleTickerProviderState
       AppHaptics.selection();
     }
     index.value = i;
-    // 关注页被 KeepAlive 保活，需要显式同步「当前是否可见」：
-    // 搜索展开时的返回拦截只在关注 Tab 激活时生效，不能吃掉其他 Tab 的返回。
+    // 首页与关注页均被 KeepAlive 保活，需要显式同步「当前是否可见」：
+    // 搜索展开时的返回拦截只在当前激活 Tab 生效，不能吃掉其他 Tab 的返回。
+    if (Get.isRegistered<HomeController>()) {
+      Get.find<HomeController>().setPageActive(items[i].index == 0);
+    }
     if (Get.isRegistered<FollowUserController>()) {
       Get.find<FollowUserController>().setPageActive(items[i].index == 1);
     }
