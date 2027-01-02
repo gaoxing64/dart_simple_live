@@ -1,11 +1,15 @@
 import 'dart:io';
 
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/requests/sync_client_request.dart';
@@ -47,7 +51,7 @@ class LocalSyncController extends BaseController {
   void connect() async {
     var rawAddress = addressController.text.trim();
     if (rawAddress.isEmpty) {
-      SmartDialog.showToast("请输入地址");
+      AppOverlay.showToast("请输入地址");
       return;
     }
     final parsed = SyncService.parsePairingPayload(rawAddress);
@@ -97,20 +101,20 @@ class LocalSyncController extends BaseController {
           token: inputToken.trim(),
         );
       }
-      SmartDialog.showLoading(msg: "连接中...");
+      AppOverlay.showLoading(msg: "连接中...");
       var info = await request.getClientInfo(resolvedClient);
       _pendingToken = '';
       AppNavigator.toSyncDevice(resolvedClient, info);
     } catch (e) {
-      SmartDialog.showToast("连接失败: ${LogSanitizer.sanitizeError(e)}");
+      AppOverlay.showToast("连接失败: ${LogSanitizer.sanitizeError(e)}");
     } finally {
-      SmartDialog.dismiss();
+      AppOverlay.dismissLoading();
     }
   }
 
   void toScanQr() async {
-    var result = await Get.toNamed(RoutePath.kSyncScan);
-    if (result == null || (result as String).isEmpty) {
+    var result = await AppRouter.pushNamed<String>(RoutePath.kSyncScan);
+    if (result == null || result.isEmpty) {
       return;
     }
     final parsed = SyncService.parsePairingPayload(result);
@@ -124,18 +128,22 @@ class LocalSyncController extends BaseController {
   }
 
   void showPickerAddress(List<String> addressList) {
-    SmartDialog.showToast("扫描到多个地址，请选择一个连接");
+    AppOverlay.showToast("扫描到多个地址，请选择一个连接");
     Utils.showBottomSheet(
       title: '请选择地址',
       child: ListView.builder(
         itemBuilder: (_, i) {
-          return ListTile(
-            title: Text(addressList[i]),
-            onTap: () {
-              Get.back();
+          return PressSurface(
+            fill: AppPalette.transparent,
+            shape: AppShape.none,
+            onPressed: () {
+              AppRouter.pop();
               addressController.text = addressList[i];
               connect();
             },
+            child: ListRow(
+              title: Text(addressList[i]),
+            ),
           );
         },
         itemCount: addressList.length,
@@ -152,13 +160,11 @@ class LocalSyncController extends BaseController {
             Visibility(
               visible: SyncService.instance.httpRunning.value,
               child: GestureDetector(
-                onTap: () {
-                  Get.back();
-                },
+                onTap: AppRouter.pop,
                 child: QrImageView(
                   data: SyncService.instance.buildPairingPayload(),
                   version: QrVersions.auto,
-                  backgroundColor: Colors.white,
+                  backgroundColor: AppPalette.white,
                   padding: AppStyle.edgeInsetsA12,
                   size: 200,
                 ),
@@ -185,7 +191,7 @@ class LocalSyncController extends BaseController {
                   ),
                   IconButton(
                     tooltip: '复制配对令牌',
-                    icon: const Icon(Icons.copy_rounded, size: 18),
+                    icon: const Icon(AppIcons.copyRounded, size: 18),
                     onPressed: () => Utils.copyToClipboard(SyncService.instance.pairingToken.value),
                   ),
                 ],

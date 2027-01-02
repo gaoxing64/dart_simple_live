@@ -2,12 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:livecore/livecore.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/utils/log_sanitizer.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/models/db/account.dart';
 import 'package:simple_live_app/services/live_room_prefetch.dart';
@@ -123,7 +124,7 @@ class DouyinQrLoginController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    account = _injectedAccount ?? Get.arguments as Account;
+    account = _injectedAccount ?? AppRouter.currentArguments as Account;
     site = _injectedSite ?? Sites.allSites[account.siteId]!;
     config = _protocol.config();
     backend = _backendFactory(
@@ -411,12 +412,12 @@ class DouyinQrLoginController extends GetxController {
       _cancelTimers();
       phase.value = DouyinQrPhase.success;
       statusMessage.value = '登录成功';
-      await M3EHaptics.success();
+      await AppHaptics.success();
       _emitToast('${site.name}登录成功！');
       if (_onSuccessClose != null) {
         _onSuccessClose!();
       } else {
-        Get.back(result: true);
+        AppRouter.pop(true);
       }
     } catch (e) {
       Log.w('抖音扫码账号校验失败: ${LogSanitizer.sanitizeError(e)}');
@@ -433,7 +434,7 @@ class DouyinQrLoginController extends GetxController {
     if (handler != null) {
       handler(message);
     } else {
-      SmartDialog.showToast(message);
+      AppOverlay.showToast(message);
     }
   }
 

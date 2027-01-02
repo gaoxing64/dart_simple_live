@@ -1,9 +1,9 @@
 import 'dart:convert';
 
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/models/sync_client_info_model.dart';
@@ -30,51 +30,51 @@ class SyncDeviceController extends BaseController {
   void syncFollowAndTag() async {
     try {
       var overlay = await showOverlayDialog();
-      SmartDialog.showLoading(msg: "同步中...");
+      AppOverlay.showLoading(msg: "同步中...");
       var users = DBService.instance.getFollowList();
       var tags = DBService.instance.getFollowTagList();
       var data = json.encode(users.map((e) => e.toJson()).toList());
       var dataT = json.encode(tags.map((e) => e.toJson()).toList());
       await request.syncFollow(client, data, overlay: overlay);
       await request.syncTag(client, dataT, overlay: overlay);
-      SmartDialog.showToast("已同步关注列表和分组");
+      AppOverlay.showToast("已同步关注列表和分组");
     } catch (e) {
-      SmartDialog.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
+      AppOverlay.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
       Log.logPrint(LogSanitizer.sanitizeError(e));
     } finally {
-      SmartDialog.dismiss();
+      AppOverlay.dismissLoading();
     }
   }
 
   void syncHistory() async {
     try {
       var overlay = await showOverlayDialog();
-      SmartDialog.showLoading(msg: "同步中...");
+      AppOverlay.showLoading(msg: "同步中...");
       var histores = DBService.instance.getHistories();
       var data = json.encode(histores.map((e) => e.toJson()).toList());
       await request.syncHistory(client, data, overlay: overlay);
-      SmartDialog.showToast("已同步历史记录");
+      AppOverlay.showToast("已同步历史记录");
     } catch (e) {
-      SmartDialog.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
+      AppOverlay.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
       Log.logPrint(LogSanitizer.sanitizeError(e));
     } finally {
-      SmartDialog.dismiss();
+      AppOverlay.dismissLoading();
     }
   }
 
   void syncBlockedWord() async {
     try {
       var overlay = await showOverlayDialog();
-      SmartDialog.showLoading(msg: "同步中...");
+      AppOverlay.showLoading(msg: "同步中...");
       var shieldList = AppSettingsController.instance.shieldList;
       var data = json.encode(shieldList.toList());
       await request.syncBlockedWord(client, data, overlay: overlay);
-      SmartDialog.showToast("已同步屏蔽词");
+      AppOverlay.showToast("已同步屏蔽词");
     } catch (e) {
-      SmartDialog.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
+      AppOverlay.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
       Log.logPrint(LogSanitizer.sanitizeError(e));
     } finally {
-      SmartDialog.dismiss();
+      AppOverlay.dismissLoading();
     }
   }
 
@@ -83,7 +83,7 @@ class SyncDeviceController extends BaseController {
     try {
       final account = PlatformService.instance.accountList.where((ac) => ac.siteId == siteId).firstOrNull;
       if (account == null || !PlatformService.hasConfiguredCookie(account.credential)) {
-        SmartDialog.showToast("未登录$siteId");
+        AppOverlay.showToast("未登录$siteId");
         return;
       }
       final confirmed = await Utils.showAlertDialog(
@@ -94,14 +94,14 @@ class SyncDeviceController extends BaseController {
       if (!confirmed) {
         return;
       }
-      SmartDialog.showLoading(msg: "同步中...");
+      AppOverlay.showLoading(msg: "同步中...");
       await request.syncAccount(client, account);
-      SmartDialog.showToast("已同步$siteId账号");
+      AppOverlay.showToast("已同步$siteId账号");
     } catch (e) {
-      SmartDialog.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
+      AppOverlay.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
       Log.logPrint(LogSanitizer.sanitizeError(e));
     } finally {
-      SmartDialog.dismiss();
+      AppOverlay.dismissLoading();
     }
   }
 }

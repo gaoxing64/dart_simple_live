@@ -1,10 +1,15 @@
 import 'dart:convert';
 
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/constant.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_dialogs.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/db/account.dart';
@@ -35,54 +40,64 @@ class AccountController extends GetxController {
   void login(Account account) {
     Utils.showBottomSheet(
       title: "登录${site.name}",
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Visibility(
-            visible: account.supportWebLogin,
-            child: ListTile(
-              leading: const Icon(Icons.account_circle_outlined),
-              title: const Text("Web登录"),
-              subtitle: const Text("填写用户名密码登录"),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () {
-                Get.back();
-                AppNavigator.toBiliBiliWebLogin(account: account);
+      child: Builder(
+        builder: (sheetContext) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (account.supportWebLogin)
+              PressSurface(
+                fill: AppPalette.transparent,
+                shape: AppShape.none,
+                onPressed: () {
+                  AppRouter.pop();
+                  AppNavigator.toBiliBiliWebLogin(account: account);
+                },
+                child: const ListRow(
+                  leading: Icon(AppIcons.accountCircleOutlined),
+                  title: Text("Web登录"),
+                  subtitle: Text("填写用户名密码登录"),
+                  trailing: GlyphIcon(Glyphs.chevronForward, size: 16),
+                ),
+              ),
+            if (account.supportQRLogin)
+              PressSurface(
+                fill: AppPalette.transparent,
+                shape: AppShape.none,
+                onPressed: () {
+                  AppRouter.pop();
+                  AppNavigator.toQRCoreLogin(account: curAccount);
+                },
+                child: ListRow(
+                  leading: const Icon(AppIcons.qrCode),
+                  title: const Text("扫码登录"),
+                  subtitle: Text("使用${site.name}APP扫描二维码登录"),
+                  trailing: const GlyphIcon(Glyphs.chevronForward, size: 16),
+                ),
+              ),
+            PressSurface(
+              fill: AppPalette.transparent,
+              shape: AppShape.none,
+              onPressed: () {
+                AppRouter.pop();
+                doLogin();
               },
+              child: const ListRow(
+                leading: Icon(AppIcons.editOutlined),
+                title: Text("Cookie登录"),
+                subtitle: Text("手动输入Cookie登录"),
+                trailing: GlyphIcon(Glyphs.chevronForward, size: 16),
+              ),
             ),
-          ),
-          Visibility(
-            visible: account.supportQRLogin,
-            child: ListTile(
-              leading: const Icon(Icons.qr_code),
-              title: const Text("扫码登录"),
-              subtitle: Text("使用${site.name}APP扫描二维码登录"),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () {
-                Get.back();
-                AppNavigator.toQRCoreLogin(account: curAccount);
-              },
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.edit_outlined),
-            title: const Text("Cookie登录"),
-            subtitle: const Text("手动输入Cookie登录"),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              Get.back();
-              doLogin();
-            },
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   void doLogin() async {
-    final params = await Utils.showEditTextsDialog(
+    final params = await AppDialogs.showEditTexts(
       [
-        TextEditItem(
+        const PrismTextEditItem(
           value: '',
           label: 'cookie',
           hintText: 'dy_did=...; acf_did=...;etc',
@@ -93,7 +108,7 @@ class AccountController extends GetxController {
           key: 'cookie',
         ),
         if (site.id == Constant.kDouyu) ...[
-          TextEditItem(
+          const PrismTextEditItem(
             value: '',
             label: 'dy_did',
             hintText: '10000000000000000000000000001501',
@@ -103,7 +118,7 @@ class AccountController extends GetxController {
             enableIMEPersonalizedLearning: false,
             key: 'dy_did',
           ),
-          TextEditItem(
+          const PrismTextEditItem(
             value: '',
             label: 'LTP0',
             hintText: '自动更新cookie',
@@ -122,11 +137,11 @@ class AccountController extends GetxController {
     }
     var res = await PlatformService.instance.accountLogin(curAccount.copyWith(credential: jsonEncode(params)));
     if (res) {
-      M3EHaptics.success();
-      SmartDialog.showToast('${site.name}登录成功!');
+      AppHaptics.success();
+      AppOverlay.showToast('${site.name}登录成功!');
     } else {
-      M3EHaptics.error();
-      SmartDialog.showToast('${site.name}参数认证错误，请重新设置');
+      AppHaptics.error();
+      AppOverlay.showToast('${site.name}参数认证错误，请重新设置');
     }
   }
 }

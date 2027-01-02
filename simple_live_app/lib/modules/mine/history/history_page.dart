@@ -1,8 +1,9 @@
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:flutter_slidable/flutter_slidable.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/app/utils.dart';
@@ -15,6 +16,7 @@ import 'package:simple_live_app/widgets/bottom_padding.dart';
 import 'package:simple_live_app/widgets/horizontal_edge_fade.dart';
 import 'package:simple_live_app/widgets/net_image.dart';
 import 'package:simple_live_app/widgets/page_grid_view.dart';
+import 'package:simple_live_app/widgets/prism_page_scaffold.dart';
 import 'package:simple_live_app/widgets/shadow_card.dart';
 import 'package:simple_live_app/widgets/skeleton.dart';
 
@@ -24,7 +26,6 @@ class HistoryPage extends StatefulWidget {
     super.key,
   });
 
-  /// 允许测试关闭首屏自动下拉刷新动画，直接渲染预置数据。
   final bool firstRefresh;
 
   @override
@@ -62,7 +63,7 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   Future<bool> _confirmRemove() async {
-    return await Utils.showAlertDialog("确定要删除此记录吗?", title: "删除记录");
+    return await Utils.showAlertDialog('确定要删除此记录吗?', title: '删除记录');
   }
 
   void _handleScroll() {
@@ -91,8 +92,8 @@ class _HistoryPageState extends State<HistoryPage> {
     Scrollable.ensureVisible(
       chipContext,
       alignment: 0.5,
-      duration: M3EMotion.durationOf(context, M3EMotion.fast),
-      curve: M3EMotion.emphasizedDecelerate,
+      duration: context.motionDuration(const Duration(milliseconds: 180)),
+      curve: Easing.emphasizedDecelerate,
     );
   }
 
@@ -112,7 +113,7 @@ class _HistoryPageState extends State<HistoryPage> {
       position.minScrollExtent,
       position.maxScrollExtent,
     );
-    final duration = M3EMotion.durationOf(context, M3EMotion.medium);
+    final duration = context.motionDuration(const Duration(milliseconds: 280));
 
     _isJumping = true;
     try {
@@ -122,7 +123,7 @@ class _HistoryPageState extends State<HistoryPage> {
         await _controller.scrollController.animateTo(
           targetOffset,
           duration: duration,
-          curve: M3EMotion.emphasizedDecelerate,
+          curve: Easing.emphasizedDecelerate,
         );
       }
     } finally {
@@ -140,22 +141,20 @@ class _HistoryPageState extends State<HistoryPage> {
 
     return PrimaryScrollController(
       controller: _controller.scrollController,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text("观看记录"),
-          actions: [
-            Obx(
-              () => Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: TextButton.icon(
-                  onPressed: _controller.list.isEmpty ? null : _controller.clean,
-                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                  label: const Text("清空"),
-                ),
+      child: PrismPageScaffold(
+        title: '观看记录',
+        actions: [
+          Obx(
+            () => Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: TextButton.icon(
+                onPressed: _controller.list.isEmpty ? null : _controller.clean,
+                icon: const Icon(AppIcons.delete, size: 18),
+                label: const Text('清空'),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
         body: Obx(() {
           final groups = _controller.groupedHistories;
           _latestGroups = groups;
@@ -255,13 +254,14 @@ class _HistoryDateJumpBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: scheme.surface,
+        color: SurfaceLevel.page.colorOf(scheme),
         border: Border(
           bottom: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: 0.25),
+            color: Divider.colorOf(context),
+            width: 0.5,
           ),
         ),
       ),
@@ -309,63 +309,45 @@ class _HistoryDateChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     final foreground = selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant;
-    return AnimatedContainer(
-      duration: M3EMotion.durationOf(context, M3EMotion.fast),
-      curve: M3EMotion.emphasizedDecelerate,
-      decoration: BoxDecoration(
-        color: selected ? scheme.secondaryContainer : scheme.surfaceContainerLow,
-        borderRadius: M3EShape.radiusFull,
-        border: Border.all(
-          color: selected ? Colors.transparent : scheme.outlineVariant.withValues(alpha: 0.45),
-        ),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: M3EShape.radiusFull,
-          onTap: () {
-            M3EHaptics.selection();
-            onTap();
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (group.isToday) ...[
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: scheme.primary,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                Text(
-                  group.chipLabel,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+    return PressSurface(
+      fill: selected ? scheme.secondaryContainer : SurfaceLevel.card.colorOf(scheme),
+      shape: AppShape.full,
+      onPressed: () {
+        AppHaptics.selection();
+        onTap();
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (group.isToday) ...[
+              DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: scheme.primary,
+                  shape: AppShape.circle,
+                ),
+                child: const SizedBox.square(dimension: 6),
+              ),
+              const SizedBox(width: 6),
+            ],
+            Text(
+              group.chipLabel,
+              style: AppTextStyle.caption1.of(context, emphasized: selected).copyWith(
                     color: selected ? scheme.onSecondaryContainer : scheme.onSurface,
                   ),
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  group.count.humanizedCount(locale: 'zh_CN'),
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
+            ),
+            const SizedBox(width: 5),
+            Text(
+              group.count.humanizedCount(locale: 'zh_CN'),
+              style: AppTextStyle.caption2.of(context, emphasized: true).copyWith(
                     color: foreground.withValues(alpha: 0.8),
                     fontFeatures: kTabularFigures,
                   ),
-                ),
-              ],
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -385,7 +367,8 @@ class _HistoryDateHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
+    final pageBg = SurfaceLevel.page.colorOf(scheme);
     return SizedBox(
       height: height,
       child: Row(
@@ -395,35 +378,32 @@ class _HistoryDateHeader extends StatelessWidget {
             child: Stack(
               alignment: Alignment.centerLeft,
               children: [
-                Container(
-                  height: 1,
-                  color: scheme.outlineVariant.withValues(alpha: 0.35),
+                ColoredBox(
+                  color: Divider.colorOf(context),
+                  child: const SizedBox(height: 0.5, width: double.infinity),
                 ),
                 ColoredBox(
-                  color: scheme.surface,
+                  color: pageBg,
                   child: Padding(
                     padding: const EdgeInsets.only(right: 12),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (group.isToday) ...[
-                          Container(
-                            width: 7,
-                            height: 7,
-                            decoration: BoxDecoration(
+                          DecoratedBox(
+                            decoration: ShapeDecoration(
                               color: scheme.primary,
-                              shape: BoxShape.circle,
+                              shape: AppShape.circle,
                             ),
+                            child: const SizedBox.square(dimension: 7),
                           ),
                           const SizedBox(width: 7),
                         ],
                         Text(
                           group.title,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: group.isToday ? scheme.primary : scheme.onSurface,
-                          ),
+                          style: AppTextStyle.subheadline.of(context, emphasized: true).copyWith(
+                                color: group.isToday ? scheme.primary : scheme.onSurface,
+                              ),
                         ),
                         if (group.subtitle != null) ...[
                           AppStyle.hGap8,
@@ -432,29 +412,31 @@ class _HistoryDateHeader extends StatelessWidget {
                               group.subtitle!,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: scheme.onSurfaceVariant,
-                              ),
+                              style: AppTextStyle.caption1.of(context).copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
                             ),
                           ),
                         ],
                         AppStyle.hGap8,
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
+                        DecoratedBox(
+                          decoration: ShapeDecoration(
                             color: group.isToday
                                 ? scheme.primaryContainer.withValues(alpha: 0.75)
                                 : scheme.surfaceContainerHighest,
-                            borderRadius: M3EShape.radiusFull,
+                            shape: AppShape.full,
                           ),
-                          child: Text(
-                            '${group.count.humanizedCount(locale: 'zh_CN')} 条',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: group.isToday ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
-                              fontFeatures: kTabularFigures,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              '${group.count.humanizedCount(locale: 'zh_CN')} 条',
+                              style: AppTextStyle.caption2.of(context, emphasized: true).copyWith(
+                                    color: group.isToday ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+                                    fontFeatures: kTabularFigures,
+                                  ),
                             ),
                           ),
                         ),
@@ -470,14 +452,13 @@ class _HistoryDateHeader extends StatelessWidget {
             key: ValueKey('history-group-delete-${group.key}'),
             onPressed: onRemoveGroup,
             tooltip: '删除「${group.title}」的记录',
-            visualDensity: VisualDensity.compact,
-            iconSize: 18,
-            style: IconButton.styleFrom(
+            style: ButtonStyle.from(
               foregroundColor: scheme.onSurfaceVariant,
               minimumSize: const Size.square(32),
               padding: EdgeInsets.zero,
+              tapTargetSize: TapTargetSize.shrinkWrap,
             ),
-            icon: const Icon(Icons.delete_sweep_outlined),
+            icon: const Icon(AppIcons.deleteSweep, size: 18),
           ),
         ],
       ),
@@ -485,6 +466,7 @@ class _HistoryDateHeader extends StatelessWidget {
   }
 }
 
+/// 纯 Widgets 左滑删除记录卡片（彻底替代 `flutter_slidable`）。
 class _HistoryRecordCard extends StatefulWidget {
   const _HistoryRecordCard({
     required this.item,
@@ -505,12 +487,15 @@ class _HistoryRecordCard extends StatefulWidget {
 }
 
 class _HistoryRecordCardState extends State<_HistoryRecordCard> with SingleTickerProviderStateMixin {
-  late final SlidableController _slideController;
+  static const double _kActionWidth = 76;
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 240),
+  );
 
   @override
   void initState() {
     super.initState();
-    _slideController = SlidableController(this);
     if (widget.isFirst) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _previewSwipe());
     }
@@ -518,7 +503,7 @@ class _HistoryRecordCardState extends State<_HistoryRecordCard> with SingleTicke
 
   @override
   void dispose() {
-    _slideController.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
@@ -535,50 +520,94 @@ class _HistoryRecordCardState extends State<_HistoryRecordCard> with SingleTicke
 
     await Future<void>.delayed(const Duration(milliseconds: 500));
     if (!mounted) return;
-    await _slideController.openEndActionPane(
-      duration: const Duration(milliseconds: 400),
-    );
+    await _controller.animateTo(1.0, curve: Easing.emphasizedDecelerate);
     await LocalStorageService.instance.setValue(
       LocalStorageService.kHistorySwipeHintShown,
       true,
     );
     await Future<void>.delayed(const Duration(milliseconds: 900));
     if (!mounted) return;
-    await _slideController.close(duration: const Duration(milliseconds: 300));
+    await _controller.animateTo(0.0, curve: Easing.standard);
+  }
+
+  void _handleDragUpdate(DragUpdateDetails details) {
+    final delta = -(details.primaryDelta ?? 0) / _kActionWidth;
+    _controller.value = (_controller.value + delta).clamp(0.0, 1.0);
+  }
+
+  void _handleDragEnd(DragEndDetails details) {
+    final vx = details.primaryVelocity ?? 0;
+    final open = vx < -250 || (vx <= 250 && _controller.value > 0.45);
+    _controller.animateTo(
+      open ? 1.0 : 0.0,
+      curve: Easing.emphasizedDecelerate,
+    );
   }
 
   Future<void> _removeRecord() async {
-    if (!await widget.confirmRemove()) return;
+    if (!await widget.confirmRemove()) {
+      if (mounted) {
+        await _controller.animateTo(0.0, curve: Easing.standard);
+      }
+      return;
+    }
     await widget.onRemove(widget.item);
     if (mounted) {
-      await _slideController.close(duration: const Duration(milliseconds: 180));
+      await _controller.animateTo(0.0, curve: Easing.standard);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final ColorScheme scheme = Theme.of(context).colorScheme;
-    return Slidable(
-      key: ValueKey(widget.item.id),
-      controller: _slideController,
-      endActionPane: ActionPane(
-        extentRatio: 0.26,
-        motion: const DrawerMotion(),
+    final scheme = context.colorScheme;
+    return ClipRSuperellipse(
+      borderRadius: AppRadius.md,
+      child: Stack(
         children: [
-          SlidableAction(
-            onPressed: (_) => _removeRecord(),
-            backgroundColor: scheme.errorContainer,
-            foregroundColor: scheme.onErrorContainer,
-            icon: Icons.delete_outline_rounded,
-            label: '删除',
+          Positioned(
+            top: 0,
+            bottom: 0,
+            right: 0,
+            width: _kActionWidth,
+            child: PressSurface(
+              fill: scheme.errorContainer,
+              shape: AppShape.none,
+              onPressed: _removeRecord,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    AppIcons.delete,
+                    size: 18,
+                    color: scheme.onErrorContainer,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '删除',
+                    style: AppTextStyle.caption2.of(context, emphasized: true).copyWith(color: scheme.onErrorContainer),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          GestureDetector(
+            onHorizontalDragUpdate: _handleDragUpdate,
+            onHorizontalDragEnd: _handleDragEnd,
+            child: AnimatedBuilder(
+              animation: _controller,
+              builder: (context, child) => Transform.translate(
+                offset: Offset(-_controller.value * _kActionWidth, 0),
+                child: child,
+              ),
+              child: _HistoryRecordCardBody(
+                item: widget.item,
+                granularity: widget.granularity,
+                confirmRemove: widget.confirmRemove,
+                onRemove: widget.onRemove,
+              ),
+            ),
           ),
         ],
-      ),
-      child: _HistoryRecordCardBody(
-        item: widget.item,
-        granularity: widget.granularity,
-        confirmRemove: widget.confirmRemove,
-        onRemove: widget.onRemove,
       ),
     );
   }
@@ -600,7 +629,7 @@ class _HistoryRecordCardBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final site = Sites.allSites[item.siteId];
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
 
     Future<void> removeRecord() async {
       if (!await confirmRemove()) return;
@@ -608,7 +637,7 @@ class _HistoryRecordCardBody extends StatelessWidget {
     }
 
     return ShadowCard(
-      radius: M3EShape.large,
+      radius: AppCorner.md,
       onTap: site == null
           ? null
           : () {
@@ -635,11 +664,7 @@ class _HistoryRecordCardBody extends StatelessWidget {
                     item.userName.orPlaceholder(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: scheme.onSurface,
-                    ),
+                    style: AppTextStyle.subheadline.of(context, emphasized: true).copyWith(color: scheme.onSurface),
                   ),
                   AppStyle.vGap4,
                   Row(
@@ -648,7 +673,7 @@ class _HistoryRecordCardBody extends StatelessWidget {
                         Image.asset(site.logo, width: 16, height: 16)
                       else
                         Icon(
-                          Icons.live_tv_rounded,
+                          AppIcons.liveTv,
                           size: 16,
                           color: scheme.onSurfaceVariant,
                         ),
@@ -658,20 +683,18 @@ class _HistoryRecordCardBody extends StatelessWidget {
                           site?.name ?? item.siteId.orPlaceholder(),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: scheme.onSurfaceVariant,
-                          ),
+                          style: AppTextStyle.caption1.of(context).copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
                         ),
                       ),
                       AppStyle.hGap8,
                       Text(
                         formatHistoryCardTime(item.updateTime, granularity),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurfaceVariant,
-                          fontFeatures: kTabularFigures,
-                        ),
+                        style: AppTextStyle.caption1.of(context).copyWith(
+                              color: scheme.onSurfaceVariant,
+                              fontFeatures: kTabularFigures,
+                            ),
                       ),
                     ],
                   ),

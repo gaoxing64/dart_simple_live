@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -11,7 +10,8 @@ import 'package:share_plus/share_plus.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/log.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/services/firebase_service.dart';
@@ -132,7 +132,7 @@ class OtherSettingsController extends BaseController {
 
   void cleanLog() async {
     if (AppSettingsController.instance.logEnable.value) {
-      SmartDialog.showToast("请先关闭日志记录");
+      AppOverlay.showToast("请先关闭日志记录");
       return;
     }
 
@@ -172,8 +172,8 @@ class OtherSettingsController extends BaseController {
       await SharePlus.instance.share(ShareParams(files: [XFile(tempFile.path)]));
     } catch (e) {
       Log.logPrint(LogSanitizer.sanitizeError(e));
-      M3EHaptics.error();
-      SmartDialog.showToast("分享失败");
+      AppHaptics.error();
+      AppOverlay.showToast("分享失败");
     }
   }
 
@@ -200,7 +200,7 @@ class OtherSettingsController extends BaseController {
       );
 
       if (filePath == null && !kIsWeb) {
-        SmartDialog.showToast("保存取消");
+        AppOverlay.showToast("保存取消");
         return;
       }
 
@@ -209,12 +209,12 @@ class OtherSettingsController extends BaseController {
         await File(filePath).writeAsBytes(bytes);
       }
 
-      M3EHaptics.success();
-      SmartDialog.showToast("保存成功");
+      AppHaptics.success();
+      AppOverlay.showToast("保存成功");
     } catch (e) {
       Log.logPrint(LogSanitizer.sanitizeError(e));
-      M3EHaptics.error();
-      SmartDialog.showToast("保存失败");
+      AppHaptics.error();
+      AppOverlay.showToast("保存失败");
     }
   }
 
@@ -243,7 +243,7 @@ class OtherSettingsController extends BaseController {
       );
 
       if (path == null && !kIsWeb) {
-        SmartDialog.showToast("保存取消");
+        AppOverlay.showToast("保存取消");
         return;
       }
 
@@ -252,10 +252,10 @@ class OtherSettingsController extends BaseController {
         await File(path).writeAsBytes(bytes);
       }
 
-      SmartDialog.showToast("保存成功");
+      AppOverlay.showToast("保存成功");
     } catch (e) {
       Log.logPrint(e);
-      SmartDialog.showToast("导出失败:$e");
+      AppOverlay.showToast("导出失败:$e");
     }
   }
 
@@ -271,7 +271,7 @@ class OtherSettingsController extends BaseController {
       var filePath = file.files.single.path!;
       var data = jsonDecode(await File(filePath).readAsString());
       if (data["type"] != "golive") {
-        SmartDialog.showToast("不支持的配置文件");
+        AppOverlay.showToast("不支持的配置文件");
         return;
       }
       // 检查platform
@@ -281,7 +281,7 @@ class OtherSettingsController extends BaseController {
       }
       var rawConfig = data["config"];
       if (rawConfig is! Map) {
-        SmartDialog.showToast("配置文件格式错误");
+        AppOverlay.showToast("配置文件格式错误");
         return;
       }
       final safeConfig = SettingsExportPolicy.filterForImport(rawConfig);
@@ -294,10 +294,10 @@ class OtherSettingsController extends BaseController {
           rawShield.map((k, v) => MapEntry(k.toString(), v.toString())),
         );
       }
-      SmartDialog.showToast("导入成功,重启生效");
+      AppOverlay.showToast("导入成功,重启生效");
     } catch (e) {
       Log.logPrint(LogSanitizer.sanitizeError(e));
-      SmartDialog.showToast("导入失败");
+      AppOverlay.showToast("导入失败");
     }
   }
 
@@ -306,7 +306,7 @@ class OtherSettingsController extends BaseController {
       if (value) {
         LocalStorageService.instance.settingsBox.clear();
         LocalStorageService.instance.shieldBox.clear();
-        SmartDialog.showToast("重置成功,重启生效");
+        AppOverlay.showToast("重置成功,重启生效");
       }
     });
   }

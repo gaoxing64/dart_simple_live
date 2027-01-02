@@ -1,14 +1,19 @@
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' show TextInputAction;
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/ui_essentials.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/modules/sync/local_sync/local_sync_controller.dart';
 import 'package:simple_live_app/services/sync_service.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
+import 'package:simple_live_app/widgets/prism_page_scaffold.dart';
 import 'package:simple_live_app/widgets/settings/m3e_segmented_group.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
 
@@ -17,21 +22,25 @@ class LocalSyncPage extends GetView<LocalSyncController> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('局域网数据同步'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: TextButton.icon(
-              onPressed: controller.showInfo,
-              icon: const Icon(Icons.qr_code_rounded, size: 18),
-              label: const Text("信息"),
+    final scheme = context.colorScheme;
+    return PrismPageScaffold(
+      title: '局域网数据同步',
+      actions: [
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: TextButton(
+            onPressed: controller.showInfo,
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(AppIcons.qrCodeRounded, size: 18),
+                SizedBox(width: 4),
+                Text("信息"),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
       body: ListView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: AppStyle.edgeInsetsA12.copyWith(
@@ -45,6 +54,8 @@ class LocalSyncPage extends GetView<LocalSyncController> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  Text('客户端地址', style: AppTextStyle.caption1.of(context)),
+                  AppStyle.vGap4,
                   TextField(
                     controller: controller.addressController,
                     autocorrect: false,
@@ -52,23 +63,34 @@ class LocalSyncPage extends GetView<LocalSyncController> {
                     textInputAction: TextInputAction.done,
                     onSubmitted: (_) => controller.connect(),
                     decoration: InputDecoration(
-                      labelText: '客户端地址',
                       hintText: '请输入地址或扫码自动填写',
-                      suffixIcon: Visibility(
-                        visible: Platform.isAndroid || Platform.isIOS,
-                        child: TextButton.icon(
-                          onPressed: controller.toScanQr,
-                          icon: const Icon(Remix.qr_scan_line, size: 18),
-                          label: const Text("扫一扫"),
-                        ),
-                      ),
+                      suffixIcon: (Platform.isAndroid || Platform.isIOS)
+                          ? TextButton(
+                              onPressed: controller.toScanQr,
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Remix.qr_scan_line, size: 16),
+                                  SizedBox(width: 4),
+                                  Text("扫一扫"),
+                                ],
+                              ),
+                            )
+                          : null,
                     ),
                   ),
                   AppStyle.vGap12,
-                  FilledButton.icon(
+                  FilledButton(
                     onPressed: controller.connect,
-                    icon: const Icon(Icons.link_rounded, size: 18),
-                    label: const Text("连接"),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(AppIcons.linkRounded, size: 18),
+                        SizedBox(width: 6),
+                        Text("连接"),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -83,22 +105,20 @@ class LocalSyncPage extends GetView<LocalSyncController> {
                   child: Obx(
                     () => Text(
                       "已发现设备 (${SyncService.instance.scanClients.length.humanizedCount(locale: 'zh_CN')})",
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      style: AppTextStyle.footnote.of(context, emphasized: true).copyWith(
                             color: scheme.primary,
-                            fontWeight: FontWeight.w600,
                             fontFeatures: kTabularFigures,
                           ),
                     ),
                   ),
                 ),
                 IconButton(
-                  style: AppStyle.iconButtonStyle(scheme),
                   tooltip: "刷新设备列表",
                   onPressed: () {
-                    M3EHaptics.selection();
+                    AppHaptics.selection();
                     SyncService.instance.refreshClients();
                   },
-                  icon: const Icon(Icons.refresh_rounded, size: 20),
+                  icon: const Icon(AppIcons.refresh, size: 20),
                 ),
               ],
             ),
@@ -113,7 +133,7 @@ class LocalSyncPage extends GetView<LocalSyncController> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        Icons.devices_outlined,
+                        AppIcons.devicesOutlined,
                         size: 32,
                         color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
                       ),
@@ -143,24 +163,29 @@ class LocalSyncPage extends GetView<LocalSyncController> {
             return M3ESegmentedGroup(
               children: [
                 for (final client in clients)
-                  ListTile(
-                    leading: Icon(
-                      Icons.devices_rounded,
-                      color: scheme.primary,
-                    ),
-                    title: Text(client.name),
-                    subtitle: Text(
-                      client.address,
-                      style: TextStyle(
+                  PressSurface(
+                    fill: AppPalette.transparent,
+                    shape: AppShape.none,
+                    onPressed: () => controller.connectClient(client),
+                    child: ListRow(
+                      leading: Icon(
+                        AppIcons.devicesRounded,
+                        color: scheme.primary,
+                      ),
+                      title: Text(client.name),
+                      subtitle: Text(
+                        client.address,
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontFeatures: kTabularFigures,
+                        ),
+                      ),
+                      trailing: GlyphIcon(
+                        Glyphs.chevronForward,
+                        size: 16,
                         color: scheme.onSurfaceVariant,
-                        fontFeatures: kTabularFigures,
                       ),
                     ),
-                    trailing: Icon(
-                      Icons.chevron_right_rounded,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    onTap: () => controller.connectClient(client),
                   ),
               ],
             );

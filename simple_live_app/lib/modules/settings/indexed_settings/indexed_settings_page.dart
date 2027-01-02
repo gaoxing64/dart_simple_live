@@ -1,11 +1,14 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/modules/settings/indexed_settings/indexed_settings_controller.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
+import 'package:simple_live_app/widgets/prism_page_scaffold.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
 import 'package:simple_live_app/widgets/settings/settings_menu.dart';
 import 'package:simple_live_app/widgets/settings/settings_section_header.dart';
@@ -14,20 +17,12 @@ import 'package:simple_live_app/widgets/settings/settings_switch.dart';
 class IndexedSettingsPage extends GetView<IndexedSettingsController> {
   const IndexedSettingsPage({super.key});
 
-  /// 排序操作提示。
-  ///
-  /// `ReorderableListView` 的默认拖拽手柄按平台分派：桌面端把右侧
-  /// `Icons.drag_handle` 包进即时拖动监听器，移动端则把整行包进"长按后才
-  /// 可拖"的监听器（见 material/reorderable_list.dart）。提示文案必须跟着分派，
-  /// 否则桌面端会让人以为要长按。
-  static String get _reorderHint => AppSettingsController.isDesktop ? "拖动右侧图标排序" : "长按拖动排序";
+  static String get _reorderHint => "拖动右侧图标排序";
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text("主页设置"),
-      ),
+    return PrismPageScaffold(
+      title: "主页设置",
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
@@ -91,50 +86,68 @@ class IndexedSettingsPage extends GetView<IndexedSettingsController> {
           SettingsSectionHeader("主页排序 ($_reorderHint，重启后生效)"),
           SettingsCard(
             child: Obx(
-              () => ReorderableListView(
+              () => ReorderableList(
                 shrinkWrap: true,
                 padding: EdgeInsets.zero,
                 physics: const NeverScrollableScrollPhysics(),
-                onReorderItem: controller.updateHomeSort,
-                children: controller.homeSort.map(
-                  (key) {
-                    var e = Constant.allHomePages[key]!;
-                    return ListTile(
-                      key: ValueKey(e.title),
-                      title: Text(e.title),
-                      visualDensity: VisualDensity.compact,
-                      leading: Icon(e.iconData),
-                      trailing: const Icon(Icons.drag_handle_rounded),
-                    );
-                  },
-                ).toList(),
+                itemCount: controller.homeSort.length,
+                proxyDecorator: (child, index, animation) => child,
+                onReorder: (oldIndex, newIndex) {
+                  final adjusted = newIndex > oldIndex ? newIndex - 1 : newIndex;
+                  controller.updateHomeSort(oldIndex, adjusted);
+                },
+                itemBuilder: (context, index) {
+                  final key = controller.homeSort[index];
+                  final e = Constant.allHomePages[key]!;
+                  return ListRow(
+                    key: ValueKey(e.title),
+                    title: Text(e.title),
+                    leading: Icon(e.iconData),
+                    trailing: ReorderDragStartListener(
+                      index: index,
+                      child: const Padding(
+                        padding: EdgeInsets.all(8),
+                        child: Icon(AppIcons.dragHandleRounded),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
           ),
           SettingsSectionHeader("平台排序 ($_reorderHint，重启后生效)"),
           SettingsCard(
             child: Obx(
-              () => ReorderableListView(
+              () => ReorderableList(
                 shrinkWrap: true,
                 padding: EdgeInsets.zero,
                 physics: const NeverScrollableScrollPhysics(),
-                onReorderItem: controller.updateSiteSort,
-                children: controller.siteSort.map(
-                  (key) {
-                    var e = Sites.allSites[key]!;
-                    return ListTile(
-                      key: ValueKey(e.id),
-                      visualDensity: VisualDensity.compact,
-                      title: Text(e.name),
-                      leading: Image.asset(
-                        e.logo,
-                        width: 24,
-                        height: 24,
+                itemCount: controller.siteSort.length,
+                proxyDecorator: (child, index, animation) => child,
+                onReorder: (oldIndex, newIndex) {
+                  final adjusted = newIndex > oldIndex ? newIndex - 1 : newIndex;
+                  controller.updateSiteSort(oldIndex, adjusted);
+                },
+                itemBuilder: (context, index) {
+                  final key = controller.siteSort[index];
+                  final e = Sites.allSites[key]!;
+                  return ListRow(
+                    key: ValueKey(e.id),
+                    title: Text(e.name),
+                    leading: Image.asset(
+                      e.logo,
+                      width: 24,
+                      height: 24,
+                    ),
+                    trailing: ReorderDragStartListener(
+                      index: index,
+                      child: const Padding(
+                        padding: EdgeInsets.all(8),
+                        child: Icon(AppIcons.dragHandleRounded),
                       ),
-                      trailing: const Icon(Icons.drag_handle_rounded),
-                    );
-                  },
-                ).toList(),
+                    ),
+                  );
+                },
               ),
             ),
           ),

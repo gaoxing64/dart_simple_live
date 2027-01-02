@@ -1,20 +1,22 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/permission_handler.dart';
 import 'package:simple_live_app/modules/live_room/player/recording_ui.dart';
 import 'package:simple_live_app/routes/route_path.dart';
-import 'package:simple_live_app/services/translation/chat_translation_models.dart';
 import 'package:simple_live_app/services/recording/recording_models.dart';
 import 'package:simple_live_app/services/recording/recording_storage.dart';
+import 'package:simple_live_app/services/translation/chat_translation_models.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
+import 'package:simple_live_app/widgets/prism_page_scaffold.dart';
 import 'package:simple_live_app/widgets/settings/settings_action.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
 import 'package:simple_live_app/widgets/settings/settings_menu.dart';
@@ -27,10 +29,8 @@ class PlaySettingsPage extends GetView<AppSettingsController> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text("直播间设置"),
-      ),
+    return PrismPageScaffold(
+      title: "直播间设置",
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
@@ -219,13 +219,13 @@ class PlaySettingsPage extends GetView<AppSettingsController> {
                 SettingsAction(
                   title: "键盘控制",
                   subtitle: "总开关 / 自定义键位 / 恢复默认",
-                  onTap: () => Get.toNamed(RoutePath.kSettingsShortcuts),
+                  onTap: () => AppRouter.pushNamed(RoutePath.kSettingsShortcuts),
                 ),
                 AppStyle.divider,
                 SettingsAction(
                   title: "播放器布局",
                   subtitle: "按场景自定义控制项与排列顺序",
-                  onTap: () => Get.toNamed(RoutePath.kSettingsPlayerLayout),
+                  onTap: () => AppRouter.pushNamed(RoutePath.kSettingsPlayerLayout),
                 ),
                 AppStyle.divider,
                 Obx(
@@ -358,12 +358,12 @@ class PlaySettingsPage extends GetView<AppSettingsController> {
                         );
                         if (!check.ok) {
                           if (!check.permissionDenied) {
-                            SmartDialog.showToast(check.error ?? "所选目录不可写");
+                            AppOverlay.showToast(check.error ?? "所选目录不可写");
                           }
                           return;
                         }
                         controller.setRecordingDirectory(picked);
-                        SmartDialog.showToast("已更新录像保存位置");
+                        AppOverlay.showToast("已更新录像保存位置");
                       },
                     );
                   },
@@ -379,7 +379,7 @@ class PlaySettingsPage extends GetView<AppSettingsController> {
                           title: "恢复默认保存位置",
                           onTap: () {
                             controller.setRecordingDirectory("");
-                            SmartDialog.showToast("已恢复默认保存位置");
+                            AppOverlay.showToast("已恢复默认保存位置");
                           },
                         ),
                       ],
@@ -503,9 +503,9 @@ class PlaySettingsPage extends GetView<AppSettingsController> {
     try {
       final result = await Permission.notification.request();
       if (result.isPermanentlyDenied) {
-        SmartDialog.showToast("通知权限已被拒绝，请在系统设置里为 Golive 打开通知");
+        AppOverlay.showToast("通知权限已被拒绝，请在系统设置里为 Golive 打开通知");
       } else if (!result.isGranted) {
-        SmartDialog.showToast("未授予通知权限：播放继续，但通知栏里没有控制入口");
+        AppOverlay.showToast("未授予通知权限：播放继续，但通知栏里没有控制入口");
       }
     } catch (error) {
       Log.logPrint(error);

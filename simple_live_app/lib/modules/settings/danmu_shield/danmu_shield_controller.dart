@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
 
 class DanmuShieldController extends BaseController {
   final TextEditingController textEditingController = TextEditingController();
@@ -10,7 +10,7 @@ class DanmuShieldController extends BaseController {
   void add() {
     final keyword = textEditingController.text.trim();
     if (keyword.isEmpty) {
-      SmartDialog.showToast("请输入关键词");
+      AppOverlay.showToast("请输入关键词");
       return;
     }
 

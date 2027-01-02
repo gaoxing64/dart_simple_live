@@ -1,7 +1,9 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:prism_ui/prism_ui.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils/url_parse.dart';
 import 'package:simple_live_app/routes/app_navigation.dart';
@@ -12,7 +14,7 @@ class ParseController extends GetxController {
 
   void jumpToRoom(String e) async {
     if (e.isEmpty) {
-      SmartDialog.showToast("链接不能为空");
+      AppOverlay.showToast("链接不能为空");
       return;
     }
     // 隐藏键盘
@@ -20,7 +22,7 @@ class ParseController extends GetxController {
 
     var parseResult = await UrlParse.instance.parse(e);
     if (parseResult.isEmpty || parseResult.first == "") {
-      SmartDialog.showToast("无法解析此链接");
+      AppOverlay.showToast("无法解析此链接");
       return;
     }
 
@@ -33,73 +35,100 @@ class ParseController extends GetxController {
 
   void getPlayUrl(String e) async {
     if (e.isEmpty) {
-      SmartDialog.showToast("链接不能为空");
+      AppOverlay.showToast("链接不能为空");
       return;
     }
     var parseResult = await UrlParse.instance.parse(e);
     if (parseResult.isEmpty || parseResult.first == "") {
-      SmartDialog.showToast("无法解析此链接");
+      AppOverlay.showToast("无法解析此链接");
       return;
     }
     Site site = parseResult[1];
     try {
-      SmartDialog.showLoading(msg: "");
+      AppOverlay.showLoading(msg: "");
       var detail = await site.liveSite.getRoomDetail(roomId: parseResult.first);
       var qualites = await site.liveSite.getPlayQualities(detail: detail);
-      SmartDialog.dismiss(status: SmartStatus.loading);
+      AppOverlay.dismissLoading();
       if (qualites.isEmpty) {
-        SmartDialog.showToast("读取直链失败,无法读取清晰度");
-
+        AppOverlay.showToast("读取直链失败,无法读取清晰度");
         return;
       }
-      var result = await Get.dialog(SimpleDialog(
-        title: const Text("选择清晰度"),
-        children: qualites
-            .map(
-              (e) => ListTile(
-                title: Text(
-                  e.quality,
-                  textAlign: TextAlign.center,
-                ),
-                onTap: () {
-                  Get.back(result: e);
-                },
+      final ctx = AppRouter.context;
+      var result = await showFloatingDialog(
+        context: ctx,
+        child: Builder(
+          builder: (dialogContext) => AlertDialog(
+            title: "选择清晰度",
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text("取消"),
               ),
-            )
-            .toList(),
-      ));
+            ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: qualites
+                  .map(
+                    (q) => Card(
+                      onPressed: () => Navigator.of(dialogContext).pop(q),
+                      child: ListRow(
+                        title: Text(q.quality, textAlign: TextAlign.center),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+        ),
+      );
       if (result == null) {
         return;
       }
-      SmartDialog.showLoading(msg: "");
+      AppOverlay.showLoading(msg: "");
       var playUrl = await site.liveSite.getPlayUrls(detail: detail, quality: result);
-      SmartDialog.dismiss(status: SmartStatus.loading);
-      await Get.dialog(SimpleDialog(
-        title: const Text("选择线路"),
-        children: playUrl.urls
-            .map(
-              (e) => ListTile(
-                title: Text(
-                  "线路${playUrl.urls.indexOf(e) + 1}",
-                ),
-                subtitle: Text(
-                  e,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                onTap: () {
-                  Clipboard.setData(ClipboardData(text: e));
-                  Get.back();
-                  SmartDialog.showToast("已复制直链");
-                },
+      AppOverlay.dismissLoading();
+      final ctx2 = AppRouter.context;
+      await showFloatingDialog<void>(
+        context: ctx2,
+        child: Builder(
+          builder: (dialogContext) => AlertDialog(
+            title: "选择线路",
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text("关闭"),
               ),
-            )
-            .toList(),
-      ));
+            ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < playUrl.urls.length; i++)
+                  Card(
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: playUrl.urls[i]));
+                      Navigator.of(dialogContext).pop();
+                      AppOverlay.showToast("已复制直链");
+                    },
+                    child: ListRow(
+                      title: Text("线路${i + 1}"),
+                      subtitle: Text(
+                        playUrl.urls[i],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
     } catch (e) {
-      SmartDialog.showToast("读取直链失败");
+      AppOverlay.showToast("读取直链失败");
     } finally {
-      SmartDialog.dismiss(status: SmartStatus.loading);
+      AppOverlay.dismissLoading();
     }
   }
 }

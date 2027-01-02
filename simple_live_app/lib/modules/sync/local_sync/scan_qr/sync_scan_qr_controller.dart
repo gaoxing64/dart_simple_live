@@ -1,11 +1,13 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
-import 'package:get/get.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:qr_code_scanner_plus/qr_code_scanner_plus.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/routes/route_path.dart';
 
@@ -34,7 +36,7 @@ class SyncScanQRControlelr extends BaseController {
 
       // 如果是5位字符串，为房间号
       if (code.length == 5) {
-        Get.offAndToNamed(RoutePath.kRemoteSyncRoom, arguments: code);
+        AppRouter.offNamed(RoutePath.kRemoteSyncRoom, arguments: code);
         return;
       } else {
         var addressList = code.split(";");
@@ -42,30 +44,34 @@ class SyncScanQRControlelr extends BaseController {
           //弹窗选择
           showPickerAddress(addressList);
         } else {
-          Get.back(result: code);
+          AppRouter.pop(code);
         }
       }
     });
   }
 
   void showPickerAddress(List<String> addressList) async {
-    SmartDialog.showToast("扫描到多个地址，请选择一个连接");
+    AppOverlay.showToast("扫描到多个地址，请选择一个连接");
     var address = await Utils.showBottomSheet(
       title: '请选择地址',
       child: ListView.builder(
         itemBuilder: (_, i) {
-          return ListTile(
-            title: Text(addressList[i]),
-            onTap: () {
-              Get.back(result: addressList[i]);
+          return PressSurface(
+            fill: AppPalette.transparent,
+            shape: AppShape.none,
+            onPressed: () {
+              AppRouter.pop(addressList[i]);
             },
+            child: ListRow(
+              title: Text(addressList[i]),
+            ),
           );
         },
         itemCount: addressList.length,
       ),
     );
     if (address != null && address.isNotEmpty) {
-      Get.back(result: address);
+      AppRouter.pop(address);
     }
   }
 

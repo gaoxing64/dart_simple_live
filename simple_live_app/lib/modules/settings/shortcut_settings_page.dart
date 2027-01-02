@@ -13,14 +13,17 @@
 /// 的意图转成一次 setter 调用」。
 library;
 
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/models/shortcut_binding.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
+import 'package:simple_live_app/widgets/prism_page_scaffold.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
 import 'package:simple_live_app/widgets/settings/settings_switch.dart';
 import 'package:simple_live_app/widgets/settings/shortcut_capture_dialog.dart';
@@ -30,10 +33,8 @@ class ShortcutSettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text("键盘控制"),
-      ),
+    return PrismPageScaffold(
+      title: "键盘控制",
       body: ListView(
         padding: AppStyle.edgeInsetsA12.copyWith(
           bottom: BottomPadding.of(context, minimum: 16),
@@ -126,7 +127,7 @@ class _ShortcutListBodyState extends State<_ShortcutListBody> {
       action,
     );
     if (conflict != null) {
-      SmartDialog.showToast(
+      AppOverlay.showToast(
         "已被「${shortcutActionTitle(conflict)}」占用，请先修改那一项",
       );
       return;
@@ -136,56 +137,54 @@ class _ShortcutListBodyState extends State<_ShortcutListBody> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final scheme = context.colorScheme;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // 表头：标题 + 副标题 + ↺ + 折叠箭头。整行可点，点一下折叠/展开。
-        InkWell(
-          borderRadius: AppStyle.radius8,
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
           onTap: () => setState(() => _collapsed = !_collapsed),
           child: Padding(
             padding: AppStyle.edgeInsetsA12,
             child: Row(
               children: [
                 Icon(
-                  Icons.keyboard,
+                  AppIcons.keyboard,
                   size: 20,
-                  color: theme.colorScheme.onSurfaceVariant,
+                  color: scheme.onSurfaceVariant,
                 ),
                 AppStyle.hGap8,
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text("键位列表", style: theme.textTheme.titleSmall),
+                      Text("键位列表", style: AppTextStyle.subheadline.of(context, emphasized: true)),
                       Text(
                         "直播画面获得焦点时生效",
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
+                        style: AppTextStyle.footnote.of(context).copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
                       ),
                     ],
                   ),
                 ),
-                // ↺ 单独吃掉点击：它就在可折叠行的正中间，不挡住就会「重置顺带折叠」。
                 IconButton(
                   tooltip: "全部恢复默认",
                   onPressed: () {
                     final settings = AppSettingsController.instance;
                     if (settings.shortcutOverrides.value.isEmpty) {
-                      SmartDialog.showToast("已经是默认键位了");
+                      AppOverlay.showToast("已经是默认键位了");
                       return;
                     }
                     settings.resetAllShortcuts();
-                    SmartDialog.showToast("已恢复默认键位");
+                    AppOverlay.showToast("已恢复默认键位");
                   },
-                  icon: const Icon(Icons.restore),
+                  icon: const Icon(AppIcons.restore, size: 20),
                 ),
                 AnimatedRotation(
                   turns: _collapsed ? 0 : 0.5,
                   duration: const Duration(milliseconds: 200),
-                  child: const Icon(Icons.expand_more),
+                  child: const Icon(AppIcons.expandMore, size: 20),
                 ),
               ],
             ),
@@ -198,8 +197,6 @@ class _ShortcutListBodyState extends State<_ShortcutListBody> {
           child: _collapsed
               ? const SizedBox(width: double.infinity)
               : Obx(() {
-                  // 订阅覆盖表：改完一行，整张表（含别的行上可能出现的冲突态）
-                  // 跟着重建。读 effectiveShortcuts 必须在这个 Obx 里面。
                   final effective = AppSettingsController.instance.effectiveShortcuts;
                   return Column(
                     mainAxisSize: MainAxisSize.min,
@@ -221,52 +218,53 @@ class _ShortcutListBodyState extends State<_ShortcutListBody> {
     PlayerShortcut action,
     ShortcutBinding? binding,
   ) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return ListTile(
-      contentPadding: AppStyle.edgeInsetsL16.copyWith(right: 8),
-      title: Text(
-        shortcutActionTitle(action),
-        style: theme.textTheme.bodyLarge?.copyWith(
-          // 被「不设置」禁用的动作灰一档：它现在真的按不出来，不该看着和别的行一样。
-          color: binding == null ? theme.disabledColor : null,
+    final scheme = context.colorScheme;
+    return PressSurface(
+      fill: AppPalette.transparent,
+      shape: AppShape.none,
+      onPressed: () => _edit(action),
+      child: ListRow(
+        padding: AppStyle.edgeInsetsL16.copyWith(right: 8, top: 10, bottom: 10),
+        title: Text(
+          shortcutActionTitle(action),
+          style: AppTextStyle.body.of(context).copyWith(
+                color: binding == null ? scheme.onSurfaceVariant.withValues(alpha: 0.5) : null,
+              ),
         ),
-      ),
-      subtitle: Align(
-        alignment: Alignment.centerLeft,
-        child: Container(
-          margin: const EdgeInsets.only(top: 4),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-          decoration: BoxDecoration(
-            color: binding == null ? scheme.surfaceContainerHigh : scheme.secondaryContainer.withValues(alpha: 0.75),
-            borderRadius: M3EShape.radiusSmall,
-            border: Border.all(
-              color: binding == null
-                  ? scheme.outlineVariant.withValues(alpha: 0.4)
-                  : scheme.secondary.withValues(alpha: 0.25),
+        subtitle: Align(
+          alignment: Alignment.centerLeft,
+          child: Container(
+            margin: const EdgeInsets.only(top: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+            decoration: BoxDecoration(
+              color: binding == null ? scheme.surfaceContainerHigh : scheme.secondaryContainer.withValues(alpha: 0.75),
+              borderRadius: BorderRadius.circular(AppCorner.sm),
+              border: Border.all(
+                color: binding == null
+                    ? scheme.outlineVariant.withValues(alpha: 0.4)
+                    : scheme.secondary.withValues(alpha: 0.25),
+              ),
+            ),
+            child: Text(
+              binding == null ? "未设置" : shortcutBindingLabel(binding),
+              style: AppTextStyle.caption1.of(context).copyWith(
+                    color: binding == null ? scheme.onSurfaceVariant : scheme.onSecondaryContainer,
+                    fontWeight: binding == null ? FontWeight.w400 : FontWeight.w600,
+                    fontFeatures: kTabularFigures,
+                  ),
             ),
           ),
-          child: Text(
-            binding == null ? "未设置" : shortcutBindingLabel(binding),
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: binding == null ? scheme.onSurfaceVariant : scheme.onSecondaryContainer,
-              fontWeight: binding == null ? FontWeight.w400 : FontWeight.w600,
-              fontFeatures: kTabularFigures,
-            ),
+        ),
+        trailing: IconButton(
+          tooltip: "修改按键",
+          onPressed: () => _edit(action),
+          icon: Icon(
+            AppIcons.editOutlined,
+            size: 18,
+            color: scheme.onSurfaceVariant,
           ),
         ),
       ),
-      trailing: IconButton(
-        style: AppStyle.iconButtonStyle(scheme),
-        tooltip: "修改按键",
-        onPressed: () => _edit(action),
-        icon: Icon(
-          Icons.edit_outlined,
-          size: 18,
-          color: scheme.onSurfaceVariant,
-        ),
-      ),
-      onTap: () => _edit(action),
     );
   }
 }

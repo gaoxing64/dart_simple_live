@@ -1,8 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
 import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/models/db/account.dart';
@@ -10,7 +11,7 @@ import 'package:simple_live_app/services/platform_service.dart';
 import 'package:livecore/livecore.dart';
 
 class QRLoginController extends GetxController {
-  Account account = Get.arguments;
+  Account account = AppRouter.currentArguments as Account;
   late Site site;
   @override
   void onInit() {
@@ -42,7 +43,7 @@ class QRLoginController extends GetxController {
       startPoll();
     } catch (e) {
       Log.logPrint(LogSanitizer.sanitizeError(e));
-      SmartDialog.showToast("获取二维码失败");
+      AppOverlay.showToast("获取二维码失败");
       qrStatus.value = QRStatus.failed;
     }
   }
@@ -62,11 +63,11 @@ class QRLoginController extends GetxController {
       qrStatus.value = result.status;
       if (result.credential.isNotEmpty) {
         await PlatformService.instance.accountLogin(account.copyWith(credential: result.credential));
-        Get.back();
+        AppRouter.pop();
       }
     } catch (e) {
       Log.logPrint(LogSanitizer.sanitizeError(e));
-      SmartDialog.showToast("轮询扫码状态失败");
+      AppOverlay.showToast("轮询扫码状态失败");
     }
   }
 

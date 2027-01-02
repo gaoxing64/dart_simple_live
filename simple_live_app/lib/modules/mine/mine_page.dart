@@ -1,11 +1,16 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/log.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_dialogs.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/routes/route_path.dart';
 import 'package:simple_live_app/services/proxy/proxy_service.dart';
@@ -27,14 +32,12 @@ class MinePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
+    final scheme = context.colorScheme;
+    final isDark = scheme.brightness == Brightness.dark;
     final topPadding = MediaQuery.paddingOf(context).top + 12;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
-        systemNavigationBarColor: Colors.transparent,
-      ),
+      value: (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+          .copyWith(systemNavigationBarColor: AppPalette.transparent),
       child: TopProgressiveFade(
         child: ListView(
           padding: EdgeInsets.fromLTRB(
@@ -53,81 +56,81 @@ class MinePage extends StatelessWidget {
               items: [
                 _QuickActionItem(
                   icon: Remix.history_line,
-                  label: "观看记录",
-                  onTap: () => Get.toNamed(RoutePath.kHistory),
+                  label: '观看记录',
+                  onTap: () => AppRouter.pushNamed(RoutePath.kHistory),
                 ),
                 _QuickActionItem(
                   icon: Remix.account_circle_line,
-                  label: "平台配置",
-                  onTap: () => Get.toNamed(RoutePath.kSettingsAccount),
+                  label: '平台配置',
+                  onTap: () => AppRouter.pushNamed(RoutePath.kSettingsAccount),
                 ),
                 _QuickActionItem(
-                  icon: Icons.devices_rounded,
-                  label: "数据同步",
-                  onTap: () => Get.toNamed(RoutePath.kSync),
+                  icon: AppIcons.devices,
+                  label: '数据同步',
+                  onTap: () => AppRouter.pushNamed(RoutePath.kSync),
                 ),
                 _QuickActionItem(
                   icon: Remix.link,
-                  label: "链接解析",
-                  onTap: () => Get.toNamed(RoutePath.kTools),
+                  label: '链接解析',
+                  onTap: () => AppRouter.pushNamed(RoutePath.kTools),
                 ),
               ],
             ),
-            const SettingsSectionHeader("偏好设置", topPadding: 20),
+            const SettingsSectionHeader('偏好设置', topPadding: 20),
             M3ESegmentedGroup(
               children: [
                 _MineNavTile(
                   icon: Remix.moon_line,
-                  title: "外观设置",
-                  onTap: () => Get.toNamed(RoutePath.kAppstyleSetting),
+                  title: '外观设置',
+                  onTap: () => AppRouter.pushNamed(RoutePath.kAppstyleSetting),
                 ),
                 _MineNavTile(
                   icon: Remix.home_2_line,
-                  title: "主页设置",
-                  onTap: () => Get.toNamed(RoutePath.kSettingsIndexed),
+                  title: '主页设置',
+                  onTap: () => AppRouter.pushNamed(RoutePath.kSettingsIndexed),
                 ),
                 _MineNavTile(
                   icon: Remix.play_circle_line,
-                  title: "直播设置",
-                  onTap: () => Get.toNamed(RoutePath.kSettingsPlay),
+                  title: '直播设置',
+                  onTap: () => AppRouter.pushNamed(RoutePath.kSettingsPlay),
                 ),
                 _MineNavTile(
                   icon: Remix.text,
-                  title: "弹幕设置",
-                  onTap: () => Get.toNamed(RoutePath.kSettingsDanmu),
+                  title: '弹幕设置',
+                  onTap: () => AppRouter.pushNamed(RoutePath.kSettingsDanmu),
                 ),
                 _MineNavTile(
                   icon: Remix.timer_2_line,
-                  title: "定时关闭",
-                  onTap: () => Get.toNamed(RoutePath.kSettingsAutoExit),
+                  title: '定时关闭',
+                  onTap: () => AppRouter.pushNamed(RoutePath.kSettingsAutoExit),
                 ),
                 Builder(builder: (context) {
                   final proxyService = ProxyService.maybeInstance;
                   if (proxyService == null) {
                     return _MineNavTile(
                       icon: Remix.global_line,
-                      title: "网络代理",
-                      onTap: () => Get.toNamed(RoutePath.kSettingsProxy),
+                      title: '网络代理',
+                      onTap: () => AppRouter.pushNamed(RoutePath.kSettingsProxy),
                     );
                   }
                   return Obx(
                     () => _MineNavTile(
                       icon: Remix.global_line,
-                      title: "网络代理",
+                      title: '网络代理',
                       trailingText: proxyService.effectiveStatus.value.shortSummary,
-                      onTap: () => Get.toNamed(RoutePath.kSettingsProxy),
+                      onTap: () => AppRouter.pushNamed(RoutePath.kSettingsProxy),
                     ),
                   );
                 }),
                 _MineNavTile(
                   icon: Remix.apps_line,
-                  title: "其他设置",
-                  onTap: () => Get.toNamed(RoutePath.kSettingsOther),
+                  title: '其他设置',
+                  onTap: () => AppRouter.pushNamed(RoutePath.kSettingsOther),
                 ),
                 if (kDebugMode)
                   _MineNavTile(
                     icon: Remix.bug_line,
-                    title: "测试",
+                    title: '测试',
                     onTap: () async {
                       final signalRService = SignalRService();
                       await signalRService.connect();
@@ -137,27 +140,27 @@ class MinePage extends StatelessWidget {
                   ),
               ],
             ),
-            const SettingsSectionHeader("关于与支持", topPadding: 20),
+            const SettingsSectionHeader('关于与支持', topPadding: 20),
             M3ESegmentedGroup(
               children: [
                 const _MineNavTile(
                   icon: Remix.error_warning_line,
-                  title: "免责声明",
+                  title: '免责声明',
                   onTap: Utils.showStatement,
                 ),
                 _MineNavTile(
                   icon: Remix.github_line,
-                  title: "开源主页",
+                  title: '开源主页',
                   onTap: () {
                     launchUrlString(
-                      "https://github.com/gaoxing64/dart_simple_live",
+                      'https://github.com/gaoxing64/dart_simple_live',
                       mode: LaunchMode.externalApplication,
                     );
                   },
                 ),
                 _MineNavTile(
                   icon: Remix.upload_2_line,
-                  title: "检查更新",
+                  title: '检查更新',
                   trailingText: _versionLabel,
                   onTap: () => Utils.checkUpdate(showMsg: true),
                 ),
@@ -166,11 +169,11 @@ class MinePage extends StatelessWidget {
             AppStyle.vGap16,
             Center(
               child: Text(
-                "Golive $_versionLabel",
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
-                  fontFeatures: kTabularFigures,
-                ),
+                'Golive $_versionLabel',
+                style: AppTextStyle.caption2.of(context).copyWith(
+                      color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
+                      fontFeatures: kTabularFigures,
+                    ),
               ),
             ),
           ],
@@ -180,19 +183,18 @@ class MinePage extends StatelessWidget {
   }
 
   void _showAboutSheet(BuildContext context) {
-    Get.dialog(
-      AboutDialog(
-        applicationIcon: ClipRRect(
-          borderRadius: M3EShape.radiusLarge,
-          child: Image.asset(
-            'assets/images/logo.png',
-            width: 52,
-            height: 52,
-          ),
+    AppDialogs.showAbout(
+      context: context,
+      name: 'Golive',
+      version: _versionLabel,
+      tagline: '我就默默看你表演',
+      icon: ClipRSuperellipse(
+        borderRadius: AppRadius.md,
+        child: Image.asset(
+          'assets/images/logo.png',
+          width: 52,
+          height: 52,
         ),
-        applicationName: "Golive",
-        applicationVersion: _versionLabel,
-        applicationLegalese: "我就默默看你表演",
       ),
     );
   }
@@ -209,83 +211,84 @@ class _HeroBrandCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Material(
-      color: scheme.primaryContainer.withValues(alpha: theme.brightness == Brightness.dark ? 0.55 : 0.72),
-      borderRadius: M3EShape.radiusExtraLarge,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        borderRadius: M3EShape.radiusExtraLarge,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Row(
-            children: [
-              Container(
-                width: 60,
-                height: 60,
+    final scheme = context.colorScheme;
+    final isDark = scheme.brightness == Brightness.dark;
+    return PressSurface(
+      fill: scheme.primaryContainer.withValues(alpha: isDark ? 0.55 : 0.72),
+      shape: AppShape.xxl,
+      onPressed: onTap,
+      clipsChild: true,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Row(
+          children: [
+            DecoratedBox(
+              decoration: ShapeDecoration(
+                color: SurfaceLevel.card.colorOf(scheme),
+                shape: AppShape.lg,
+              ),
+              child: Padding(
                 padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: scheme.surface,
-                  borderRadius: M3EShape.radiusLargeIncreased,
-                ),
                 child: Image.asset(
                   'assets/images/logo.png',
                   width: 48,
                   height: 48,
                 ),
               ),
-              AppStyle.hGap16,
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          "Golive",
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            color: scheme.onPrimaryContainer,
-                            fontWeight: FontWeight.w700,
-                          ),
+            ),
+            AppStyle.hGap16,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'Golive',
+                        style: AppTextStyle.title2.of(context).copyWith(
+                              color: scheme.onPrimaryContainer,
+                            ),
+                      ),
+                      DecoratedBox(
+                        decoration: ShapeDecoration(
+                          color: scheme.surface.withValues(alpha: 0.78),
+                          shape: AppShape.full,
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: scheme.surface.withValues(alpha: 0.75),
-                            borderRadius: M3EShape.radiusFull,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 3,
                           ),
                           child: Text(
                             versionLabel,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: scheme.onSurface,
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: kTabularFigures,
-                            ),
+                            style: AppTextStyle.caption2.of(context, emphasized: true).copyWith(
+                                  color: scheme.onSurface,
+                                  fontFeatures: kTabularFigures,
+                                ),
                           ),
                         ),
-                      ],
-                    ),
-                    AppStyle.vGap4,
-                    Text(
-                      "我就默默看你表演",
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onPrimaryContainer.withValues(alpha: 0.8),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                  AppStyle.vGap4,
+                  Text(
+                    '我就默默看你表演',
+                    style: AppTextStyle.subheadline.of(context).copyWith(
+                          color: scheme.onPrimaryContainer.withValues(alpha: 0.8),
+                        ),
+                  ),
+                ],
               ),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: scheme.onPrimaryContainer.withValues(alpha: 0.75),
-              ),
-            ],
-          ),
+            ),
+            GlyphIcon(
+              Glyphs.chevronForward,
+              size: 18,
+              color: scheme.onPrimaryContainer.withValues(alpha: 0.75),
+            ),
+          ],
         ),
       ),
     );
@@ -311,9 +314,7 @@ class _QuickActionGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
+    final scheme = context.colorScheme;
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = constraints.maxWidth >= 560 ? 4 : 2;
@@ -330,53 +331,47 @@ class _QuickActionGrid extends StatelessWidget {
           ),
           itemBuilder: (context, index) {
             final item = items[index];
-            return Material(
-              color: isDark ? scheme.surfaceContainer : scheme.surfaceContainerLow,
-              shape: RoundedRectangleBorder(
-                borderRadius: M3EShape.radiusLargeIncreased,
-                side: BorderSide(
-                  color: scheme.outlineVariant.withValues(alpha: isDark ? 0.22 : 0.45),
+            return PressSurface(
+              fill: SurfaceLevel.card.colorOf(scheme),
+              shape: AppShape.all(AppCorner.listGroup - 4),
+              onPressed: () {
+                AppHaptics.selection();
+                item.onTap();
+              },
+              clipsChild: true,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
                 ),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                borderRadius: M3EShape.radiusLargeIncreased,
-                onTap: () {
-                  M3EHaptics.selection();
-                  item.onTap();
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: scheme.secondaryContainer,
-                          borderRadius: M3EShape.radiusMedium,
-                        ),
-                        child: Icon(
-                          item.icon,
-                          size: 20,
-                          color: scheme.onSecondaryContainer,
-                        ),
+                child: Row(
+                  children: [
+                    DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: scheme.secondaryContainer,
+                        shape: AppShape.all(12),
                       ),
-                      AppStyle.hGap12,
-                      Expanded(
-                        child: Text(
-                          item.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w600,
-                            color: scheme.onSurface,
+                      child: SizedBox.square(
+                        dimension: 40,
+                        child: Center(
+                          child: Icon(
+                            item.icon,
+                            size: 20,
+                            color: scheme.onSecondaryContainer,
                           ),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                    AppStyle.hGap12,
+                    Expanded(
+                      child: Text(
+                        item.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyle.subheadline.of(context, emphasized: true).copyWith(color: scheme.onSurface),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             );
@@ -387,7 +382,6 @@ class _QuickActionGrid extends StatelessWidget {
   }
 }
 
-/// 列表项：显式指定主题色避免从外观设置返回时因 offstage 冻结文字色动画。
 class _MineNavTile extends StatelessWidget {
   const _MineNavTile({
     required this.icon,
@@ -403,47 +397,52 @@ class _MineNavTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-      leading: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHigh,
-          borderRadius: M3EShape.radiusMedium,
-        ),
-        child: Icon(icon, size: 19, color: scheme.onSurfaceVariant),
-      ),
-      title: Text(
-        title,
-        style: TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w500,
-          color: scheme.onSurface,
-        ),
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (trailingText != null) ...[
-            Text(
-              trailingText!,
-              style: TextStyle(
-                fontSize: 12.5,
-                color: scheme.onSurfaceVariant,
-                fontFeatures: kTabularFigures,
-              ),
-            ),
-            AppStyle.hGap4,
-          ],
-          Icon(
-            Icons.chevron_right_rounded,
-            color: scheme.onSurfaceVariant,
+    final scheme = context.colorScheme;
+    return PressSurface(
+      fill: AppPalette.transparent,
+      shape: AppShape.none,
+      onPressed: onTap,
+      child: ListRow(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        leading: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: scheme.surfaceContainerHigh,
+            shape: AppShape.all(10),
           ),
-        ],
+          child: SizedBox.square(
+            dimension: 34,
+            child: Center(
+              child: Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+            ),
+          ),
+        ),
+        title: Text(
+          title,
+          style: AppTextStyle.subheadline.of(context).copyWith(
+                color: scheme.onSurface,
+              ),
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (trailingText != null) ...[
+              Text(
+                trailingText!,
+                style: AppTextStyle.caption1.of(context).copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontFeatures: kTabularFigures,
+                    ),
+              ),
+              AppStyle.hGap4,
+            ],
+            GlyphIcon(
+              Glyphs.chevronForward,
+              size: 16,
+              color: scheme.onSurfaceVariant,
+            ),
+          ],
+        ),
       ),
-      onTap: onTap,
     );
   }
 }

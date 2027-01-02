@@ -2,8 +2,8 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
 import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/modules/sync/remote_sync/webdav/common/backup_crypto.dart';
 import 'package:simple_live_app/modules/sync/remote_sync/webdav/common/sync_mode.dart';
@@ -114,9 +114,9 @@ class SyncExecutor {
         res = await _davClient.backup(zipBytes);
       }
       if (res) {
-        SmartDialog.showToast('上传成功');
+        AppOverlay.showToast('上传成功');
       } else {
-        SmartDialog.showToast('上传失败');
+        AppOverlay.showToast('上传失败');
       }
     }
 

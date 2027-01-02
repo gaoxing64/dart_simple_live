@@ -1,12 +1,14 @@
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
-import 'package:get/get.dart';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
+import 'package:flutter/widgets.dart';
+import 'package:get/get.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
 import 'package:simple_live_app/routes/route_path.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
+import 'package:simple_live_app/widgets/prism_page_scaffold.dart';
 import 'package:simple_live_app/widgets/settings/settings_action.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
 import 'package:simple_live_app/widgets/settings/settings_number.dart';
@@ -18,10 +20,8 @@ class DanmuSettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text("弹幕设置"),
-      ),
+    return PrismPageScaffold(
+      title: "弹幕设置",
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
@@ -64,7 +64,7 @@ class DanmuSettingsView extends GetView<AppSettingsController> {
             children: [
               SettingsAction(
                 title: "关键词屏蔽",
-                onTap: onTapDanmuShield ?? () => Get.toNamed(RoutePath.kSettingsDanmuShield),
+                onTap: onTapDanmuShield ?? () => AppRouter.pushNamed(RoutePath.kSettingsDanmuShield),
               ),
               AppStyle.divider,
               Obx(

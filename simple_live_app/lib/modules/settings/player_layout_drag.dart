@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_views.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
@@ -10,9 +11,31 @@ Widget playerLayoutDraggable({
   required VoidCallback onStart,
   required VoidCallback onEnd,
 }) {
-  final feedback = Material(
-    color: Colors.transparent,
-    child: Chip(avatar: Icon(playerActionIcon(id), size: 18), label: Text(playerActionTitle(id))),
+  final feedback = DefaultTextStyle.merge(
+    style: const TextStyle(decoration: TextDecoration.none),
+    child: Builder(
+      builder: (context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: context.colorScheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(AppCorner.full),
+          border: Border.all(
+            color: context.colorScheme.outlineVariant.withValues(alpha: 0.45),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(playerActionIcon(id), size: 16, color: context.colorScheme.onSurface),
+            const SizedBox(width: 6),
+            Text(
+              playerActionTitle(id),
+              style: TextStyle(fontSize: 12, color: context.colorScheme.onSurface),
+            ),
+          ],
+        ),
+      ),
+    ),
   );
   if (AppSettingsController.isDesktop) {
     return Draggable<PlayerActionId>(

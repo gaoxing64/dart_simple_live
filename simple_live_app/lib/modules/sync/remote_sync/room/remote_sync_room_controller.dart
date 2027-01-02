@@ -1,8 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:simple_live_app/app/app_style.dart';
@@ -11,6 +10,9 @@ import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/event_bus.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
@@ -63,12 +65,12 @@ class RemoteSyncRoomController extends BaseController {
         currentRoomId.value = resp.data!;
         _startTimer();
       } else {
-        SmartDialog.showToast(resp.message);
-        Get.back();
+        AppOverlay.showToast(resp.message);
+        AppRouter.pop();
       }
     } catch (e) {
-      SmartDialog.showToast("创建房间失败");
-      Get.back();
+      AppOverlay.showToast("创建房间失败");
+      AppRouter.pop();
     }
   }
 
@@ -79,7 +81,7 @@ class RemoteSyncRoomController extends BaseController {
       countDown--;
       if (countDown <= 0) {
         timer.cancel();
-        Get.back();
+        AppRouter.pop();
       }
     });
   }
@@ -88,19 +90,19 @@ class RemoteSyncRoomController extends BaseController {
     try {
       var resp = await signalR.joinRoom(roomId);
       if (!resp.isSuccess) {
-        SmartDialog.showToast(resp.message);
-        Get.back();
+        AppOverlay.showToast(resp.message);
+        AppRouter.pop();
       }
     } catch (e) {
-      SmartDialog.showToast("加入房间失败");
-      Get.back();
+      AppOverlay.showToast("加入房间失败");
+      AppRouter.pop();
     }
   }
 
   void listenSignalR() {
     _roomDestroyedSubscription = signalR.onRoomDestroyedStream.listen((roomId) {
-      SmartDialog.showToast("房间已被销毁");
-      Get.back();
+      AppOverlay.showToast("房间已被销毁");
+      AppRouter.pop();
     });
     _roomUserUpdatedSubscription = signalR.onRoomUserUpdatedStream.listen(
       (roomUsers) {
@@ -149,9 +151,9 @@ class RemoteSyncRoomController extends BaseController {
         await DBService.instance.followBox.put(user.id, user);
       }
       EventBus.instance.emit(Constant.kUpdateFollow, 0);
-      SmartDialog.showToast("已同步关注列表");
+      AppOverlay.showToast("已同步关注列表");
     } catch (e) {
-      SmartDialog.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
+      AppOverlay.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
       Log.logPrint(LogSanitizer.sanitizeError(e));
     }
   }
@@ -190,10 +192,10 @@ class RemoteSyncRoomController extends BaseController {
         }
         await DBService.instance.addOrUpdateHistory(history);
       }
-      SmartDialog.showToast('已同步历史记录');
+      AppOverlay.showToast('已同步历史记录');
       EventBus.instance.emit(Constant.kUpdateHistory, 0);
     } catch (e) {
-      SmartDialog.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
+      AppOverlay.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
       Log.logPrint(LogSanitizer.sanitizeError(e));
     }
   }
@@ -220,9 +222,9 @@ class RemoteSyncRoomController extends BaseController {
         // add to Hive
         AppSettingsController.instance.addShieldList(item);
       }
-      SmartDialog.showToast('已同步屏蔽词');
+      AppOverlay.showToast('已同步屏蔽词');
     } catch (e) {
-      SmartDialog.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
+      AppOverlay.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
       Log.logPrint(LogSanitizer.sanitizeError(e));
     }
   }
@@ -233,9 +235,9 @@ class RemoteSyncRoomController extends BaseController {
       // var cookie = jsonBody['cookie'];
       // BiliBiliAccountService.instance.setCookie(cookie);
       // BiliBiliAccountService.instance.loadUserInfo();
-      SmartDialog.showToast('已同步哔哩哔哩账号');
+      AppOverlay.showToast('已同步哔哩哔哩账号');
     } catch (e) {
-      SmartDialog.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
+      AppOverlay.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
       Log.logPrint(LogSanitizer.sanitizeError(e));
     }
   }
@@ -253,12 +255,12 @@ class RemoteSyncRoomController extends BaseController {
   void syncFollow() async {
     try {
       if (roomUsers.length <= 1) {
-        SmartDialog.showToast("无设备连接");
+        AppOverlay.showToast("无设备连接");
         return;
       }
 
       var overlay = await showOverlayDialog();
-      SmartDialog.showLoading(msg: "发送中...");
+      AppOverlay.showLoading(msg: "发送中...");
       var users = DBService.instance.getFollowList();
       var data = json.encode(users.map((e) => e.toJson()).toList());
 
@@ -269,26 +271,26 @@ class RemoteSyncRoomController extends BaseController {
         content: data,
       );
       if (resp.isSuccess) {
-        SmartDialog.showToast("已发送关注列表");
+        AppOverlay.showToast("已发送关注列表");
       } else {
-        SmartDialog.showToast("发送失败:${resp.message}");
+        AppOverlay.showToast("发送失败:${resp.message}");
       }
     } catch (e) {
-      SmartDialog.showToast("发送失败: ${LogSanitizer.sanitizeError(e)}");
+      AppOverlay.showToast("发送失败: ${LogSanitizer.sanitizeError(e)}");
       Log.logPrint(LogSanitizer.sanitizeError(e));
     } finally {
-      SmartDialog.dismiss();
+      AppOverlay.dismissLoading();
     }
   }
 
   void syncHistory() async {
     try {
       if (roomUsers.length <= 1) {
-        SmartDialog.showToast("无设备连接");
+        AppOverlay.showToast("无设备连接");
         return;
       }
       var overlay = await showOverlayDialog();
-      SmartDialog.showLoading(msg: "发送中...");
+      AppOverlay.showLoading(msg: "发送中...");
       var histores = DBService.instance.getHistories();
       var data = json.encode(histores.map((e) => e.toJson()).toList());
       var resp = await signalR.sendContent(
@@ -298,26 +300,26 @@ class RemoteSyncRoomController extends BaseController {
         content: data,
       );
       if (resp.isSuccess) {
-        SmartDialog.showToast("已发送历史记录");
+        AppOverlay.showToast("已发送历史记录");
       } else {
-        SmartDialog.showToast("发送失败:${resp.message}");
+        AppOverlay.showToast("发送失败:${resp.message}");
       }
     } catch (e) {
-      SmartDialog.showToast("发送失败: ${LogSanitizer.sanitizeError(e)}");
+      AppOverlay.showToast("发送失败: ${LogSanitizer.sanitizeError(e)}");
       Log.logPrint(LogSanitizer.sanitizeError(e));
     } finally {
-      SmartDialog.dismiss();
+      AppOverlay.dismissLoading();
     }
   }
 
   void syncBlockedWord() async {
     try {
       if (roomUsers.length <= 1) {
-        SmartDialog.showToast("无设备连接");
+        AppOverlay.showToast("无设备连接");
         return;
       }
       var overlay = await showOverlayDialog();
-      SmartDialog.showLoading(msg: "发送中...");
+      AppOverlay.showLoading(msg: "发送中...");
       var shieldList = AppSettingsController.instance.shieldList;
       var data = json.encode(shieldList.toList());
 
@@ -328,48 +330,42 @@ class RemoteSyncRoomController extends BaseController {
         content: data,
       );
       if (resp.isSuccess) {
-        SmartDialog.showToast("已发送屏蔽词");
+        AppOverlay.showToast("已发送屏蔽词");
       } else {
-        SmartDialog.showToast("发送失败:${resp.message}");
+        AppOverlay.showToast("发送失败:${resp.message}");
       }
     } catch (e) {
-      SmartDialog.showToast("发送失败: ${LogSanitizer.sanitizeError(e)}");
+      AppOverlay.showToast("发送失败: ${LogSanitizer.sanitizeError(e)}");
       Log.logPrint(LogSanitizer.sanitizeError(e));
     } finally {
-      SmartDialog.dismiss();
+      AppOverlay.dismissLoading();
     }
   }
 
   void syncBiliAccount() async {
     try {
       if (roomUsers.length <= 1) {
-        SmartDialog.showToast("无设备连接");
+        AppOverlay.showToast("无设备连接");
         return;
       }
-      // if (!BiliBiliAccountService.instance.logined.value) {
-      //   SmartDialog.showToast("未登录哔哩哔哩");
-      //   return;
-      // }
-      SmartDialog.showLoading(msg: "发送中...");
+      AppOverlay.showLoading(msg: "发送中...");
 
       var resp = await signalR.sendContent(
         roomName: currentRoomId.value,
         action: "SendBiliAccount",
         overlay: true,
-        content: json.encode({
-          // "cookie": BiliBiliAccountService.instance.cookie,
-        }),
+        content: json.encode({}),
       );
       if (resp.isSuccess) {
-        SmartDialog.showToast("已发送哔哩哔哩账号");
+        AppOverlay.showToast("已发送哔哩哔哩账号");
       } else {
-        SmartDialog.showToast("发送失败:${resp.message}");
+        AppOverlay.showToast("发送失败:${resp.message}");
       }
     } catch (e) {
-      SmartDialog.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
+      AppOverlay.showToast("同步失败: ${LogSanitizer.sanitizeError(e)}");
       Log.logPrint(LogSanitizer.sanitizeError(e));
     } finally {
-      SmartDialog.dismiss();
+      AppOverlay.dismissLoading();
     }
   }
 
@@ -381,7 +377,7 @@ class RemoteSyncRoomController extends BaseController {
           QrImageView(
             data: currentRoomId.value,
             version: QrVersions.auto,
-            backgroundColor: Colors.white,
+            backgroundColor: AppPalette.white,
             padding: AppStyle.edgeInsetsA12,
             size: 200,
           ),
@@ -389,7 +385,7 @@ class RemoteSyncRoomController extends BaseController {
           Text(
             currentRoomId.value,
             textAlign: TextAlign.center,
-            style: Get.textTheme.titleLarge,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
           ),
           const Text(
             "请使用其他 Golive 客户端扫描上方二维码\n建立连接后可选择需要同步的数据",

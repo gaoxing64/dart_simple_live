@@ -1,14 +1,16 @@
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/settings/other/other_settings_controller.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
+import 'package:simple_live_app/widgets/prism_page_scaffold.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
 import 'package:simple_live_app/widgets/settings/settings_menu.dart';
 import 'package:simple_live_app/widgets/settings/settings_section_header.dart';
@@ -20,10 +22,8 @@ class OtherSettingsPage extends GetView<OtherSettingsController> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text("其他设置"),
-      ),
+    return PrismPageScaffold(
+      title: "其他设置",
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
@@ -40,20 +40,38 @@ class OtherSettingsPage extends GetView<OtherSettingsController> {
                 runSpacing: 8,
                 alignment: WrapAlignment.center,
                 children: [
-                  FilledButton.tonalIcon(
+                  FilledButton(
                     onPressed: controller.exportConfig,
-                    label: const Text("导出配置", maxLines: 1, softWrap: false),
-                    icon: const Icon(Remix.export_line, size: 18),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Remix.export_line, size: 18),
+                        SizedBox(width: 6),
+                        Text("导出配置", maxLines: 1, softWrap: false),
+                      ],
+                    ),
                   ),
-                  FilledButton.tonalIcon(
+                  FilledButton(
                     onPressed: controller.importConfig,
-                    label: const Text("导入配置", maxLines: 1, softWrap: false),
-                    icon: const Icon(Remix.import_line, size: 18),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Remix.import_line, size: 18),
+                        SizedBox(width: 6),
+                        Text("导入配置", maxLines: 1, softWrap: false),
+                      ],
+                    ),
                   ),
-                  OutlinedButton.icon(
+                  TextButton(
                     onPressed: controller.resetDefaultConfig,
-                    label: const Text("重置配置", maxLines: 1, softWrap: false),
-                    icon: const Icon(Remix.restart_line, size: 18),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Remix.restart_line, size: 18),
+                        SizedBox(width: 6),
+                        Text("重置配置", maxLines: 1, softWrap: false),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -64,8 +82,8 @@ class OtherSettingsPage extends GetView<OtherSettingsController> {
             margin: const EdgeInsets.only(bottom: 10),
             padding: AppStyle.edgeInsetsA12,
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.tertiaryContainer.withValues(alpha: 0.55),
-              borderRadius: M3EShape.radiusLarge,
+              color: context.colorScheme.tertiaryContainer.withValues(alpha: 0.55),
+              borderRadius: BorderRadius.circular(AppCorner.md),
             ),
             child: Text.rich(
               TextSpan(
@@ -85,7 +103,7 @@ class OtherSettingsPage extends GetView<OtherSettingsController> {
                       child: Text(
                         "MPV 的文档",
                         style: TextStyle(
-                          color: Theme.of(context).colorScheme.primary,
+                          color: context.colorScheme.primary,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                           decoration: TextDecoration.underline,
@@ -97,7 +115,7 @@ class OtherSettingsPage extends GetView<OtherSettingsController> {
               ),
               style: TextStyle(
                 fontSize: 12,
-                color: Theme.of(context).colorScheme.onTertiaryContainer,
+                color: context.colorScheme.onTertiaryContainer,
                 height: 1.45,
               ),
             ),
@@ -235,12 +253,18 @@ class OtherSettingsPage extends GetView<OtherSettingsController> {
           ),
           SettingsSectionHeader(
             "日志列表",
-            trailing: TextButton.icon(
+            trailing: TextButton(
               onPressed: () {
                 controller.cleanLog();
               },
-              label: const Text("清空日志", maxLines: 1, softWrap: false),
-              icon: const Icon(Icons.clear_all_rounded, size: 18),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(AppIcons.clearAllRounded, size: 18),
+                  SizedBox(width: 4),
+                  Text("清空日志", maxLines: 1, softWrap: false),
+                ],
+              ),
             ),
           ),
           SettingsCard(
@@ -253,9 +277,8 @@ class OtherSettingsPage extends GetView<OtherSettingsController> {
                   separatorBuilder: (context, index) => AppStyle.divider,
                   itemBuilder: (context, index) {
                     var item = controller.logFiles[index];
-                    return ListTile(
-                      visualDensity: VisualDensity.compact,
-                      contentPadding: AppStyle.edgeInsetsL12.copyWith(right: 4),
+                    return ListRow(
+                      padding: AppStyle.edgeInsetsL12.copyWith(right: 4, top: 8, bottom: 8),
                       title: Text(item.name),
                       subtitle: Text(Utils.parseFileSize(item.size)),
                       trailing: Row(
@@ -267,14 +290,14 @@ class OtherSettingsPage extends GetView<OtherSettingsController> {
                               onPressed: () {
                                 controller.shareLogFile(item);
                               },
-                              icon: const Icon(Icons.share),
+                              icon: const Icon(AppIcons.share),
                             ),
                           IconButton(
                             tooltip: "保存日志文件",
                             onPressed: () {
                               controller.saveLogFile(item);
                             },
-                            icon: const Icon(Icons.save),
+                            icon: const Icon(AppIcons.save),
                           ),
                         ],
                       ),

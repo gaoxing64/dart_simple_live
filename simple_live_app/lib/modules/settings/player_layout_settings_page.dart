@@ -1,10 +1,14 @@
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_views.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
@@ -80,7 +84,7 @@ class _WorkbenchState extends State<PlayerLayoutWorkbench> with WidgetsBindingOb
   }
 
   bool get live => widget.liveBounds != null && widget.host == editor.host;
-  ColorScheme get colors => Theme.of(context).colorScheme;
+  ColorScheme get colors => context.colorScheme;
 
   @override
   void dispose() {
@@ -97,18 +101,27 @@ class _WorkbenchState extends State<PlayerLayoutWorkbench> with WidgetsBindingOb
   }
 
   Future<bool> confirm(String title, String message, String action, String key) async =>
-      await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(title: Text(title), scrollable: true, content: Text(message), actions: [
-                TextButton(
-                    key: ValueKey('player-layout-$key-cancel'),
-                    onPressed: () => Navigator.pop(ctx, false),
-                    child: const Text('取消')),
-                FilledButton(
-                    key: ValueKey('player-layout-$key-confirm'),
-                    onPressed: () => Navigator.pop(ctx, true),
-                    child: Text(action)),
-              ])) ??
+      await showFloatingDialog<bool>(
+        context: context,
+        child: Builder(
+          builder: (ctx) => AlertDialog(
+            title: title,
+            actions: [
+              TextButton(
+                key: ValueKey('player-layout-$key-cancel'),
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('取消'),
+              ),
+              TextButton(
+                key: ValueKey('player-layout-$key-confirm'),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(action),
+              ),
+            ],
+            child: SingleChildScrollView(child: Text(message)),
+          ),
+        ),
+      ) ??
       false;
 
   Future<void> cancel() async {
@@ -216,7 +229,7 @@ class _WorkbenchState extends State<PlayerLayoutWorkbench> with WidgetsBindingOb
               decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
-                      color: focused == slot ? colors.primary : Colors.white30, width: focused == slot ? 2 : 1)),
+                      color: focused == slot ? colors.primary : AppPalette.white30, width: focused == slot ? 2 : 1)),
               child: child)));
 
   Widget item(PlayerAction action, PlayerLayoutSlot slot, PlayerOsdMetrics m, PlayerActionLayout layout) {
@@ -233,8 +246,9 @@ class _WorkbenchState extends State<PlayerLayoutWorkbench> with WidgetsBindingOb
             id,
             Tooltip(
                 message: playerActionTitle(id),
-                child: InkWell(
+                child: GestureDetector(
                     key: ValueKey('player-layout-item-${slot.name}-${id.name}'),
+                    behavior: HitTestBehavior.opaque,
                     onTap: () => select(id, slot),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
@@ -244,78 +258,121 @@ class _WorkbenchState extends State<PlayerLayoutWorkbench> with WidgetsBindingOb
                           ? ExcludeFocus(child: IgnorePointer(child: widget.liveItems!(action, slot, m, layout)))
                           : Center(
                               child: label == null
-                                  ? Icon(playerActionIcon(id), color: Colors.white, size: m.icon)
+                                  ? Icon(playerActionIcon(id), color: AppPalette.white, size: m.icon)
                                   : Text(label,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 14, color: Colors.white))),
+                                      style: const TextStyle(fontSize: 14, color: AppPalette.white))),
                     )))),
         before: id);
   }
 
   Widget canvas({required bool playing}) {
     final target = playing ? widget.liveTarget : null;
-    return Material(
+    return ClipRRect(
         key: ValueKey('player-layout-surface-${editor.host.name}'),
-        color: playing ? Colors.transparent : const Color(0xff121722),
-        borderRadius: playing ? null : BorderRadius.circular(14),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(fit: StackFit.expand, children: [
-          if (!playing)
-            DecoratedBox(
-                decoration: BoxDecoration(
-                    gradient: RadialGradient(center: Alignment.topLeft, radius: 1.45, colors: [
-                  Color.alphaBlend(colors.primary.withValues(alpha: .16), const Color(0xff202535)),
-                  const Color(0xff0c1018)
-                ])),
-                child: LayoutBuilder(
-                    builder: (_, c) => c.maxHeight < 144
-                        ? const SizedBox.shrink()
-                        : const Center(child: Icon(Icons.play_circle_outline, size: 48, color: Colors.white24)))),
-          PlayerOsdFrame(
-              host: editor.host,
-              layout: editor.scoped || editor.draft.base != null ? editor.layout : null,
-              vertical: playing ? target?.isVertical.value ?? false : false,
-              hasQuality: playing ? target?.hasMultipleQualities ?? true : true,
-              hasLine: playing ? target?.hasMultipleLines ?? true : true,
-              tileLabel: editor.host == PlayerHost.tile ? '第${(widget.tileIndex ?? 0) + 1}路' : null,
-              itemBuilder: item,
-              regionBuilder: region),
-        ]));
+        borderRadius: playing ? BorderRadius.zero : BorderRadius.circular(14),
+        child: ColoredBox(
+            color: playing ? AppPalette.transparent : const Color(0xff121722),
+            child: Stack(fit: StackFit.expand, children: [
+              if (!playing)
+                DecoratedBox(
+                    decoration: BoxDecoration(
+                        gradient: RadialGradient(center: Alignment.topLeft, radius: 1.45, colors: [
+                      Color.alphaBlend(colors.primary.withValues(alpha: .16), const Color(0xff202535)),
+                      const Color(0xff0c1018)
+                    ])),
+                    child: LayoutBuilder(
+                        builder: (_, c) => c.maxHeight < 144
+                            ? const SizedBox.shrink()
+                            : const Center(
+                                child: Icon(AppIcons.playCircleOutline, size: 48, color: AppPalette.white24)))),
+              PlayerOsdFrame(
+                  host: editor.host,
+                  layout: editor.scoped || editor.draft.base != null ? editor.layout : null,
+                  vertical: playing ? target?.isVertical.value ?? false : false,
+                  hasQuality: playing ? target?.hasMultipleQualities ?? true : true,
+                  hasLine: playing ? target?.hasMultipleLines ?? true : true,
+                  tileLabel: editor.host == PlayerHost.tile ? '第${(widget.tileIndex ?? 0) + 1}路' : null,
+                  itemBuilder: item,
+                  regionBuilder: region),
+            ])));
   }
 
   Widget toolbar({bool foldable = false}) => SizedBox(
       height: 52,
-      child: LayoutBuilder(
-          builder: (_, constraints) => Row(children: [
-                IconButton(tooltip: '取消', onPressed: cancel, icon: const Icon(Icons.close)),
-                if (constraints.maxWidth < (foldable ? 290 : 245))
-                  const Spacer()
-                else
-                  Expanded(
-                      child: Text(widget.liveBounds == null ? '播放器布局' : '自定义 OSC',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleMedium)),
-                if (foldable)
-                  IconButton(
-                      tooltip: '收起面板',
-                      icon: const Icon(Icons.unfold_less),
-                      onPressed: () => setState(() => collapsed = true)),
-                IconButton(
-                    key: const ValueKey('player-layout-undo'),
-                    tooltip: '撤销',
-                    onPressed: editor.canUndo ? () => update(editor.undo) : null,
-                    icon: const Icon(Icons.undo)),
-                FilledButton(
-                    key: const ValueKey('player-layout-done'),
-                    onPressed: commit,
-                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12)),
-                    child: saving
-                        ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Text('完成', maxLines: 1)),
-                const SizedBox(width: 8),
-              ])));
+      child: Row(children: [
+        IconButton(tooltip: '取消', onPressed: cancel, icon: const GlyphIcon(Glyphs.close, size: 20)),
+        Expanded(
+            child: Text(widget.liveBounds == null ? '播放器布局' : '自定义 OSC',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyle.headline.of(context))),
+        if (foldable)
+          IconButton(
+              tooltip: '收起面板',
+              icon: const Icon(AppIcons.unfoldLess, size: 20),
+              onPressed: () => setState(() => collapsed = true)),
+        Tooltip(
+          message: '撤销',
+          child: PressSurface(
+            key: const ValueKey('player-layout-undo'),
+            fill: AppPalette.transparent,
+            shape: AppShape.full,
+            onPressed: editor.canUndo ? () => update(editor.undo) : null,
+            child: SizedBox(
+              width: 40,
+              height: 40,
+              child: Center(
+                child: Opacity(
+                  opacity: editor.canUndo ? 1.0 : 0.38,
+                  child: const Icon(AppIcons.undo, size: 20),
+                ),
+              ),
+            ),
+          ),
+        ),
+        FilledButton(
+            key: const ValueKey('player-layout-done'),
+            onPressed: commit,
+            child: saving ? const ActivityIndicator(size: 16) : const Text('完成', maxLines: 1)),
+        const SizedBox(width: 8),
+      ]));
+
+  Widget _layoutPill({
+    Key? key,
+    required String label,
+    required bool selected,
+    IconData? icon,
+    VoidCallback? onPressed,
+  }) {
+    return PressSurface(
+      key: key,
+      fill: selected ? colors.primaryContainer : colors.surfaceContainerHigh,
+      shape: AppShape.full,
+      onPressed: onPressed,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 15, color: selected ? colors.onPrimaryContainer : colors.onSurfaceVariant),
+              const SizedBox(width: 4),
+            ],
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? colors.onPrimaryContainer : colors.onSurface,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget scenes() => HorizontalEdgeFade(
         fadeExtent: 12,
@@ -325,16 +382,15 @@ class _WorkbenchState extends State<PlayerLayoutWorkbench> with WidgetsBindingOb
           child: Row(children: [
             for (final host in PlayerHost.values)
               Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: ChoiceChip(
-                      key: ValueKey('player-layout-scene-${host.name}'),
-                      showCheckmark: false,
-                      padding: EdgeInsets.zero,
-                      labelPadding: const EdgeInsets.symmetric(horizontal: 10),
-                      selected: host == editor.host,
-                      label: Text(playerLayoutHostTitle(host)),
-                      avatar: editor.draft.isScoped(host) ? const Icon(Icons.tune, size: 14) : null,
-                      onSelected: (_) => update(() => editor.host = host))),
+                padding: const EdgeInsets.only(right: 6),
+                child: _layoutPill(
+                  key: ValueKey('player-layout-scene-${host.name}'),
+                  label: playerLayoutHostTitle(host),
+                  selected: host == editor.host,
+                  icon: editor.draft.isScoped(host) ? AppIcons.tune : null,
+                  onPressed: () => update(() => editor.host = host),
+                ),
+              ),
           ]),
         ),
       );
@@ -349,33 +405,34 @@ class _WorkbenchState extends State<PlayerLayoutWorkbench> with WidgetsBindingOb
       Row(children: [
         Expanded(
             child: Text(playerActionTitle(id),
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium)),
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyle.headline.of(context))),
         IconButton(
             tooltip: '左移',
             onPressed: canMove && i > 0 ? () => place(id, slot, index: i - 1) : null,
-            icon: const Icon(Icons.arrow_back)),
+            icon: const Icon(AppIcons.arrowBack, size: 20)),
         IconButton(
             tooltip: '右移',
             onPressed: canMove && i < ids.length - 1 && ids[i + 1] != PlayerActionId.more
                 ? () => place(id, slot, index: i + 1)
                 : null,
-            icon: const Icon(Icons.arrow_forward)),
+            icon: const Icon(AppIcons.arrowForward, size: 20)),
         IconButton(
             key: ValueKey('player-layout-remove-${slot.name}-${id.name}'),
             tooltip: '移除',
             onPressed: () => remove(id),
-            icon: Icon(Icons.delete_outline, color: colors.error)),
+            icon: Icon(AppIcons.deleteOutline, color: colors.error, size: 20)),
       ]),
-      Wrap(spacing: 4, children: [
+      const SizedBox(height: 6),
+      Wrap(spacing: 6, runSpacing: 6, children: [
         for (final dest in PlayerLayoutSlot.values)
           if (playerLayoutCanPlace(editor.host, dest, id))
-            ChoiceChip(
-                label: Text(playerLayoutSlotTitle(dest)),
-                selected: dest == slot,
-                showCheckmark: false,
-                onSelected: (_) {
-                  if (slot != dest) place(id, dest);
-                }),
+            _layoutPill(
+              label: playerLayoutSlotTitle(dest),
+              selected: dest == slot,
+              onPressed: () {
+                if (slot != dest) place(id, dest);
+              },
+            ),
       ]),
     ]);
   }
@@ -383,10 +440,11 @@ class _WorkbenchState extends State<PlayerLayoutWorkbench> with WidgetsBindingOb
   Widget paletteItem(PlayerActionId id, {bool placed = false}) {
     final slot = focused ?? playerLayoutRecommendedSlot(editor.host, id);
     final allowed = playerLayoutCanPlace(editor.host, slot, id);
-    final button = ActionChip(
+    final button = _layoutPill(
       key: ValueKey('player-layout-${placed ? "placed" : "palette"}-${id.name}'),
-      avatar: Icon(playerActionIcon(id), size: 18),
-      label: Text(playerActionTitle(id), maxLines: 1, overflow: TextOverflow.ellipsis),
+      label: playerActionTitle(id),
+      selected: placed && selected == id,
+      icon: playerActionIcon(id),
       onPressed: placed
           ? () => select(id, editor.slotOf(id)!)
           : allowed
@@ -399,92 +457,107 @@ class _WorkbenchState extends State<PlayerLayoutWorkbench> with WidgetsBindingOb
   Widget panel({bool header = false, bool foldable = false}) {
     final placed = editor.layout.values.expand((v) => v).where(editor.available.contains).toList();
     final palette = editor.available.where((id) => !placed.contains(id));
-    return Material(
+    return ClipRRect(
         key: const ValueKey('player-layout-palette-return'),
-        color: colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(16),
-        clipBehavior: Clip.antiAlias,
-        child: Column(children: [
-          if (header) toolbar(foldable: foldable),
-          if (dragging && draggingPlaced)
-            DragTarget<PlayerActionId>(
-                onWillAcceptWithDetails: (d) => placed.contains(d.data),
-                onAcceptWithDetails: (d) => remove(d.data),
-                builder: (_, items, __) => Container(
-                    key: const ValueKey('player-layout-trash'),
-                    alignment: Alignment.center,
-                    height: 32,
-                    color: items.isEmpty ? colors.surfaceContainerHigh : colors.errorContainer,
-                    child: const Text('拖到这里移除'))),
-          Expanded(
-              child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(
-                    0,
-                    6,
-                    0,
-                    BottomPadding.of(context, minimum: 16),
-                  ),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    if (error != null)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Text(error!, style: TextStyle(color: colors.error)),
+        child: ColoredBox(
+            color: colors.surfaceContainerLow,
+            child: Column(children: [
+              if (header) toolbar(foldable: foldable),
+              if (dragging && draggingPlaced)
+                DragTarget<PlayerActionId>(
+                    onWillAcceptWithDetails: (d) => placed.contains(d.data),
+                    onAcceptWithDetails: (d) => remove(d.data),
+                    builder: (_, items, __) => Container(
+                        key: const ValueKey('player-layout-trash'),
+                        alignment: Alignment.center,
+                        height: 32,
+                        color: items.isEmpty ? colors.surfaceContainerHigh : colors.errorContainer,
+                        child: const Text('拖到这里移除'))),
+              Expanded(
+                  child: SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(
+                        0,
+                        6,
+                        0,
+                        BottomPadding.of(context, minimum: 16),
                       ),
-                    scenes(),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
-                          Text(editor.scoped ? '仅此场景' : '通用布局', style: Theme.of(context).textTheme.labelLarge),
-                          TextButton(
-                              key: const ValueKey('player-layout-scope'),
-                              onPressed: toggleScope,
-                              child: Text(editor.scoped ? '恢复通用布局' : '为此场景单独设置')),
-                        ]),
-                        Text(editor.scoped ? '仅影响${playerLayoutHostTitle(editor.host)}。' : '修改将同步到所有使用通用布局的场景。',
-                            style: Theme.of(context).textTheme.bodySmall),
-                        if (SystemPlaybackHud.ownsTransportControls)
+                        if (error != null)
                           Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text('系统播放 HUD 已接管播放/暂停，应用 OSD 会自动避开其控制区域。',
-                                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.primary)),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Text(error!, style: TextStyle(color: colors.error)),
                           ),
-                        const Divider(),
-                        if (selected != null && placed.contains(selected))
-                          KeyedSubtree(key: _toolsKey, child: tools(selected!))
-                        else
-                          Text(
-                              focused == null
-                                  ? '点选画面中的按钮进行调整，也可以拖动换位。'
-                                  : '添加到${playerLayoutSlotTitle(focused!)}，再点分区取消选择。',
-                              style: Theme.of(context).textTheme.bodySmall),
-                        const SizedBox(height: 12),
-                        Text('控制项素材', style: Theme.of(context).textTheme.titleMedium),
-                        if (palette.isEmpty) const Text('所有控件均已添加'),
-                        Wrap(spacing: 6, children: [for (final id in palette) paletteItem(id)]),
-                        const Divider(),
-                        Text('已添加 · 包含空间不足时收起的控件', style: Theme.of(context).textTheme.labelLarge),
-                        Wrap(spacing: 6, children: [for (final id in placed) paletteItem(id, placed: true)]),
-                        const Divider(),
-                        Wrap(children: [
-                          TextButton(
-                              key: const ValueKey('player-layout-reset'),
-                              onPressed: () => update(() => editor.reset()),
-                              child: Text(editor.scoped ? '恢复本场景默认' : '恢复通用布局默认')),
-                          TextButton(
-                              key: const ValueKey('player-layout-reset-all'),
-                              onPressed: editor.draft.isEmpty ? null : () => update(() => editor.reset(all: true)),
-                              child: const Text('全部恢复默认')),
-                        ]),
-                      ]),
-                    ),
-                  ]))),
-        ]));
+                        scenes(),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+                              Text(editor.scoped ? '仅此场景' : '通用布局',
+                                  style: AppTextStyle.subheadline.of(context, emphasized: true)),
+                              TextButton(
+                                  key: const ValueKey('player-layout-scope'),
+                                  onPressed: toggleScope,
+                                  child: Text(editor.scoped ? '恢复通用布局' : '为此场景单独设置')),
+                            ]),
+                            Text(editor.scoped ? '仅影响${playerLayoutHostTitle(editor.host)}。' : '修改将同步到所有使用通用布局的场景。',
+                                style: AppTextStyle.footnote.of(context)),
+                            if (SystemPlaybackHud.ownsTransportControls)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text('系统播放 HUD 已接管播放/暂停，应用 OSD 会自动避开其控制区域。',
+                                    style: AppTextStyle.footnote.of(context).copyWith(color: colors.primary)),
+                              ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              child: Container(height: 0.5, color: colors.outlineVariant),
+                            ),
+                            if (selected != null && placed.contains(selected))
+                              KeyedSubtree(key: _toolsKey, child: tools(selected!))
+                            else
+                              Text(
+                                  focused == null
+                                      ? '点选画面中的按钮进行调整，也可以拖动换位。'
+                                      : '添加到${playerLayoutSlotTitle(focused!)}，再点分区取消选择。',
+                                  style: AppTextStyle.footnote.of(context)),
+                            const SizedBox(height: 12),
+                            Text('控制项素材', style: AppTextStyle.headline.of(context)),
+                            const SizedBox(height: 6),
+                            if (palette.isEmpty) const Text('所有控件均已添加'),
+                            Wrap(spacing: 6, runSpacing: 6, children: [for (final id in palette) paletteItem(id)]),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              child: Container(height: 0.5, color: colors.outlineVariant),
+                            ),
+                            Text('已添加 · 包含空间不足时收起的控件', style: AppTextStyle.subheadline.of(context, emphasized: true)),
+                            const SizedBox(height: 6),
+                            Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [for (final id in placed) paletteItem(id, placed: true)]),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              child: Container(height: 0.5, color: colors.outlineVariant),
+                            ),
+                            Wrap(spacing: 8, children: [
+                              TextButton(
+                                  key: const ValueKey('player-layout-reset'),
+                                  onPressed: () => update(() => editor.reset()),
+                                  child: Text(editor.scoped ? '恢复本场景默认' : '恢复通用布局默认')),
+                              TextButton(
+                                  key: const ValueKey('player-layout-reset-all'),
+                                  onPressed: editor.draft.isEmpty ? null : () => update(() => editor.reset(all: true)),
+                                  child: const Text('全部恢复默认')),
+                            ]),
+                          ]),
+                        ),
+                      ]))),
+            ])));
   }
 
   Widget simulated() {
     final EdgeInsets safe = MediaQuery.paddingOf(context);
-    return Material(
+    return ColoredBox(
       color: colors.surface,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
@@ -546,16 +619,22 @@ class _WorkbenchState extends State<PlayerLayoutWorkbench> with WidgetsBindingOb
     final overlaps = side ? horizontal < width : vertical < height;
     final reveal = dragging && overlaps && !draggingPlaced;
     return Stack(children: [
-      Positioned.fill(child: IgnorePointer(child: ColoredBox(color: Colors.black.withValues(alpha: .16)))),
+      Positioned.fill(child: IgnorePointer(child: ColoredBox(color: AppPalette.black.withValues(alpha: .16)))),
       Positioned.fromRect(rect: rect, child: canvas(playing: true)),
       if (collapsed)
         Positioned(
             right: safe.right + 8,
             top: math.max(safe.top, rect.center.dy - 22),
-            child: FilledButton.icon(
+            child: FilledButton(
                 onPressed: () => setState(() => collapsed = false),
-                icon: const Icon(Icons.tune),
-                label: const Text('编辑')))
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(AppIcons.tune, size: 16),
+                    SizedBox(width: 4),
+                    Text('编辑'),
+                  ],
+                )))
       else
         Positioned(
             left: side && leftSpace >= width ? safe.left : null,

@@ -1,8 +1,12 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
+import 'package:simple_live_app/widgets/prism_page_scaffold.dart';
 import 'package:simple_live_app/widgets/settings/settings_action.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
 import 'package:simple_live_app/widgets/settings/settings_switch.dart';
@@ -12,10 +16,8 @@ class AutoExitSettingsPage extends GetView<AppSettingsController> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text("定时关闭设置"),
-      ),
+    return PrismPageScaffold(
+      title: "定时关闭设置",
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
@@ -64,26 +66,66 @@ class AutoExitSettingsPage extends GetView<AppSettingsController> {
   }
 
   void setTimer(BuildContext context) async {
-    var value = await showTimePicker(
+    final current = controller.autoExitDuration.value;
+    final hourCtrl = TextEditingController(text: (current ~/ 60).toString());
+    final minCtrl = TextEditingController(text: (current % 60).toString());
+    final result = await showFloatingDialog<Duration>(
       context: context,
-      initialTime: TimeOfDay(
-        hour: controller.autoExitDuration.value ~/ 60,
-        minute: controller.autoExitDuration.value % 60,
-      ),
-      initialEntryMode: TimePickerEntryMode.inputOnly,
-      builder: (_, child) {
-        return MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            alwaysUse24HourFormat: true,
+      child: Builder(
+        builder: (dialogContext) => AlertDialog(
+          title: "自动关闭时间",
+          hasFields: true,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text("取消"),
+            ),
+            TextButton(
+              onPressed: () {
+                final h = int.tryParse(hourCtrl.text.trim()) ?? 0;
+                final m = int.tryParse(minCtrl.text.trim()) ?? 0;
+                if (h < 0 || m < 0 || m > 59 || (h == 0 && m == 0)) {
+                  AppOverlay.showToast("请输入有效的小时和分钟（分钟 0–59）");
+                  return;
+                }
+                Navigator.of(dialogContext).pop(Duration(hours: h, minutes: m));
+              },
+              child: const Text("确定"),
+            ),
+          ],
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: hourCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(hintText: "小时"),
+                ),
+              ),
+              AppStyle.hGap8,
+              const Text("小时"),
+              AppStyle.hGap12,
+              Expanded(
+                child: TextField(
+                  controller: minCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(hintText: "分钟"),
+                ),
+              ),
+              AppStyle.hGap8,
+              const Text("分钟"),
+            ],
           ),
-          child: child!,
-        );
-      },
+        ),
+      ),
     );
-    if (value == null || (value.hour == 0 && value.minute == 0)) {
+    hourCtrl.dispose();
+    minCtrl.dispose();
+    if (result == null || result.inMinutes <= 0) {
       return;
     }
-    var duration = Duration(hours: value.hour, minutes: value.minute);
-    controller.setAutoExitDuration(duration.inMinutes);
+    controller.setAutoExitDuration(result.inMinutes);
   }
 }

@@ -2,15 +2,16 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get_core/src/get_main.dart';
 import 'package:get/get_instance/src/extension_instance.dart';
 import 'package:get/get_rx/src/rx_types/rx_types.dart';
 import 'package:get/get_state_manager/src/simple/get_controllers.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/models/font_model.dart';
 import 'package:simple_live_app/requests/http_client.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
@@ -20,6 +21,8 @@ class AppStyleSettingController extends GetxController {
 
   var isDynamic = false.obs;
   var styleColor = 0xff3498db.obs;
+  var colorStyle = ColorStyle.soft.obs;
+  var liquidGlassLevel = LiquidGlassLevel.defaultLevel.obs;
   Rx<String?> curFontName = Rx<String?>(null);
   Rx<FontModel?> curFontModel = Rx<FontModel?>(null);
   final RxList<FontModel> fontList = <FontModel>[].obs;
@@ -28,8 +31,11 @@ class AppStyleSettingController extends GetxController {
 
   Future<void> init() async {
     styleColor.value = LocalStorageService.instance.getValue(LocalStorageService.kStyleColor, 0xff3498db);
-
     isDynamic.value = LocalStorageService.instance.getValue(LocalStorageService.kIsDynamic, false);
+    final rawStyle = LocalStorageService.instance.getNullValue<int>(LocalStorageService.kColorStyle, null);
+    colorStyle.value = ColorStyleExt.fromStorage(rawStyle);
+    final rawGlass = LocalStorageService.instance.getNullValue<int>(LocalStorageService.kLiquidGlassQuality, null);
+    liquidGlassLevel.value = LiquidGlassLevel.fromStorage(rawGlass);
     await fetchFonts();
     await userFontInit();
   }
@@ -45,7 +51,7 @@ class AppStyleSettingController extends GetxController {
       if (download == false) {
         fontState.value = DownloadState.notDownloaded;
       }
-      SmartDialog.showToast("已删除${curFontModel.value!.name}字体");
+      AppOverlay.showToast("已删除${curFontModel.value!.name}字体");
       Log.d('目录${fontDir.path}已清空并重新创建');
     } catch (e, s) {
       Log.e('操作失败: $e', s);
@@ -60,13 +66,13 @@ class AppStyleSettingController extends GetxController {
       curFontName.value = null;
       LocalStorageService.instance.removeValue(LocalStorageService.kCustomFont);
     }
-    SmartDialog.showToast("已重置为默认字体！");
+    AppOverlay.showToast("已重置为默认字体！");
   }
 
   void changeFontFamily() {
     curFontName.value = curFontModel.value?.id;
     LocalStorageService.instance.setValue(LocalStorageService.kCustomFont, curFontName.value);
-    SmartDialog.showToast("已设置全局字体为${curFontModel.value?.name}");
+    AppOverlay.showToast("已设置全局字体为${curFontModel.value?.name}");
   }
 
   Future<void> onFontSelected(FontModel fontModel) async {
@@ -111,7 +117,7 @@ class AppStyleSettingController extends GetxController {
             if (retryCount >= maxRetries) {
               Log.e("Failed to download font file after $maxRetries attempts: $filePath\n$e", s);
               fontState.value = DownloadState.notDownloaded;
-              SmartDialog.showToast("下载失败，请检查网络后重试");
+              AppOverlay.showToast("下载失败，请检查网络后重试");
             }
             Log.w("Download failed, retrying ($retryCount/$maxRetries): $fileName");
             await Future.delayed(const Duration(seconds: 1));
@@ -189,6 +195,19 @@ class AppStyleSettingController extends GetxController {
   void setIsDynamic(bool e) {
     isDynamic.value = e;
     LocalStorageService.instance.setValue(LocalStorageService.kIsDynamic, e);
+  }
+
+  void setColorStyle(ColorStyle style) {
+    colorStyle.value = style;
+    LocalStorageService.instance.setValue(LocalStorageService.kColorStyle, style.index);
+  }
+
+  void setLiquidGlassLevel(LiquidGlassLevel level) {
+    liquidGlassLevel.value = level;
+    LocalStorageService.instance.setValue(
+      LocalStorageService.kLiquidGlassQuality,
+      level.storageValue,
+    );
   }
 
   void setTheme(int i) {

@@ -1,34 +1,35 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:qr_code_scanner_plus/qr_code_scanner_plus.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/modules/sync/local_sync/scan_qr/sync_scan_qr_controller.dart';
+import 'package:simple_live_app/widgets/prism_page_scaffold.dart';
 
 class SyncScanQRPage extends GetView<SyncScanQRControlelr> {
   const SyncScanQRPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('扫描二维码'),
-        actions: [
-          IconButton(
-            tooltip: "闪光灯",
-            onPressed: () {
-              controller.qrController?.toggleFlash();
-            },
-            icon: const Icon(Icons.flash_on),
-          ),
-          // 反转摄像头
-          IconButton(
-            tooltip: "切换摄像头",
-            onPressed: () {
-              controller.qrController?.flipCamera();
-            },
-            icon: const Icon(Icons.flip_camera_android),
-          ),
-        ],
-      ),
+    return PrismPageScaffold(
+      title: '扫描二维码',
+      actions: [
+        IconButton(
+          tooltip: "闪光灯",
+          onPressed: () {
+            controller.qrController?.toggleFlash();
+          },
+          icon: const Icon(AppIcons.flashOn, size: 20),
+        ),
+        IconButton(
+          tooltip: "切换摄像头",
+          onPressed: () {
+            controller.qrController?.flipCamera();
+          },
+          icon: const Icon(AppIcons.flipCameraAndroid, size: 20),
+        ),
+      ],
       body: Stack(
         children: [
           QRView(
@@ -79,7 +80,7 @@ class _ScanRectangleState extends State<ScanRectangle> with SingleTickerProvider
         width: 240,
         decoration: BoxDecoration(
           border: Border.all(
-            color: Colors.grey.withAlpha(50),
+            color: AppPalette.grey.withAlpha(50),
             width: 2,
           ),
         ),
@@ -92,7 +93,7 @@ class _ScanRectangleState extends State<ScanRectangle> with SingleTickerProvider
               border: Border(
                 top: BorderSide(
                   width: 2,
-                  color: Colors.green,
+                  color: AppPalette.green,
                 ),
               ),
             ),

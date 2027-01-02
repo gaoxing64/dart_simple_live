@@ -1,10 +1,12 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/modules/mine/parse/parse_controller.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
+import 'package:simple_live_app/widgets/prism_page_scaffold.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
 
 class ParsePage extends GetView<ParseController> {
@@ -12,11 +14,9 @@ class ParsePage extends GetView<ParseController> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text("链接解析"),
-      ),
+    final scheme = context.colorScheme;
+    return PrismPageScaffold(
+      title: '链接解析',
       body: ListView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: EdgeInsets.fromLTRB(
@@ -26,53 +26,51 @@ class ParsePage extends GetView<ParseController> {
           BottomPadding.of(context, minimum: 20),
         ),
         children: [
-          _buildExpandCard(
+          _buildInputCard(
             context: context,
-            title: "直播间跳转",
+            title: '直播间跳转',
             icon: Remix.play_circle_line,
             controller: controller.roomJumpToController,
-            buttonLabel: "链接跳转",
+            buttonLabel: '链接跳转',
             buttonIcon: Remix.play_circle_line,
             primary: true,
             onSubmit: controller.jumpToRoom,
           ),
           AppStyle.vGap12,
-          _buildExpandCard(
+          _buildInputCard(
             context: context,
-            title: "获取直链",
+            title: '获取直链',
             icon: Remix.link,
             controller: controller.getUrlController,
-            buttonLabel: "获取直链",
+            buttonLabel: '获取直链',
             buttonIcon: Remix.link,
             primary: false,
             onSubmit: controller.getPlayUrl,
           ),
           AppStyle.vGap16,
-          Container(
-            padding: AppStyle.edgeInsetsA16,
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerLow,
-              borderRadius: M3EShape.radiusLargeIncreased,
-              border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.45)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(Remix.information_line, size: 18, color: scheme.primary),
-                    AppStyle.hGap8,
-                    Text(
-                      "支持的链接格式",
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            color: scheme.onSurface,
-                          ),
-                    ),
-                  ],
-                ),
-                AppStyle.vGap8,
-                SelectableText(
-                  '''哔哩哔哩：
+          SettingsCard(
+            child: Padding(
+              padding: AppStyle.edgeInsetsA16,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Remix.information_line,
+                        size: 18,
+                        color: scheme.primary,
+                      ),
+                      AppStyle.hGap8,
+                      Text(
+                        '支持的链接格式',
+                        style: AppTextStyle.subheadline.of(context, emphasized: true).copyWith(color: scheme.onSurface),
+                      ),
+                    ],
+                  ),
+                  AppStyle.vGap8,
+                  SelectableText(
+                    '''哔哩哔哩：
 https://live.bilibili.com/xxxxx
 https://b23.tv/xxxxx
 虎牙直播：
@@ -85,12 +83,13 @@ https://live.douyin.com/xxxxx
 https://webcast.amemv.com/douyin/webcast/reflow/xxxxx
 Twitch：
 https://www.twitch.tv/xxxxx''',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                        height: 1.55,
-                      ),
-                ),
-              ],
+                    style: AppTextStyle.caption1.of(context).copyWith(
+                          color: scheme.onSurfaceVariant,
+                          height: 1.55,
+                        ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -98,7 +97,7 @@ https://www.twitch.tv/xxxxx''',
     );
   }
 
-  Widget _buildExpandCard({
+  Widget _buildInputCard({
     required BuildContext context,
     required String title,
     required IconData icon,
@@ -108,21 +107,24 @@ https://www.twitch.tv/xxxxx''',
     required bool primary,
     required ValueChanged<String> onSubmit,
   }) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     return SettingsCard(
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          leading: Icon(icon, color: scheme.primary),
-          title: Text(
-            title,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-          ),
-          childrenPadding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-          initiallyExpanded: true,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Row(
+              children: [
+                Icon(icon, color: scheme.primary, size: 20),
+                AppStyle.hGap8,
+                Text(
+                  title,
+                  style: AppTextStyle.headline.of(context),
+                ),
+              ],
+            ),
+            AppStyle.vGap12,
             TextField(
               minLines: 2,
               maxLines: 3,
@@ -130,8 +132,22 @@ https://www.twitch.tv/xxxxx''',
               autocorrect: false,
               autofillHints: const [AutofillHints.url],
               textInputAction: TextInputAction.go,
-              decoration: const InputDecoration(
-                hintText: "输入或粘贴哔哩哔哩直播/虎牙直播/斗鱼直播/抖音直播/Twitch的链接",
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: scheme.surfaceContainerHighest,
+                hintText: '输入或粘贴哔哩哔哩直播/虎牙直播/斗鱼直播/抖音直播/Twitch的链接',
+                border: const AppInputBorder(
+                  borderSide: BorderSide.none,
+                  borderRadius: AppRadius.md,
+                ),
+                enabledBorder: const AppInputBorder(
+                  borderSide: BorderSide.none,
+                  borderRadius: AppRadius.md,
+                ),
+                focusedBorder: AppInputBorder(
+                  borderSide: BorderSide(color: scheme.primary, width: 1.5),
+                  borderRadius: AppRadius.md,
+                ),
               ),
               onSubmitted: onSubmit,
             ),
@@ -147,7 +163,7 @@ https://www.twitch.tv/xxxxx''',
                       icon: Icon(buttonIcon, size: 18),
                       label: Text(buttonLabel),
                     )
-                  : FilledButton.tonalIcon(
+                  : OutlinedButton.icon(
                       onPressed: () {
                         FocusManager.instance.primaryFocus?.unfocus();
                         onSubmit(controller.text);

@@ -1,13 +1,16 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/sync/remote_sync/room/remote_sync_room_controller.dart';
 import 'package:simple_live_app/services/signalr_service.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
-import 'package:simple_live_app/widgets/m3e_loading_indicator.dart';
+import 'package:simple_live_app/widgets/prism_page_scaffold.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
 import 'package:simple_live_app/widgets/settings/settings_section_header.dart';
 
@@ -16,78 +19,71 @@ class RemoteSyncRoomPage extends GetView<RemoteSyncRoomController> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text("数据同步"),
-        actions: [
-          Padding(
-            padding: AppStyle.edgeInsetsH12,
-            child: StreamBuilder<SignalRConnectionState>(
-              stream: controller.signalR.stateStream,
-              builder: (context, snapshot) {
-                if (snapshot.hasData) {
-                  switch (snapshot.data) {
-                    case SignalRConnectionState.connected:
-                      return Row(
-                        children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: const BoxDecoration(
-                              color: Colors.green,
-                              shape: BoxShape.circle,
-                            ),
+    final scheme = context.colorScheme;
+    return PrismPageScaffold(
+      title: "数据同步",
+      actions: [
+        Padding(
+          padding: AppStyle.edgeInsetsH12,
+          child: StreamBuilder<SignalRConnectionState>(
+            stream: controller.signalR.stateStream,
+            builder: (context, snapshot) {
+              if (snapshot.hasData) {
+                switch (snapshot.data) {
+                  case SignalRConnectionState.connected:
+                    return Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: AppPalette.green,
+                            shape: BoxShape.circle,
                           ),
-                          AppStyle.hGap8,
-                          const Text(
-                            '已连接',
-                            style: TextStyle(
-                              fontSize: 14,
-                            ),
+                        ),
+                        AppStyle.hGap8,
+                        const Text(
+                          '已连接',
+                          style: TextStyle(fontSize: 14),
+                        ),
+                      ],
+                    );
+                  case SignalRConnectionState.disconnected:
+                    return Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: AppPalette.red,
+                            shape: BoxShape.circle,
                           ),
-                        ],
-                      );
-                    case SignalRConnectionState.disconnected:
-                      return Row(
-                        children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: const BoxDecoration(
-                              color: Colors.red,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          AppStyle.hGap8,
-                          const Text(
-                            '断开连接',
-                            style: TextStyle(
-                              fontSize: 14,
-                            ),
-                          ),
-                        ],
-                      );
-                    default:
-                      return const Row(
-                        children: [
-                          M3ELoadingIndicator(size: 18),
-                          AppStyle.hGap4,
-                          Text(
-                            '连接中',
-                            style: TextStyle(
-                              fontSize: 14,
-                            ),
-                          ),
-                        ],
-                      );
-                  }
+                        ),
+                        AppStyle.hGap8,
+                        const Text(
+                          '断开连接',
+                          style: TextStyle(fontSize: 14),
+                        ),
+                      ],
+                    );
+                  default:
+                    return const Row(
+                      children: [
+                        ActivityIndicator(size: 16),
+                        AppStyle.hGap4,
+                        Text(
+                          '连接中',
+                          style: TextStyle(fontSize: 14),
+                        ),
+                      ],
+                    );
                 }
-                return const SizedBox();
-              },
-            ),
+              }
+              return const SizedBox();
+            },
           ),
-        ],
-      ),
+        ),
+      ],
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
@@ -100,14 +96,14 @@ class RemoteSyncRoomPage extends GetView<RemoteSyncRoomController> {
             margin: const EdgeInsets.only(bottom: 8),
             padding: AppStyle.edgeInsetsA12,
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.tertiaryContainer.withValues(alpha: 0.55),
-              borderRadius: M3EShape.radiusLarge,
+              color: scheme.tertiaryContainer.withValues(alpha: 0.55),
+              borderRadius: BorderRadius.circular(AppCorner.md),
             ),
             child: Text(
               "提示：远程房间同步经由第三方中转服务器传输，未启用端到端加密，仅建议同步关注、历史与屏蔽词等非账号数据。",
               style: TextStyle(
                 fontSize: 12,
-                color: Theme.of(context).colorScheme.onTertiaryContainer,
+                color: scheme.onTertiaryContainer,
                 height: 1.4,
               ),
             ),
@@ -115,8 +111,7 @@ class RemoteSyncRoomPage extends GetView<RemoteSyncRoomController> {
           Visibility(
             visible: controller.roomId.isEmpty,
             child: SettingsCard(
-              child: ListTile(
-                visualDensity: VisualDensity.compact,
+              child: ListRow(
                 leading: const Icon(Remix.timer_line),
                 title: Obx(
                   () => Text(
@@ -130,11 +125,11 @@ class RemoteSyncRoomPage extends GetView<RemoteSyncRoomController> {
           const SettingsSectionHeader("房间号"),
           SettingsCard(
             child: Obx(
-              () => ListTile(
-                contentPadding: AppStyle.edgeInsetsL12,
+              () => ListRow(
+                padding: AppStyle.edgeInsetsL12.copyWith(top: 10, bottom: 10),
                 title: SelectableText(
                   controller.currentRoomId.value,
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: AppTextStyle.title2.of(context),
                 ),
                 trailing: Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
@@ -142,20 +137,14 @@ class RemoteSyncRoomPage extends GetView<RemoteSyncRoomController> {
                   children: [
                     IconButton(
                       tooltip: "复制房间号",
-                      icon: const Icon(
-                        Icons.copy,
-                        size: 20,
-                      ),
+                      icon: const Icon(AppIcons.copy, size: 20),
                       onPressed: () {
                         Utils.copyToClipboard(controller.currentRoomId.value);
                       },
                     ),
                     IconButton(
                       tooltip: "显示二维码",
-                      icon: const Icon(
-                        Icons.qr_code,
-                        size: 20,
-                      ),
+                      icon: const Icon(AppIcons.qrCode, size: 20),
                       onPressed: () {
                         controller.showQRInfo();
                       },
@@ -171,31 +160,37 @@ class RemoteSyncRoomPage extends GetView<RemoteSyncRoomController> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                ListTile(
-                  leading: const Icon(Remix.heart_line),
-                  title: const Text("发送关注列表"),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    controller.syncFollow();
-                  },
+                PressSurface(
+                  fill: AppPalette.transparent,
+                  shape: AppShape.none,
+                  onPressed: controller.syncFollow,
+                  child: const ListRow(
+                    leading: Icon(Remix.heart_line),
+                    title: Text("发送关注列表"),
+                    trailing: GlyphIcon(Glyphs.chevronForward, size: 16),
+                  ),
                 ),
                 AppStyle.divider,
-                ListTile(
-                  leading: const Icon(Icons.history),
-                  title: const Text("发送观看记录"),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    controller.syncHistory();
-                  },
+                PressSurface(
+                  fill: AppPalette.transparent,
+                  shape: AppShape.none,
+                  onPressed: controller.syncHistory,
+                  child: const ListRow(
+                    leading: Icon(AppIcons.history),
+                    title: Text("发送观看记录"),
+                    trailing: GlyphIcon(Glyphs.chevronForward, size: 16),
+                  ),
                 ),
                 AppStyle.divider,
-                ListTile(
-                  leading: const Icon(Remix.shield_keyhole_line),
-                  title: const Text("发送弹幕屏蔽词"),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    controller.syncBlockedWord();
-                  },
+                PressSurface(
+                  fill: AppPalette.transparent,
+                  shape: AppShape.none,
+                  onPressed: controller.syncBlockedWord,
+                  child: const ListRow(
+                    leading: Icon(Remix.shield_keyhole_line),
+                    title: Text("发送弹幕屏蔽词"),
+                    trailing: GlyphIcon(Glyphs.chevronForward, size: 16),
+                  ),
                 ),
               ],
             ),
@@ -211,8 +206,7 @@ class RemoteSyncRoomPage extends GetView<RemoteSyncRoomController> {
                 physics: const NeverScrollableScrollPhysics(),
                 itemBuilder: (BuildContext context, int index) {
                   var user = controller.roomUsers[index];
-                  return ListTile(
-                    visualDensity: VisualDensity.compact,
+                  return ListRow(
                     leading: SizedBox(
                       width: 48,
                       height: 48,
@@ -232,13 +226,13 @@ class RemoteSyncRoomPage extends GetView<RemoteSyncRoomController> {
                                     margin: AppStyle.edgeInsetsL8,
                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                     decoration: BoxDecoration(
-                                      color: Theme.of(context).colorScheme.primaryContainer,
-                                      borderRadius: M3EShape.radiusFull,
+                                      color: scheme.primaryContainer,
+                                      borderRadius: BorderRadius.circular(AppCorner.full),
                                     ),
                                     child: Text(
                                       "创建者",
                                       style: TextStyle(
-                                        color: Theme.of(context).colorScheme.onPrimaryContainer,
+                                        color: scheme.onPrimaryContainer,
                                         fontWeight: FontWeight.w600,
                                         fontSize: 11,
                                       ),
@@ -250,12 +244,8 @@ class RemoteSyncRoomPage extends GetView<RemoteSyncRoomController> {
                       ),
                     ),
                     subtitle: Text("${user.app} - v${user.version}"),
-                    trailing: Visibility(
-                      visible: controller.signalR.hubConnection?.connectionId == user.connectionId,
-                      child: const Text(
-                        "本机",
-                      ),
-                    ),
+                    trailing:
+                        controller.signalR.hubConnection?.connectionId == user.connectionId ? const Text("本机") : null,
                   );
                 },
               ),

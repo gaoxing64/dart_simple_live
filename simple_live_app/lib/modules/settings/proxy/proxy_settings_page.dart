@@ -1,14 +1,16 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/modules/settings/proxy/proxy_settings_controller.dart';
 import 'package:simple_live_app/services/proxy/proxy_models.dart';
 import 'package:simple_live_app/services/proxy/proxy_service.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
+import 'package:simple_live_app/widgets/prism_page_scaffold.dart';
 import 'package:simple_live_app/widgets/settings/m3e_segmented_group.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
 import 'package:simple_live_app/widgets/settings/settings_menu.dart';
@@ -37,269 +39,296 @@ class _ProxySettingsPageState extends State<ProxySettingsPage> {
 
     return PrimaryScrollController(
       controller: _scrollController,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('网络代理'),
-        ),
-        body: Scrollbar(
+      child: PrismPageScaffold(
+        title: '网络代理',
+        body: ListView(
           controller: _scrollController,
-          child: ListView(
-            controller: _scrollController,
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: EdgeInsets.fromLTRB(
-              16,
-              12,
-              16,
-              BottomPadding.of(context, minimum: 24),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: EdgeInsets.fromLTRB(
+            16,
+            12,
+            16,
+            BottomPadding.of(context, minimum: 24),
+          ),
+          children: [
+            Obx(
+              () => _StatusBanner(
+                status: proxyService.effectiveStatus.value,
+                isRefreshing: proxyService.isRefreshing.value,
+                onRedetect: controller.redetectSystemProxy,
+              ),
             ),
-            children: [
-              Obx(
-                () => _StatusBanner(
-                  status: proxyService.effectiveStatus.value,
-                  isRefreshing: proxyService.isRefreshing.value,
-                  onRedetect: controller.redetectSystemProxy,
-                ),
-              ),
-              const SettingsSectionHeader('代理模式', topPadding: 20),
-              M3ESegmentedGroup(
-                children: [
-                  Obx(
-                    () => SettingsMenu<int>(
-                      title: '代理模式',
-                      subtitle: '覆盖接口、封面、弹幕与视频流；国内外分流请使用代理软件规则组',
-                      value: controller.selectedMode.value,
-                      valueMap: {
-                        ProxyMode.off.storageValue: ProxyMode.off.label,
-                        ProxyMode.system.storageValue: ProxyMode.system.label,
-                        ProxyMode.custom.storageValue: ProxyMode.custom.label,
-                      },
-                      onChanged: (value) => controller.setMode(value),
-                    ),
+            const SettingsSectionHeader('代理模式', topPadding: 20),
+            M3ESegmentedGroup(
+              children: [
+                Obx(
+                  () => SettingsMenu<int>(
+                    title: '代理模式',
+                    subtitle: '覆盖接口、封面、弹幕与视频流；国内外分流请使用代理软件规则组',
+                    value: controller.selectedMode.value,
+                    valueMap: {
+                      ProxyMode.off.storageValue: ProxyMode.off.label,
+                      ProxyMode.system.storageValue: ProxyMode.system.label,
+                      ProxyMode.custom.storageValue: ProxyMode.custom.label,
+                    },
+                    onChanged: (value) => controller.setMode(value),
                   ),
-                ],
-              ),
-              Obx(() {
-                if (controller.selectedMode.value != ProxyMode.custom.storageValue) {
-                  return const SizedBox.shrink();
-                }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SettingsSectionHeader('自定义代理', topPadding: 20),
-                    SettingsCard(
-                      child: Padding(
-                        padding: AppStyle.edgeInsetsA16,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Obx(
-                              () => SettingsMenu<int>(
-                                title: '协议',
-                                value: controller.selectedProtocol.value,
-                                valueMap: {
-                                  ProxyProtocol.http.storageValue: ProxyProtocol.http.label,
-                                  ProxyProtocol.socks5.storageValue: ProxyProtocol.socks5.label,
-                                },
-                                onChanged: controller.setProtocol,
-                              ),
+                ),
+              ],
+            ),
+            Obx(() {
+              if (controller.selectedMode.value != ProxyMode.custom.storageValue) {
+                return const SizedBox.shrink();
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SettingsSectionHeader('自定义代理', topPadding: 20),
+                  SettingsCard(
+                    child: Padding(
+                      padding: AppStyle.edgeInsetsA16,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Obx(
+                            () => SettingsMenu<int>(
+                              title: '协议',
+                              value: controller.selectedProtocol.value,
+                              valueMap: {
+                                ProxyProtocol.http.storageValue: ProxyProtocol.http.label,
+                                ProxyProtocol.socks5.storageValue: ProxyProtocol.socks5.label,
+                              },
+                              onChanged: controller.setProtocol,
                             ),
-                            AppStyle.divider,
-                            AppStyle.vGap12,
-                            Obx(
-                              () => TextField(
-                                controller: controller.hostController,
-                                keyboardType: TextInputType.url,
-                                autofillHints: const [AutofillHints.url],
-                                textInputAction: TextInputAction.next,
-                                autocorrect: false,
-                                decoration: InputDecoration(
-                                  labelText: '服务器地址',
-                                  hintText: '例如 127.0.0.1',
-                                  errorText: controller.hostError.value,
-                                  prefixIcon: const Icon(Remix.server_line),
-                                ),
-                              ),
-                            ),
-                            AppStyle.vGap12,
-                            Obx(
-                              () => TextField(
-                                controller: controller.portController,
-                                keyboardType: TextInputType.number,
-                                textInputAction: TextInputAction.next,
-                                autocorrect: false,
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                  LengthLimitingTextInputFormatter(5),
-                                ],
-                                decoration: InputDecoration(
-                                  labelText: '端口',
-                                  hintText: '1–65535',
-                                  errorText: controller.portError.value,
-                                  prefixIcon: const Icon(Remix.route_line),
-                                ),
-                              ),
-                            ),
-                            AppStyle.vGap12,
-                            AutofillGroup(
-                              onDisposeAction: AutofillContextAction.cancel,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  TextField(
-                                    controller: controller.usernameController,
-                                    keyboardType: TextInputType.text,
-                                    autofillHints: const [AutofillHints.username],
-                                    textInputAction: TextInputAction.next,
-                                    autocorrect: false,
-                                    decoration: const InputDecoration(
-                                      labelText: '用户名（可选）',
-                                      prefixIcon: Icon(Remix.user_3_line),
-                                    ),
+                          ),
+                          AppStyle.divider,
+                          AppStyle.vGap12,
+                          Obx(
+                            () => Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('服务器地址', style: AppTextStyle.caption1.of(context)),
+                                AppStyle.vGap4,
+                                TextField(
+                                  controller: controller.hostController,
+                                  keyboardType: TextInputType.url,
+                                  autofillHints: const [AutofillHints.url],
+                                  textInputAction: TextInputAction.next,
+                                  autocorrect: false,
+                                  decoration: InputDecoration(
+                                    hintText: '例如 127.0.0.1',
+                                    errorText: controller.hostError.value,
+                                    prefixIcon: const Icon(Remix.server_line),
                                   ),
-                                  AppStyle.vGap12,
-                                  Obx(
-                                    () => TextField(
-                                      controller: controller.passwordController,
-                                      keyboardType: TextInputType.visiblePassword,
-                                      autofillHints: const [AutofillHints.password],
-                                      textInputAction: TextInputAction.done,
-                                      autocorrect: false,
-                                      obscureText: controller.obscurePassword.value,
-                                      onSubmitted: (_) => controller.saveAndApplyCustom(),
-                                      decoration: InputDecoration(
-                                        labelText: '密码（可选）',
-                                        prefixIcon: const Icon(Remix.lock_password_line),
-                                        suffixIcon: IconButton(
-                                          tooltip: controller.obscurePassword.value ? '显示密码' : '隐藏密码',
-                                          onPressed: controller.toggleObscurePassword,
-                                          icon: Icon(
-                                            controller.obscurePassword.value ? Remix.eye_off_line : Remix.eye_line,
-                                          ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          AppStyle.vGap12,
+                          Obx(
+                            () => Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('端口', style: AppTextStyle.caption1.of(context)),
+                                AppStyle.vGap4,
+                                TextField(
+                                  controller: controller.portController,
+                                  keyboardType: TextInputType.number,
+                                  textInputAction: TextInputAction.next,
+                                  autocorrect: false,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                    LengthLimitingTextInputFormatter(5),
+                                  ],
+                                  decoration: InputDecoration(
+                                    hintText: '1–65535',
+                                    errorText: controller.portError.value,
+                                    prefixIcon: const Icon(Remix.route_line),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          AppStyle.vGap12,
+                          AutofillGroup(
+                            onDisposeAction: AutofillContextAction.cancel,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text('用户名（可选）', style: AppTextStyle.caption1.of(context)),
+                                AppStyle.vGap4,
+                                TextField(
+                                  controller: controller.usernameController,
+                                  keyboardType: TextInputType.text,
+                                  autofillHints: const [AutofillHints.username],
+                                  textInputAction: TextInputAction.next,
+                                  autocorrect: false,
+                                  decoration: const InputDecoration(
+                                    hintText: '用户名（可选）',
+                                    prefixIcon: Icon(Remix.user_3_line),
+                                  ),
+                                ),
+                                AppStyle.vGap12,
+                                Text('密码（可选）', style: AppTextStyle.caption1.of(context)),
+                                AppStyle.vGap4,
+                                Obx(
+                                  () => TextField(
+                                    controller: controller.passwordController,
+                                    keyboardType: TextInputType.visiblePassword,
+                                    autofillHints: const [AutofillHints.password],
+                                    textInputAction: TextInputAction.done,
+                                    autocorrect: false,
+                                    obscureText: controller.obscurePassword.value,
+                                    onSubmitted: (_) => controller.saveAndApplyCustom(),
+                                    decoration: InputDecoration(
+                                      hintText: '密码（可选）',
+                                      prefixIcon: const Icon(Remix.lock_password_line),
+                                      suffixIcon: IconButton(
+                                        tooltip: controller.obscurePassword.value ? '显示密码' : '隐藏密码',
+                                        onPressed: controller.toggleObscurePassword,
+                                        icon: Icon(
+                                          controller.obscurePassword.value ? Remix.eye_off_line : Remix.eye_line,
                                         ),
                                       ),
                                     ),
                                   ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          AppStyle.vGap16,
+                          Obx(
+                            () => FilledButton(
+                              onPressed: controller.isSaving.value ? null : controller.saveAndApplyCustom,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  controller.isSaving.value
+                                      ? const ActivityIndicator(size: 16)
+                                      : const Icon(Remix.check_line, size: 18),
+                                  const SizedBox(width: 6),
+                                  const Text('保存并应用'),
                                 ],
                               ),
                             ),
-                            AppStyle.vGap16,
-                            Obx(
-                              () => FilledButton.icon(
-                                onPressed: controller.isSaving.value ? null : controller.saveAndApplyCustom,
-                                icon: controller.isSaving.value
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      )
-                                    : const Icon(Remix.check_line),
-                                label: const Text('保存并应用'),
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                );
-              }),
-              Obx(() {
-                if (controller.selectedMode.value == ProxyMode.off.storageValue) {
-                  return const SizedBox.shrink();
-                }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SettingsSectionHeader('绕过规则', topPadding: 20),
-                    SettingsCard(
-                      child: Padding(
-                        padding: AppStyle.edgeInsetsA16,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              '本机回环（如本地续流中转）与局域网私网始终自动直连；国内外站点分流请直接交由代理软件的规则组处理。',
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                  ),
-                            ),
-                            AppStyle.vGap12,
-                            TextField(
-                              controller: controller.bypassController,
-                              maxLines: 3,
-                              minLines: 2,
-                              autocorrect: false,
-                              decoration: const InputDecoration(
-                                labelText: '额外直连域名或 IP（可选）',
-                                hintText: '多个规则用逗号、分号或换行分隔，例如 *.internal.test, 10.20.*',
-                                alignLabelWithHint: true,
-                              ),
-                            ),
-                            AppStyle.vGap12,
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: OutlinedButton.icon(
-                                onPressed: controller.saveBypassRules,
-                                icon: const Icon(Remix.save_line, size: 18),
-                                label: const Text('保存绕过规则'),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SettingsSectionHeader('连通性测试', topPadding: 20),
-                    SettingsCard(
-                      child: Padding(
-                        padding: AppStyle.edgeInsetsA16,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Obx(
-                              () => OutlinedButton.icon(
-                                onPressed: controller.isTesting.value ? null : controller.runConnectivityTest,
-                                icon: controller.isTesting.value
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      )
-                                    : const Icon(Remix.pulse_line),
-                                label: const Text('测试代理连通性（Twitch）'),
-                              ),
-                            ),
-                            Obx(() {
-                              final result = controller.testResult.value;
-                              if (result == null) {
-                                return const SizedBox.shrink();
-                              }
-                              return Padding(
-                                padding: const EdgeInsets.only(top: 12),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    _ProbeRow(
-                                      label: 'Dart HTTP 链路',
-                                      outcome: result.dart,
-                                    ),
-                                    AppStyle.vGap8,
-                                    _ProbeRow(
-                                      label: 'Rust livecore 链路',
-                                      outcome: result.rust,
-                                    ),
-                                  ],
+                  ),
+                ],
+              );
+            }),
+            Obx(() {
+              if (controller.selectedMode.value == ProxyMode.off.storageValue) {
+                return const SizedBox.shrink();
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SettingsSectionHeader('绕过规则', topPadding: 20),
+                  SettingsCard(
+                    child: Padding(
+                      padding: AppStyle.edgeInsetsA16,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            '本机回环（如本地续流中转）与局域网私网始终自动直连；国内外站点分流请直接交由代理软件的规则组处理。',
+                            style: AppTextStyle.footnote.of(context).copyWith(
+                                  color: context.colorScheme.onSurfaceVariant,
                                 ),
-                              );
-                            }),
-                          ],
-                        ),
+                          ),
+                          AppStyle.vGap12,
+                          Text('额外直连域名或 IP（可选）', style: AppTextStyle.caption1.of(context)),
+                          AppStyle.vGap4,
+                          TextField(
+                            controller: controller.bypassController,
+                            maxLines: 3,
+                            minLines: 2,
+                            autocorrect: false,
+                            decoration: const InputDecoration(
+                              hintText: '多个规则用逗号、分号或换行分隔，例如 *.internal.test, 10.20.*',
+                            ),
+                          ),
+                          AppStyle.vGap12,
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: controller.saveBypassRules,
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Remix.save_line, size: 18),
+                                  SizedBox(width: 6),
+                                  Text('保存绕过规则'),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                );
-              }),
-            ],
-          ),
+                  ),
+                  const SettingsSectionHeader('连通性测试', topPadding: 20),
+                  SettingsCard(
+                    child: Padding(
+                      padding: AppStyle.edgeInsetsA16,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Obx(
+                            () => TextButton(
+                              onPressed: controller.isTesting.value ? null : controller.runConnectivityTest,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  controller.isTesting.value
+                                      ? const ActivityIndicator(size: 16)
+                                      : const Icon(Remix.pulse_line, size: 18),
+                                  const SizedBox(width: 6),
+                                  const Flexible(
+                                    child: Text(
+                                      '测试代理连通性（Twitch）',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Obx(() {
+                            final result = controller.testResult.value;
+                            if (result == null) {
+                              return const SizedBox.shrink();
+                            }
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _ProbeRow(
+                                    label: 'Dart HTTP 链路',
+                                    outcome: result.dart,
+                                  ),
+                                  AppStyle.vGap8,
+                                  _ProbeRow(
+                                    label: 'Rust livecore 链路',
+                                    outcome: result.rust,
+                                  ),
+                                ],
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            }),
+          ],
         ),
       ),
     );
@@ -319,8 +348,7 @@ class _StatusBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = context.colorScheme;
     final hasPacOnly = status.mode == ProxyMode.system && !status.isProxying && status.pacUrl.isUsable;
     final bgColor = hasPacOnly || status.lastError.isUsable
         ? scheme.errorContainer.withValues(alpha: 0.65)
@@ -335,7 +363,7 @@ class _StatusBanner extends StatelessWidget {
       padding: AppStyle.edgeInsetsA16,
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: M3EShape.radiusLargeIncreased,
+        borderRadius: BorderRadius.circular(AppCorner.lg),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -351,23 +379,29 @@ class _StatusBanner extends StatelessWidget {
               Expanded(
                 child: Text(
                   status.isProxying ? '代理已生效' : '当前为直连',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: fgColor,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: AppTextStyle.subheadline.of(context, emphasized: true).copyWith(
+                        color: fgColor,
+                      ),
                 ),
               ),
               if (status.mode == ProxyMode.system)
-                TextButton.icon(
+                PressSurface(
+                  fill: AppPalette.transparent,
+                  shape: AppShape.full,
                   onPressed: isRefreshing ? null : onRedetect,
-                  icon: isRefreshing
-                      ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(Remix.refresh_line, size: 16, color: fgColor),
-                  label: Text('重新检测', style: TextStyle(color: fgColor)),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        isRefreshing
+                            ? const ActivityIndicator(size: 14)
+                            : Icon(Remix.refresh_line, size: 16, color: fgColor),
+                        const SizedBox(width: 4),
+                        Text('重新检测', style: TextStyle(color: fgColor, fontSize: 13)),
+                      ],
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -376,32 +410,32 @@ class _StatusBanner extends StatelessWidget {
             upstreamText.isUsable
                 ? upstreamText!
                 : (status.mode == ProxyMode.system ? '未检测到可用的系统 HTTP/SOCKS5 代理' : '未使用代理服务器'),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: fgColor.withValues(alpha: 0.9),
-              fontFeatures: kTabularFigures,
-            ),
+            style: AppTextStyle.subheadline.of(context).copyWith(
+                  color: fgColor.withValues(alpha: 0.9),
+                  fontFeatures: kTabularFigures,
+                ),
           ),
           if (status.usingSocks5Bridge) ...[
             AppStyle.vGap4,
             Text(
               '已自动启用本地 HTTP→SOCKS5 桥接（远程 DNS）',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: fgColor.withValues(alpha: 0.85),
-              ),
+              style: AppTextStyle.footnote.of(context).copyWith(
+                    color: fgColor.withValues(alpha: 0.85),
+                  ),
             ),
           ],
           if (hasPacOnly) ...[
             AppStyle.vGap4,
             Text(
               '检测到系统仅配置了 PAC 脚本（${status.pacUrl.orPlaceholder()}），暂不支持执行 PAC，请在代理软件开启系统代理或改为自定义代理。',
-              style: theme.textTheme.bodySmall?.copyWith(color: fgColor),
+              style: AppTextStyle.footnote.of(context).copyWith(color: fgColor),
             ),
           ],
           if (status.lastError.isUsable) ...[
             AppStyle.vGap4,
             Text(
               status.lastError!,
-              style: theme.textTheme.bodySmall?.copyWith(color: fgColor),
+              style: AppTextStyle.footnote.of(context).copyWith(color: fgColor),
             ),
           ],
         ],
@@ -421,8 +455,7 @@ class _ProbeRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = context.colorScheme;
     final color = outcome.ok ? scheme.primary : scheme.error;
     final detail = outcome.ok ? '${(outcome.latencyMs ?? 0).humanizedCount()} ms' : outcome.error.orPlaceholder('失败');
     return Row(
@@ -436,7 +469,7 @@ class _ProbeRow extends StatelessWidget {
         Expanded(
           child: Text(
             label,
-            style: theme.textTheme.bodyMedium,
+            style: AppTextStyle.subheadline.of(context),
           ),
         ),
         Flexible(
@@ -445,11 +478,11 @@ class _ProbeRow extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.end,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w600,
-              fontFeatures: outcome.ok ? kTabularFigures : null,
-            ),
+            style: AppTextStyle.footnote.of(context).copyWith(
+                  color: color,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: outcome.ok ? kTabularFigures : null,
+                ),
           ),
         ),
       ],

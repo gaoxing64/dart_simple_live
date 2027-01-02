@@ -1,12 +1,15 @@
 import 'package:flutter/services.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/sync/remote_sync/webdav/remote_sync_webdav_controller.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
+import 'package:simple_live_app/widgets/prism_page_scaffold.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
 
 class RemoteSyncWebDAVConfigPage extends StatefulWidget {
@@ -39,7 +42,7 @@ class _RemoteSyncWebDAVConfigPageState extends State<RemoteSyncWebDAVConfigPage>
 
   void _submit(RemoteSyncWebDAVController controller) {
     FocusManager.instance.primaryFocus?.unfocus();
-    M3EHaptics.light();
+    AppHaptics.light();
     controller.doWebDAVLogin(
       _urlController.text.trim(),
       _userNameController.text.trim(),
@@ -49,46 +52,42 @@ class _RemoteSyncWebDAVConfigPageState extends State<RemoteSyncWebDAVConfigPage>
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text("WebDAV 账号配置"),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            style: AppStyle.iconButtonStyle(scheme),
-            tooltip: "帮助",
-            icon: const Icon(Icons.help_outline_rounded),
-            onPressed: () {
-              FocusManager.instance.primaryFocus?.unfocus();
-              Utils.showInformationHelpDialog(
-                content: [
-                  const Text("此功能可以将您的数据备份到 WebDAV 服务器中或者进行数据恢复。\n"),
-                  const Text("WebDAV 服务器地址推荐使用 https:// 开头，如坚果云（点击复制）："),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: InkWell(
-                      borderRadius: M3EShape.radiusSmall,
-                      onTap: () {
-                        Clipboard.setData(const ClipboardData(text: "https://dav.jianguoyun.com/dav/"));
-                        SmartDialog.showToast("复制成功");
-                      },
-                      child: Padding(
-                        padding: AppStyle.edgeInsetsA8,
-                        child: Text(
-                          "https://dav.jianguoyun.com/dav/",
-                          style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w600),
-                        ),
+    final scheme = context.colorScheme;
+    return PrismPageScaffold(
+      title: "WebDAV 账号配置",
+      actions: [
+        IconButton(
+          tooltip: "帮助",
+          icon: const Icon(AppIcons.helpOutlineRounded, size: 20),
+          onPressed: () {
+            FocusManager.instance.primaryFocus?.unfocus();
+            Utils.showInformationHelpDialog(
+              content: [
+                const Text("此功能可以将您的数据备份到 WebDAV 服务器中或者进行数据恢复。\n"),
+                const Text("WebDAV 服务器地址推荐使用 https:// 开头，如坚果云（点击复制）："),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      Clipboard.setData(const ClipboardData(text: "https://dav.jianguoyun.com/dav/"));
+                      AppOverlay.showToast("复制成功");
+                    },
+                    child: Padding(
+                      padding: AppStyle.edgeInsetsA8,
+                      child: Text(
+                        "https://dav.jianguoyun.com/dav/",
+                        style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w600),
                       ),
                     ),
                   ),
-                ],
-              );
-            },
-          ),
-          AppStyle.hGap4,
-        ],
-      ),
+                ),
+              ],
+            );
+          },
+        ),
+        AppStyle.hGap4,
+      ],
       body: GetX<RemoteSyncWebDAVController>(
         builder: (controller) {
           return SingleChildScrollView(
@@ -111,6 +110,8 @@ class _RemoteSyncWebDAVConfigPageState extends State<RemoteSyncWebDAVConfigPage>
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          Text("WebDAV 服务器地址", style: AppTextStyle.caption1.of(context)),
+                          AppStyle.vGap4,
                           TextField(
                             controller: _urlController,
                             keyboardType: TextInputType.url,
@@ -118,17 +119,18 @@ class _RemoteSyncWebDAVConfigPageState extends State<RemoteSyncWebDAVConfigPage>
                             textInputAction: TextInputAction.next,
                             autocorrect: false,
                             decoration: InputDecoration(
-                              labelText: "WebDAV 服务器地址",
                               hintText: "推荐以 https:// 开头（内网可用 http://）",
-                              prefixIcon: const Icon(Icons.public_rounded),
+                              prefixIcon: const Icon(AppIcons.publicRounded),
                               suffixIcon: IconButton(
                                 tooltip: "清空",
                                 onPressed: _urlController.clear,
-                                icon: const Icon(Icons.cancel_rounded, size: 18),
+                                icon: const Icon(AppIcons.cancelRounded, size: 18),
                               ),
                             ),
                           ),
                           AppStyle.vGap12,
+                          Text("账号", style: AppTextStyle.caption1.of(context)),
+                          AppStyle.vGap4,
                           TextField(
                             controller: _userNameController,
                             keyboardType: TextInputType.emailAddress,
@@ -136,16 +138,18 @@ class _RemoteSyncWebDAVConfigPageState extends State<RemoteSyncWebDAVConfigPage>
                             textInputAction: TextInputAction.next,
                             autocorrect: false,
                             decoration: InputDecoration(
-                              labelText: "账号",
-                              prefixIcon: const Icon(Icons.account_circle_outlined),
+                              hintText: "请输入账号",
+                              prefixIcon: const Icon(AppIcons.accountCircleOutlined),
                               suffixIcon: IconButton(
                                 tooltip: "清空",
                                 onPressed: _userNameController.clear,
-                                icon: const Icon(Icons.cancel_rounded, size: 18),
+                                icon: const Icon(AppIcons.cancelRounded, size: 18),
                               ),
                             ),
                           ),
                           AppStyle.vGap12,
+                          Text("密码", style: AppTextStyle.caption1.of(context)),
+                          AppStyle.vGap4,
                           TextField(
                             controller: _passwordController,
                             obscureText: controller.passwordVisible.value,
@@ -154,23 +158,23 @@ class _RemoteSyncWebDAVConfigPageState extends State<RemoteSyncWebDAVConfigPage>
                             autocorrect: false,
                             onSubmitted: (_) => _submit(controller),
                             decoration: InputDecoration(
-                              labelText: "密码",
-                              prefixIcon: const Icon(Icons.lock_outline_rounded),
+                              hintText: "请输入密码",
+                              prefixIcon: const Icon(AppIcons.lockOutlineRounded),
                               suffixIcon: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   IconButton(
                                     tooltip: "清空",
                                     onPressed: _passwordController.clear,
-                                    icon: const Icon(Icons.cancel_rounded, size: 18),
+                                    icon: const Icon(AppIcons.cancelRounded, size: 18),
                                   ),
                                   IconButton(
                                     tooltip: controller.passwordVisible.value ? "显示密码" : "隐藏密码",
                                     onPressed: controller.changePasswordVisible,
                                     icon: Icon(
                                       controller.passwordVisible.value
-                                          ? Icons.visibility_off_outlined
-                                          : Icons.visibility_outlined,
+                                          ? AppIcons.visibilityOffOutlined
+                                          : AppIcons.visibilityOutlined,
                                       size: 20,
                                     ),
                                   ),

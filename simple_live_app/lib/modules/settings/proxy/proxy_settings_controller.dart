@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
 import 'package:simple_live_app/services/proxy/proxy_models.dart';
 import 'package:simple_live_app/services/proxy/proxy_service.dart';
 import 'package:simple_live_app/services/secure_vault_service.dart';
@@ -68,7 +68,7 @@ class ProxySettingsController extends GetxController {
 
   Future<void> redetectSystemProxy() async {
     await _proxyService.apply(forceRedetectSystem: true);
-    SmartDialog.showToast('已重新检测系统代理');
+    AppOverlay.showToast('已重新检测系统代理');
   }
 
   Future<bool> saveAndApplyCustom() async {
@@ -116,7 +116,7 @@ class ProxySettingsController extends GetxController {
       }
 
       await _proxyService.apply();
-      SmartDialog.showToast('代理配置已保存并生效');
+      AppOverlay.showToast('代理配置已保存并生效');
       return true;
     } finally {
       isSaving.value = false;
@@ -127,7 +127,7 @@ class ProxySettingsController extends GetxController {
     FocusManager.instance.primaryFocus?.unfocus();
     _settings.setProxyBypass(bypassController.text);
     await _proxyService.apply();
-    SmartDialog.showToast('绕过规则已保存并生效');
+    AppOverlay.showToast('绕过规则已保存并生效');
   }
 
   Future<void> runConnectivityTest() async {

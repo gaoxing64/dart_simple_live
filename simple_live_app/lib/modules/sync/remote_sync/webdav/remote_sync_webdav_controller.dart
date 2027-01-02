@@ -1,8 +1,10 @@
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/log.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_dialogs.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/modules/sync/remote_sync/webdav/common/backup_crypto.dart';
@@ -49,7 +51,7 @@ class RemoteSyncWebDAVController extends BaseController {
     }
     final filePathCheck = RegExp(r'^/([^/]+)(/[^/]+)*$');
     if (!filePathCheck.hasMatch(newDirectory)) {
-      SmartDialog.showToast("请输入正确的文件路径");
+      AppOverlay.showToast("请输入正确的文件路径");
       return;
     }
     webDavBackupDirectory.value = newDirectory;
@@ -116,13 +118,13 @@ class RemoteSyncWebDAVController extends BaseController {
 
   Future<void> doWebDAVLogin(String webDAVUri, String webDAVUser, String webDAVPassword) async {
     if (webDAVUri.isEmpty) {
-      SmartDialog.showToast("请输入 WebDAV 服务器地址");
+      AppOverlay.showToast("请输入 WebDAV 服务器地址");
       return;
     }
     if (!DAVClient.isHttpsUri(webDAVUri)) {
       final parsed = Uri.tryParse(webDAVUri.trim());
       if (parsed == null || parsed.scheme.toLowerCase() != 'http') {
-        SmartDialog.showToast("服务器地址须以 https:// 或 http:// 开头");
+        AppOverlay.showToast("服务器地址须以 https:// 或 http:// 开头");
         return;
       }
       final confirmed = await Utils.showAlertDialog(
@@ -153,13 +155,13 @@ class RemoteSyncWebDAVController extends BaseController {
         password: webDAVPassword,
         directory: webDavBackupDirectory.value,
       );
-      Get.back();
-      M3EHaptics.success();
-      SmartDialog.showToast("登录成功！");
+      AppRouter.pop();
+      AppHaptics.success();
+      AppOverlay.showToast("登录成功！");
     } else {
       davClient = null;
-      M3EHaptics.warning();
-      SmartDialog.showToast("WebDAV账号密码验证失败，请重新输入！");
+      AppHaptics.warning();
+      AppOverlay.showToast("WebDAV账号密码验证失败，请重新输入！");
     }
   }
 
@@ -178,9 +180,9 @@ class RemoteSyncWebDAVController extends BaseController {
 
   /// 设置或修改 WebDAV 备份加密口令（仅存本机加密库，绝不上传至云端）。
   Future<bool> configureBackupPassphrase({bool forRestore = false}) async {
-    final fields = await Utils.showEditTextsDialog(
+    final fields = await AppDialogs.showEditTexts(
       [
-        const TextEditItem(
+        const PrismTextEditItem(
           key: 'passphrase',
           label: '备份加密口令',
           hintText: '至少 6 位，请妥善保存（忘记无法找回）',
@@ -190,7 +192,7 @@ class RemoteSyncWebDAVController extends BaseController {
           enableIMEPersonalizedLearning: false,
         ),
         if (!forRestore)
-          const TextEditItem(
+          const PrismTextEditItem(
             key: 'confirm',
             label: '确认口令',
             hintText: '再次输入同一口令',
@@ -207,22 +209,22 @@ class RemoteSyncWebDAVController extends BaseController {
     }
     final passphrase = fields['passphrase'] ?? '';
     if (passphrase.isEmpty) {
-      SmartDialog.showToast("口令不能为空");
+      AppOverlay.showToast("口令不能为空");
       return false;
     }
     if (!forRestore) {
       if (passphrase.length < 6) {
-        SmartDialog.showToast("加密口令至少需要 6 个字符");
+        AppOverlay.showToast("加密口令至少需要 6 个字符");
         return false;
       }
       if (passphrase != (fields['confirm'] ?? '')) {
-        SmartDialog.showToast("两次输入的口令不一致");
+        AppOverlay.showToast("两次输入的口令不一致");
         return false;
       }
     }
     await SecureVaultService.maybeInstance?.setBackupPassphrase(passphrase);
     _refreshPassphraseState();
-    SmartDialog.showToast(forRestore ? "已保存解密口令" : "备份加密口令已设置");
+    AppOverlay.showToast(forRestore ? "已保存解密口令" : "备份加密口令已设置");
     return true;
   }
 
@@ -244,7 +246,7 @@ class RemoteSyncWebDAVController extends BaseController {
 
   Future<void> doWebDAVUpload() async {
     if (davClient == null) {
-      SmartDialog.showToast("请先登录 WebDAV");
+      AppOverlay.showToast("请先登录 WebDAV");
       return;
     }
     if (isSyncAccount.value && !(SecureVaultService.maybeInstance?.hasBackupPassphrase() ?? false)) {
@@ -253,10 +255,10 @@ class RemoteSyncWebDAVController extends BaseController {
         return;
       }
     }
-    SmartDialog.showLoading(msg: "正在上传到云端");
+    AppOverlay.showLoading(msg: "正在上传到云端");
     try {
       final result = await _sync(mode: SyncMode.uploadAll);
-      SmartDialog.dismiss();
+      AppOverlay.dismissLoading();
       DateTime uploadTime = DateTime.now();
       lastUploadTime.value = Utils.parseTime(uploadTime);
       LocalStorageService.instance
@@ -273,39 +275,39 @@ class RemoteSyncWebDAVController extends BaseController {
         }
       }
     } on BackupPassphraseRequiredException catch (e) {
-      SmartDialog.dismiss();
-      SmartDialog.showToast(e.message);
+      AppOverlay.dismissLoading();
+      AppOverlay.showToast(e.message);
     } on BackupCryptoException catch (e) {
-      SmartDialog.dismiss();
-      SmartDialog.showToast(e.message);
+      AppOverlay.dismissLoading();
+      AppOverlay.showToast(e.message);
     } catch (e, s) {
       Log.e("备份失败：${LogSanitizer.sanitizeError(e)}", s);
-      SmartDialog.dismiss();
-      SmartDialog.showToast("上传失败");
+      AppOverlay.dismissLoading();
+      AppOverlay.showToast("上传失败");
     }
   }
 
   Future<void> doWebDAVRecovery({int retryCount = 0}) async {
     if (davClient == null) {
-      SmartDialog.showToast("请先登录 WebDAV");
+      AppOverlay.showToast("请先登录 WebDAV");
       return;
     }
-    SmartDialog.showLoading(msg: "正在恢复到本地");
+    AppOverlay.showLoading(msg: "正在恢复到本地");
     try {
       final result = await _sync(mode: SyncMode.recoveryAll);
-      SmartDialog.dismiss();
-      SmartDialog.showToast('同步完成');
+      AppOverlay.dismissLoading();
+      AppOverlay.showToast('同步完成');
       DateTime syncTime = DateTime.now();
       lastRecoverTime.value = Utils.parseTime(syncTime);
       LocalStorageService.instance
           .setValue(LocalStorageService.kWebDAVLastRecoverTime, syncTime.millisecondsSinceEpoch);
       if (result.fetchedLegacyPlaintext) {
-        SmartDialog.showToast('检测到旧版未加密备份，建议设置口令后重新上传升级');
+        AppOverlay.showToast('检测到旧版未加密备份，建议设置口令后重新上传升级');
       }
     } on BackupPassphraseRequiredException {
-      SmartDialog.dismiss();
+      AppOverlay.dismissLoading();
       if (retryCount >= 3) {
-        SmartDialog.showToast('口令尝试次数过多，请检查后重试');
+        AppOverlay.showToast('口令尝试次数过多，请检查后重试');
         return;
       }
       final entered = await configureBackupPassphrase(forRestore: true);
@@ -313,18 +315,18 @@ class RemoteSyncWebDAVController extends BaseController {
         await doWebDAVRecovery(retryCount: retryCount + 1);
       }
     } on BackupCryptoException catch (e) {
-      SmartDialog.dismiss();
-      SmartDialog.showToast(e.message);
+      AppOverlay.dismissLoading();
+      AppOverlay.showToast(e.message);
     } catch (e, s) {
       Log.e("恢复数据：${LogSanitizer.sanitizeError(e)}", s);
-      SmartDialog.dismiss();
-      SmartDialog.showToast('同步失败');
+      AppOverlay.dismissLoading();
+      AppOverlay.showToast('同步失败');
     }
   }
 
   Future<void> doWebDAVBidirectional() async {
     if (davClient == null) {
-      SmartDialog.showToast("请先登录 WebDAV");
+      AppOverlay.showToast("请先登录 WebDAV");
       return;
     }
     if (isSyncAccount.value && !(SecureVaultService.maybeInstance?.hasBackupPassphrase() ?? false)) {
@@ -333,11 +335,11 @@ class RemoteSyncWebDAVController extends BaseController {
         return;
       }
     }
-    SmartDialog.showLoading(msg: "正在双向同步数据");
+    AppOverlay.showLoading(msg: "正在双向同步数据");
     try {
       final result = await _sync(mode: SyncMode.bidirectional);
-      SmartDialog.dismiss();
-      SmartDialog.showToast('同步完成');
+      AppOverlay.dismissLoading();
+      AppOverlay.showToast('同步完成');
       DateTime syncTime = DateTime.now();
       lastRecoverTime.value = Utils.parseTime(syncTime);
       LocalStorageService.instance
@@ -355,18 +357,18 @@ class RemoteSyncWebDAVController extends BaseController {
         }
       }
     } on BackupPassphraseRequiredException {
-      SmartDialog.dismiss();
+      AppOverlay.dismissLoading();
       final entered = await configureBackupPassphrase(forRestore: true);
       if (entered) {
         await doWebDAVBidirectional();
       }
     } on BackupCryptoException catch (e) {
-      SmartDialog.dismiss();
-      SmartDialog.showToast(e.message);
+      AppOverlay.dismissLoading();
+      AppOverlay.showToast(e.message);
     } catch (e, s) {
       Log.e("双向同步数据：${LogSanitizer.sanitizeError(e)}", s);
-      SmartDialog.dismiss();
-      SmartDialog.showToast('双向同步失败');
+      AppOverlay.dismissLoading();
+      AppOverlay.showToast('双向同步失败');
     }
   }
 

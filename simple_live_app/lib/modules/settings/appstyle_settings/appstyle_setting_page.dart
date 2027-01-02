@@ -1,12 +1,15 @@
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/modules/settings/appstyle_settings/appstyle_setting_controller.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
-import 'package:simple_live_app/widgets/m3e_loading_indicator.dart';
+import 'package:simple_live_app/widgets/prism_page_scaffold.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
 import 'package:simple_live_app/widgets/settings/settings_menu.dart';
 import 'package:simple_live_app/widgets/settings/settings_section_header.dart';
@@ -26,72 +29,34 @@ class AppStyleSettingPage extends GetView<AppStyleSettingController> {
     Color(0xffFF9800),
   ];
 
-  Widget trailingBuild({required Widget widget}) {
+  Widget _buildFontTrailing(BuildContext context, {required Widget action}) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Tooltip(
-          message: "重置为默认字体",
-          child: IconButton(
-            onPressed: controller.fontReset,
-            icon: const Icon(Icons.settings_backup_restore_outlined),
-          ),
+        IconButton(
+          tooltip: '重置为默认字体',
+          onPressed: controller.fontReset,
+          icon: const Icon(AppIcons.restore, size: 20),
         ),
+        if (controller.fontState.value == DownloadState.downloaded) ...[
+          AppStyle.hGap4,
+          IconButton(
+            tooltip: '删除字体',
+            onPressed: controller.fontDelete,
+            icon: const Icon(AppIcons.delete, size: 20),
+          ),
+        ],
         AppStyle.hGap4,
-        Visibility(
-          visible: controller.fontState.value == DownloadState.downloaded,
-          child: Tooltip(
-            message: "删除字体",
-            child: IconButton(
-              onPressed: controller.fontDelete,
-              icon: const Icon(Icons.delete_outline_outlined),
-            ),
-          ),
-        ),
-        Visibility(
-          visible: controller.fontState.value == DownloadState.downloaded,
-          child: AppStyle.hGap4,
-        ),
-        widget,
+        action,
       ],
-    );
-  }
-
-  static ButtonSegment<int> _buildThemeSegment({
-    required int value,
-    required IconData icon,
-    required String label,
-  }) {
-    // 不走 ButtonSegment.icon：material_ui 在 icon 非空时会硬覆写每段 padding
-    // 为 fromSTEB(12, 8, 16, 8) + 8px 间距，窄屏下 4 字中文标签会被挤换行。
-    // 将图标与单行文案收进 label 并配合 FittedBox(scaleDown)，让段内边距可控且永不折行。
-    return ButtonSegment<int>(
-      value: value,
-      label: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 16),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              maxLines: 1,
-              softWrap: false,
-            ),
-          ],
-        ),
-      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text("外观设置"),
-      ),
+    final scheme = context.colorScheme;
+    return PrismPageScaffold(
+      title: '外观设置',
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
@@ -100,71 +65,123 @@ class AppStyleSettingPage extends GetView<AppStyleSettingController> {
           BottomPadding.of(context, minimum: 20),
         ),
         children: [
-          const SettingsSectionHeader("显示主题", topPadding: 8),
+          const SettingsSectionHeader('显示主题', topPadding: 8),
           SettingsCard(
             child: Padding(
-              padding: AppStyle.edgeInsetsA12,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
               child: Obx(
-                () => SegmentedButton<int>(
-                  showSelectedIcon: false,
-                  style: const ButtonStyle(
-                    padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 6, vertical: 8)),
-                  ),
-                  segments: [
-                    _buildThemeSegment(
-                      value: 0,
-                      icon: Icons.brightness_auto_rounded,
-                      label: "跟随系统",
-                    ),
-                    _buildThemeSegment(
-                      value: 1,
-                      icon: Icons.light_mode_rounded,
-                      label: "浅色模式",
-                    ),
-                    _buildThemeSegment(
-                      value: 2,
-                      icon: Icons.dark_mode_rounded,
-                      label: "深色模式",
-                    ),
+                () => SegmentedControl<int>(
+                  segments: const [
+                    (0, '跟随系统'),
+                    (1, '浅色模式'),
+                    (2, '深色模式'),
                   ],
-                  selected: {AppSettingsController.instance.themeModeIndex},
-                  onSelectionChanged: (selection) {
-                    if (selection.isEmpty) return;
-                    M3EHaptics.selection();
-                    controller.setTheme(selection.first);
+                  value: AppSettingsController.instance.themeModeIndex,
+                  onChanged: (next) {
+                    AppHaptics.selection();
+                    controller.setTheme(next);
                   },
                 ),
               ),
             ),
           ),
-          const SettingsSectionHeader("导航栏", topPadding: 20),
+          const SettingsSectionHeader('液态玻璃效果', topPadding: 20),
           SettingsCard(
             child: Obx(() {
-              final settings = AppSettingsController.instance;
-              return SettingsSwitch(
-                title: "悬浮导航栏",
-                value: settings.navBarStyle.value == 1,
-                onChanged: (e) => settings.setNavBarStyle(e ? 1 : 0),
+              final level = controller.liquidGlassLevel.value;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 14, 12, 10),
+                    child: SegmentedControl<LiquidGlassLevel>(
+                      segments: const [
+                        (LiquidGlassLevel.off, '关闭'),
+                        (LiquidGlassLevel.standard, '通透'),
+                        (LiquidGlassLevel.ultra, '极致'),
+                      ],
+                      value: level,
+                      onChanged: (next) {
+                        AppHaptics.selection();
+                        controller.setLiquidGlassLevel(next);
+                      },
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                    child: Text(
+                      level.description,
+                      style: AppTextStyle.caption1.of(context).copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                    ),
+                  ),
+                ],
               );
             }),
           ),
-          const SettingsSectionHeader("主题颜色", topPadding: 20),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+            child: Text(
+              '仅保存在本机，不会随配置导出或云同步跨设备覆盖。',
+              style: AppTextStyle.caption2.of(context).copyWith(
+                    color: scheme.onSurfaceVariant.withValues(alpha: 0.78),
+                  ),
+            ),
+          ),
+          const SettingsSectionHeader('主题配色', topPadding: 20),
           SettingsCard(
-            child: Obx(
-              () => Column(
+            child: Obx(() {
+              final curStyle = controller.colorStyle.value;
+              return Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SettingsSwitch(
                     value: controller.isDynamic.value,
-                    title: "动态取色",
+                    title: '动态取色（莫奈取色）',
+                    subtitle: '读取系统主色并结合下方配色风格生成整套色板',
                     onChanged: (e) {
                       controller.setIsDynamic(e);
-                      Get.forceAppUpdate();
                     },
                   ),
+                  const Padding(
+                    padding: EdgeInsets.only(left: 16),
+                    child: Divider(height: 1, thickness: 0.5),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 14, 12, 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4, bottom: 10),
+                          child: Text(
+                            '配色风格',
+                            style: AppTextStyle.caption1.of(context).copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                          ),
+                        ),
+                        SegmentedControl<ColorStyle>(
+                          segments: [
+                            for (final style in ColorStyle.values) (style, style.label),
+                          ],
+                          value: curStyle,
+                          onChanged: (next) {
+                            AppHaptics.selection();
+                            controller.setColorStyle(next);
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
                   if (!controller.isDynamic.value) ...[
-                    AppStyle.divider,
+                    const Padding(
+                      padding: EdgeInsets.only(left: 16),
+                      child: Divider(height: 1, thickness: 0.5),
+                    ),
                     Padding(
                       padding: AppStyle.edgeInsetsA16,
                       child: Wrap(
@@ -174,24 +191,27 @@ class AppStyleSettingPage extends GetView<AppStyleSettingController> {
                           final selected = controller.styleColor.value == swatchColor.v;
                           final swatchScheme = ColorScheme.fromSeed(
                             seedColor: swatchColor,
-                            brightness: Theme.of(context).brightness,
-                            dynamicSchemeVariant: DynamicSchemeVariant.expressive,
+                            brightness: scheme.brightness,
+                            style: curStyle,
                           );
                           return Tooltip(
-                            message: "使用此主题色",
+                            message: '使用此主题色',
                             child: GestureDetector(
                               behavior: HitTestBehavior.opaque,
                               onTap: () {
-                                M3EHaptics.selection();
+                                AppHaptics.selection();
                                 controller.setStyleColor(swatchColor.v);
-                                Get.forceAppUpdate();
                               },
                               child: AnimatedScale(
                                 scale: selected ? 1.08 : 1.0,
-                                duration: M3EMotion.durationOf(context, M3EMotion.fast),
-                                curve: M3EMotion.emphasizedDecelerate,
+                                duration: context.motionDuration(
+                                  const Duration(milliseconds: 180),
+                                ),
+                                curve: Easing.emphasizedDecelerate,
                                 child: AnimatedContainer(
-                                  duration: M3EMotion.durationOf(context, M3EMotion.fast),
+                                  duration: context.motionDuration(
+                                    const Duration(milliseconds: 180),
+                                  ),
                                   width: 48,
                                   height: 48,
                                   padding: const EdgeInsets.all(3),
@@ -209,16 +229,24 @@ class AppStyleSettingPage extends GetView<AppStyleSettingController> {
                                         Column(
                                           crossAxisAlignment: CrossAxisAlignment.stretch,
                                           children: [
-                                            Expanded(child: ColoredBox(color: swatchColor)),
+                                            Expanded(
+                                              child: ColoredBox(
+                                                color: swatchScheme.primary,
+                                              ),
+                                            ),
                                             Expanded(
                                               child: Row(
                                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                                 children: [
                                                   Expanded(
-                                                    child: ColoredBox(color: swatchScheme.secondaryContainer),
+                                                    child: ColoredBox(
+                                                      color: swatchScheme.secondaryContainer,
+                                                    ),
                                                   ),
                                                   Expanded(
-                                                    child: ColoredBox(color: swatchScheme.tertiaryContainer),
+                                                    child: ColoredBox(
+                                                      color: swatchScheme.tertiaryContainer,
+                                                    ),
                                                   ),
                                                 ],
                                               ),
@@ -227,17 +255,20 @@ class AppStyleSettingPage extends GetView<AppStyleSettingController> {
                                         ),
                                         if (selected)
                                           Center(
-                                            child: Container(
-                                              width: 22,
-                                              height: 22,
-                                              decoration: BoxDecoration(
+                                            child: DecoratedBox(
+                                              decoration: ShapeDecoration(
                                                 color: scheme.primary,
-                                                shape: BoxShape.circle,
+                                                shape: AppShape.circle,
                                               ),
-                                              child: Icon(
-                                                Icons.check_rounded,
-                                                size: 14,
-                                                color: scheme.onPrimary,
+                                              child: SizedBox.square(
+                                                dimension: 22,
+                                                child: Center(
+                                                  child: GlyphIcon(
+                                                    Glyphs.check,
+                                                    size: 13,
+                                                    color: scheme.onPrimary,
+                                                  ),
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -253,14 +284,26 @@ class AppStyleSettingPage extends GetView<AppStyleSettingController> {
                     ),
                   ],
                 ],
-              ),
-            ),
+              );
+            }),
           ),
-          const SettingsSectionHeader("字体设置", topPadding: 20),
+          const SettingsSectionHeader('导航栏', topPadding: 20),
+          SettingsCard(
+            child: Obx(() {
+              final settings = AppSettingsController.instance;
+              return SettingsSwitch(
+                title: '悬浮导航栏',
+                subtitle: '开启后使用可拖拽液态玻璃胶囊底栏',
+                value: settings.navBarStyle.value == 1,
+                onChanged: (e) => settings.setNavBarStyle(e ? 1 : 0),
+              );
+            }),
+          ),
+          const SettingsSectionHeader('字体设置', topPadding: 20),
           SettingsCard(
             child: Obx(
               () => SettingsMenu(
-                title: controller.curFontModel.value!.name,
+                title: controller.curFontModel.value?.name ?? '默认字体',
                 value: controller.curFontModel.value!,
                 valueMap: controller.fontMap,
                 onChanged: (e) {
@@ -269,31 +312,29 @@ class AppStyleSettingPage extends GetView<AppStyleSettingController> {
                 trailing: Obx(() {
                   switch (controller.fontState.value) {
                     case DownloadState.notDownloaded:
-                      return trailingBuild(
-                        widget: Tooltip(
-                          message: "下载字体",
-                          child: IconButton(
-                            icon: const Icon(Icons.download_outlined),
-                            onPressed: () => controller.downloadFont(),
-                          ),
+                      return _buildFontTrailing(
+                        context,
+                        action: IconButton(
+                          tooltip: '下载字体',
+                          icon: const Icon(AppIcons.download, size: 20),
+                          onPressed: () => controller.downloadFont(),
                         ),
                       );
-
                     case DownloadState.downloading:
-                      return trailingBuild(
-                        widget: const Padding(
+                      return _buildFontTrailing(
+                        context,
+                        action: const Padding(
                           padding: EdgeInsets.all(10),
-                          child: M3ELoadingIndicator(size: 20),
+                          child: ActivityIndicator(size: 18),
                         ),
                       );
                     case DownloadState.downloaded:
-                      return trailingBuild(
-                        widget: Tooltip(
-                          message: "应用字体",
-                          child: IconButton(
-                            icon: const Icon(Icons.check_circle_outline_outlined),
-                            onPressed: () => controller.changeFontFamily(),
-                          ),
+                      return _buildFontTrailing(
+                        context,
+                        action: IconButton(
+                          tooltip: '应用字体',
+                          icon: const Icon(AppIcons.checkCircle, size: 20),
+                          onPressed: () => controller.changeFontFamily(),
                         ),
                       );
                   }
