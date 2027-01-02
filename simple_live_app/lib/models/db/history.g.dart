@@ -25,15 +25,21 @@ class HistoryAdapter extends TypeAdapter<History> {
       updateTime: fields[5] as DateTime,
       watchDuration: fields[6] == null ? "00:00:00" : fields[6] as String?,
       syncDuration: fields[7] == null ? 0 : (fields[7] as num).toInt(),
-      dailyWatchSeconds: fields[8] == null ? {} : (fields[8] as Map?)?.cast<String, int>(),
-      dailySyncSeconds: fields[9] == null ? {} : (fields[9] as Map?)?.cast<String, int>(),
+      dailyWatchSeconds:
+          fields[8] == null ? {} : (fields[8] as Map?)?.cast<String, int>(),
+      dailySyncSeconds:
+          fields[9] == null ? {} : (fields[9] as Map?)?.cast<String, int>(),
+      dailyWatchSessions: fields[10] == null
+          ? {}
+          : (fields[10] as Map?)?.map((dynamic k, dynamic v) =>
+              MapEntry(k as String, (v as List).cast<int>())),
     );
   }
 
   @override
   void write(BinaryWriter writer, History obj) {
     writer
-      ..writeByte(10)
+      ..writeByte(11)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -53,7 +59,9 @@ class HistoryAdapter extends TypeAdapter<History> {
       ..writeByte(8)
       ..write(obj.dailyWatchSeconds)
       ..writeByte(9)
-      ..write(obj.dailySyncSeconds);
+      ..write(obj.dailySyncSeconds)
+      ..writeByte(10)
+      ..write(obj.dailyWatchSessions);
   }
 
   @override
@@ -61,5 +69,8 @@ class HistoryAdapter extends TypeAdapter<History> {
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) || other is HistoryAdapter && runtimeType == other.runtimeType && typeId == other.typeId;
+      identical(this, other) ||
+      other is HistoryAdapter &&
+          runtimeType == other.runtimeType &&
+          typeId == other.typeId;
 }

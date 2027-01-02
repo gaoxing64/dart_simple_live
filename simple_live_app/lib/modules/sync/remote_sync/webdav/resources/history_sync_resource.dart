@@ -57,9 +57,12 @@ class HistorySyncResource implements SyncResource<List<History>> {
       final remoteSeconds = remoteItem.watchDuration?.toDuration().inSeconds ?? 0;
       final localSyncSeconds = localItem.syncDuration;
 
-      // 如果远端时长和本地基础时长一致，取更新时间新的
+      final mergedSessions = mergeWatchSessionMaps(remoteItem.dailyWatchSessions, localItem.dailyWatchSessions);
+
+      // 如果远端时长和本地基础时长一致，取更新时间新的，并做时段区间幂等并集。
       if (remoteItem.watchDuration == localItem.watchDuration && localSyncSeconds == 0) {
-        map[remoteItem.id] = remoteItem.updateTime.isAfter(localItem.updateTime) ? remoteItem : localItem;
+        final chosen = remoteItem.updateTime.isAfter(localItem.updateTime) ? remoteItem : localItem;
+        map[remoteItem.id] = chosen.copyWith(dailyWatchSessions: mergedSessions);
         continue;
       }
 
@@ -76,6 +79,7 @@ class HistorySyncResource implements SyncResource<List<History>> {
         syncDuration: 0,
         dailyWatchSeconds: mergedDaily,
         dailySyncSeconds: {},
+        dailyWatchSessions: mergedSessions,
         updateTime: mergeItem.updateTime,
         roomId: mergeItem.roomId,
         siteId: mergeItem.siteId,

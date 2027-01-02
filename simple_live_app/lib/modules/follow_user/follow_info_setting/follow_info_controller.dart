@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:prism_ui/prism_ui.dart';
+import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
+import 'package:simple_live_app/app/event_bus.dart';
 import 'package:simple_live_app/app/prism/app_overlay.dart';
 import 'package:simple_live_app/app/prism/app_router.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/url_parse.dart';
+import 'package:simple_live_app/app/utils/watch_history_stats.dart';
 import 'package:simple_live_app/models/db/follow_user.dart' show FollowUser;
 import 'package:simple_live_app/models/db/follow_user_tag.dart';
 import 'package:simple_live_app/models/db/history.dart';
@@ -19,7 +24,9 @@ class FollowInfoController extends BasePageController<FollowUser> {
   final Rxn<History> watchHistory = Rxn<History>();
   final RxList<int> watchYears = <int>[].obs;
   late final RxInt selectedWatchYear = DateTime.now().year.obs;
+  final RxnString selectedWatchDateKey = RxnString();
   final RxBool isFollowed = false.obs;
+  StreamSubscription<dynamic>? _followUpdateSub;
 
   // 所属分组候选：用户自定义分组（多选 chips）
   final RxList<FollowUserTag> tagOptions = <FollowUserTag>[].obs;
@@ -49,6 +56,42 @@ class FollowInfoController extends BasePageController<FollowUser> {
     _initTagOptions();
     _initMigrationSites();
     loadWatchHistory();
+    _followUpdateSub = EventBus.instance.listen(Constant.kUpdateFollow, (data) {
+      final currentId = followUser.value?.id;
+      if (currentId == null) return;
+      if (data is History && data.id == currentId) {
+        loadWatchHistory();
+      } else if (data == currentId || data == 0) {
+        loadWatchHistory();
+      }
+    });
+  }
+
+  void selectWatchYear(int year) {
+    if (selectedWatchYear.value == year) return;
+    selectedWatchYear.value = year;
+    final selected = selectedWatchDateKey.value;
+    if (selected != null && !selected.startsWith('$year-')) {
+      selectedWatchDateKey.value = null;
+    }
+  }
+
+  void toggleWatchDate(String dateKey) {
+    if (selectedWatchDateKey.value == dateKey) {
+      selectedWatchDateKey.value = null;
+      return;
+    }
+    if (dateKey.length >= 4) {
+      final year = int.tryParse(dateKey.substring(0, 4));
+      if (year != null && year != selectedWatchYear.value && watchYears.contains(year)) {
+        selectedWatchYear.value = year;
+      }
+    }
+    selectedWatchDateKey.value = dateKey;
+  }
+
+  void clearSelectedWatchDate() {
+    selectedWatchDateKey.value = null;
   }
 
   void loadWatchHistory() {
@@ -56,12 +99,17 @@ class FollowInfoController extends BasePageController<FollowUser> {
     if (current == null) {
       watchHistory.value = null;
       watchYears.assignAll([DateTime.now().year]);
+      selectedWatchDateKey.value = null;
       return;
     }
     final history = HistoryService.instance.getHistory(current.id);
     watchHistory.value = history;
     final years = <int>{DateTime.now().year};
-    for (final key in history?.dailyWatchSeconds.keys ?? const <String>[]) {
+    final keys = <String>{
+      ...?history?.dailyWatchSeconds.keys,
+      ...?history?.dailyWatchSessions.keys,
+    };
+    for (final key in keys) {
       if (key.length < 4) continue;
       final year = int.tryParse(key.substring(0, 4));
       if (year != null) years.add(year);
@@ -70,11 +118,14 @@ class FollowInfoController extends BasePageController<FollowUser> {
     watchYears.assignAll(sorted);
     if (!sorted.contains(selectedWatchYear.value)) {
       selectedWatchYear.value = sorted.first;
+      selectedWatchDateKey.value = null;
     }
   }
 
   @override
   void onClose() {
+    _followUpdateSub?.cancel();
+    _followUpdateSub = null;
     migrationUrlController.dispose();
     super.onClose();
   }
@@ -264,6 +315,7 @@ class FollowInfoController extends BasePageController<FollowUser> {
       syncDuration: oldHistory?.syncDuration ?? 0,
       dailyWatchSeconds: Map<String, int>.from(oldHistory?.dailyWatchSeconds ?? const {}),
       dailySyncSeconds: Map<String, int>.from(oldHistory?.dailySyncSeconds ?? const {}),
+      dailyWatchSessions: cloneWatchSessionMap(oldHistory?.dailyWatchSessions ?? const {}),
       updateTime: oldHistory?.updateTime ?? DateTime.now(),
     );
     await HistoryService.instance.addOrUpdateHistory(newHistory);

@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/app/utils/watch_history_stats.dart';
 import 'package:simple_live_app/widgets/horizontal_edge_fade.dart';
@@ -41,11 +42,24 @@ String formatWatchSeconds(int seconds) {
   return '$hours 小时 $minutes 分钟';
 }
 
+/// 供单日时段列表使用：不足 1 分钟时展示精确秒数，避免显示「0 分钟」。
+String formatSessionDuration(int seconds) {
+  if (seconds <= 0) return '0 秒';
+  if (seconds < 60) return '$seconds 秒';
+  return formatWatchSeconds(seconds);
+}
+
 String _fullDate(DateTime date) => date.formattedDate();
 
 class WatchHeatmap extends StatefulWidget {
   final int year;
   final Map<String, int> dailyWatchSeconds;
+
+  /// 当前选中的日期键（`'yyyy-MM-dd'`），用于在格子外围绘制高亮框。
+  final String? selectedDateKey;
+
+  /// 点击日期格的回调；传入后格子支持点击与手型光标。
+  final ValueChanged<DateTime>? onSelectDate;
 
   /// 注入用；默认系统今天，用于移动端首帧对齐当前日期。
   final DateTime? today;
@@ -54,6 +68,8 @@ class WatchHeatmap extends StatefulWidget {
     super.key,
     required this.year,
     required this.dailyWatchSeconds,
+    this.selectedDateKey,
+    this.onSelectDate,
     this.today,
   });
 
@@ -151,22 +167,27 @@ class _WatchHeatmapState extends State<WatchHeatmap> {
                   child: Column(
                     children: [
                       for (var weekday = 0; weekday < 7; weekday++)
-                        Padding(
-                          padding: EdgeInsets.only(bottom: weekday == 6 ? 0 : _cellGap),
-                          child: _DayCell(
-                            key: week[weekday] == normalizedToday ? _todayCellKey : null,
-                            date: week[weekday],
-                            seconds:
-                                week[weekday] == null ? 0 : widget.dailyWatchSeconds[watchDateKey(week[weekday]!)] ?? 0,
+                        () {
+                          final cellDate = week[weekday];
+                          final dateKey = cellDate == null ? null : watchDateKey(cellDate);
+                          final seconds = dateKey == null ? 0 : widget.dailyWatchSeconds[dateKey] ?? 0;
+                          return _DayCell(
+                            key: cellDate == normalizedToday ? _todayCellKey : null,
+                            date: cellDate,
+                            seconds: seconds,
                             emptyColor: _levelColor(scheme, 0),
-                            color: _levelColor(
-                              scheme,
-                              watchHeatmapLevel(
-                                week[weekday] == null ? 0 : widget.dailyWatchSeconds[watchDateKey(week[weekday]!)] ?? 0,
-                              ),
-                            ),
-                          ),
-                        ),
+                            color: _levelColor(scheme, watchHeatmapLevel(seconds)),
+                            selected: dateKey != null && dateKey == widget.selectedDateKey,
+                            selectedBorderColor: scheme.onSurface,
+                            bottomGap: weekday == 6 ? 0 : _cellGap,
+                            onTap: cellDate == null || widget.onSelectDate == null
+                                ? null
+                                : () {
+                                    AppHaptics.selection();
+                                    widget.onSelectDate!(cellDate);
+                                  },
+                          );
+                        }(),
                     ],
                   ),
                 ),
@@ -189,7 +210,16 @@ class _WatchHeatmapState extends State<WatchHeatmap> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    weekdayLabels,
+                    SizedBox(
+                      width: _dayLabelWidth,
+                      // 顶部 20dp 是月份标签行，保证宽屏下「一 / 三 / 五」同样对齐格子行。
+                      child: Column(
+                        children: [
+                          const SizedBox(height: 20),
+                          weekdayLabels,
+                        ],
+                      ),
+                    ),
                     grid,
                   ],
                 ),
@@ -327,6 +357,10 @@ class _DayCell extends StatelessWidget {
   final int seconds;
   final Color emptyColor;
   final Color color;
+  final bool selected;
+  final Color selectedBorderColor;
+  final double bottomGap;
+  final VoidCallback? onTap;
 
   const _DayCell({
     super.key,
@@ -334,22 +368,45 @@ class _DayCell extends StatelessWidget {
     required this.seconds,
     required this.emptyColor,
     required this.color,
+    required this.selected,
+    required this.selectedBorderColor,
+    required this.bottomGap,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final current = date;
-    if (current == null) return const SizedBox(width: _cellSize, height: _cellSize);
-    return Tooltip(
+    if (current == null) {
+      return SizedBox(width: _cellStride, height: _cellSize + bottomGap);
+    }
+    final cell = Container(
+      key: ValueKey('watch-day-${watchDateKey(current)}'),
+      width: _cellSize,
+      height: _cellSize,
+      decoration: BoxDecoration(
+        color: seconds > 0 ? color : emptyColor,
+        borderRadius: BorderRadius.circular(2.5),
+        border: selected ? Border.all(color: selectedBorderColor, width: 1.5) : null,
+      ),
+    );
+    final padded = Padding(
+      padding: EdgeInsets.only(right: _cellGap, bottom: bottomGap),
+      child: cell,
+    );
+    final tooltip = Tooltip(
       message: '${_fullDate(current)}\n${seconds > 0 ? '观看 ${formatWatchSeconds(seconds)}' : '没有观看记录'}',
-      child: Container(
-        key: ValueKey('watch-day-${watchDateKey(current)}'),
-        width: _cellSize,
-        height: _cellSize,
-        decoration: BoxDecoration(
-          color: seconds > 0 ? color : emptyColor,
-          borderRadius: BorderRadius.circular(2.5),
-        ),
+      child: padded,
+    );
+    if (onTap == null) {
+      return tooltip;
+    }
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: tooltip,
       ),
     );
   }

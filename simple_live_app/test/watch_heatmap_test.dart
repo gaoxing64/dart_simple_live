@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_live_app/app/utils/watch_history_stats.dart';
 import 'package:simple_live_app/modules/follow_user/follow_info_setting/watch_heatmap.dart';
@@ -138,22 +138,41 @@ void main() {
     );
   });
 
-  testWidgets('宽屏整年直接放下，不需要横向滚动', (tester) async {
+  testWidgets('宽屏整年直接放下且星期标签与格子行对齐，点击格子回调日期并高亮', (tester) async {
     tester.view.physicalSize = const Size(1800, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    DateTime? tappedDate;
     await tester.pumpWidget(
       wrapPrismTestApp(Center(
         child: SizedBox(
           width: 900,
-          child: WatchHeatmap(year: 2026, dailyWatchSeconds: const {}),
+          child: WatchHeatmap(
+            year: 2026,
+            dailyWatchSeconds: const {'2026-01-05': 1200},
+            selectedDateKey: '2026-01-05',
+            onSelectDate: (date) => tappedDate = date,
+          ),
         ),
       )),
     );
 
     expect(find.byType(SingleChildScrollView), findsNothing);
     expect(find.text('12 月'), findsOneWidget);
+
+    // 2026-01-05 为周一（第 2 行，索引 1）；「一」标签必须与其垂直居中对齐。
+    final mondayCellRect = tester.getRect(find.byKey(const ValueKey('watch-day-2026-01-05')));
+    final mondayLabelRect = tester.getRect(find.text('一'));
+    expect(mondayLabelRect.center.dy, closeTo(mondayCellRect.center.dy, 1.5));
+
+    // 选中态包含边框。
+    final selectedContainer = tester.widget<Container>(find.byKey(const ValueKey('watch-day-2026-01-05')));
+    expect((selectedContainer.decoration as BoxDecoration).border, isNotNull);
+
+    await tester.tap(find.byKey(const ValueKey('watch-day-2026-01-05')));
+    await tester.pump();
+    expect(tappedDate, DateTime(2026, 1, 5));
   });
 }

@@ -1,4 +1,5 @@
 import 'package:hive_ce/hive_ce.dart';
+import 'package:simple_live_app/app/utils/watch_history_stats.dart';
 import 'package:simple_live_app/models/common/duration_2_str_utils.dart';
 import 'package:simple_live_app/models/common/dynamic_filter.dart';
 
@@ -17,8 +18,10 @@ class History implements Mappable {
     this.syncDuration = 0,
     Map<String, int>? dailyWatchSeconds,
     Map<String, int>? dailySyncSeconds,
+    Map<String, List<int>>? dailyWatchSessions,
   })  : dailyWatchSeconds = Map<String, int>.from(dailyWatchSeconds ?? const {}),
-        dailySyncSeconds = Map<String, int>.from(dailySyncSeconds ?? const {});
+        dailySyncSeconds = Map<String, int>.from(dailySyncSeconds ?? const {}),
+        dailyWatchSessions = cloneWatchSessionMap(dailyWatchSessions ?? const {});
 
   ///id=siteId_roomId
   @HiveField(0)
@@ -51,6 +54,9 @@ class History implements Mappable {
   @HiveField(9, defaultValue: <String, int>{})
   Map<String, int> dailySyncSeconds;
 
+  @HiveField(10, defaultValue: <String, List<int>>{})
+  Map<String, List<int>> dailyWatchSessions;
+
   Duration get duration => watchDuration!.toDuration(); //for filter
 
   factory History.fromJson(Map<String, dynamic> json) => History(
@@ -64,6 +70,7 @@ class History implements Mappable {
         syncDuration: json["syncDuration"] ?? 0,
         dailyWatchSeconds: _dailySecondsFromJson(json["dailyWatchSeconds"]),
         dailySyncSeconds: _dailySecondsFromJson(json["dailySyncSeconds"]),
+        dailyWatchSessions: _dailySessionsFromJson(json["dailyWatchSessions"]),
       );
 
   Map<String, dynamic> toJson() => {
@@ -77,6 +84,7 @@ class History implements Mappable {
         "syncDuration": syncDuration,
         "dailyWatchSeconds": dailyWatchSeconds,
         "dailySyncSeconds": dailySyncSeconds,
+        "dailyWatchSessions": dailyWatchSessions,
       };
 
   History copyWith({
@@ -90,6 +98,7 @@ class History implements Mappable {
     String? face,
     Map<String, int>? dailyWatchSeconds,
     Map<String, int>? dailySyncSeconds,
+    Map<String, List<int>>? dailyWatchSessions,
   }) {
     return History(
       id: id ?? this.id,
@@ -102,6 +111,7 @@ class History implements Mappable {
       face: face ?? this.face,
       dailyWatchSeconds: dailyWatchSeconds ?? this.dailyWatchSeconds,
       dailySyncSeconds: dailySyncSeconds ?? this.dailySyncSeconds,
+      dailyWatchSessions: dailyWatchSessions ?? this.dailyWatchSessions,
     );
   }
 
@@ -126,6 +136,34 @@ Map<String, int> _dailySecondsFromJson(dynamic value) {
             : null;
     if (seconds != null) {
       result[entry.key as String] = seconds;
+    }
+  }
+  return result;
+}
+
+Map<String, List<int>> _dailySessionsFromJson(dynamic value) {
+  if (value is! Map) {
+    return {};
+  }
+  final result = <String, List<int>>{};
+  for (final entry in value.entries) {
+    if (entry.key is! String || entry.value is! List) {
+      continue;
+    }
+    final raw = <int>[];
+    for (final item in entry.value as List) {
+      final sec = item is num
+          ? (item.isFinite ? item.toInt() : null)
+          : item is String
+              ? int.tryParse(item)
+              : null;
+      if (sec != null) {
+        raw.add(sec);
+      }
+    }
+    final normalized = normalizeWatchSessionPairs(raw);
+    if (normalized.isNotEmpty) {
+      result[entry.key as String] = normalized;
     }
   }
   return result;

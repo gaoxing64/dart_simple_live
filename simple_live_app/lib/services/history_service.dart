@@ -171,12 +171,14 @@ class HistoryService extends GetxService {
     // 只按本次未落盘的增量累计：重复调用 `_save` 前 clock.commit() 已推进基线。
     // 按本地午夜拆分，跨天 / 跨月 / 跨年都不会把整段记到最后一天。
     final dailySeconds = splitWatchSeconds(end: now, seconds: elapsed.inSeconds);
+    final dailySessions = splitWatchSessions(end: now, seconds: elapsed.inSeconds);
     record
       ..watchDuration = clock.total.toHMSString()
       ..syncDuration = record.syncDuration + elapsed.inSeconds
       ..updateTime = now
       ..dailyWatchSeconds = mergeWatchDays(record.dailyWatchSeconds, dailySeconds)
-      ..dailySyncSeconds = mergeWatchDays(record.dailySyncSeconds, dailySeconds);
+      ..dailySyncSeconds = mergeWatchDays(record.dailySyncSeconds, dailySeconds)
+      ..dailyWatchSessions = mergeWatchSessionMaps(record.dailyWatchSessions, dailySessions);
     DBService.instance.addOrUpdateHistory(record);
     EventBus.instance.emit(Constant.kUpdateFollow, record);
     Log.i("${record.id} 已观看时间：${clock.total.toHMSString()} 本次增加：${elapsed.toHMSString()}");
