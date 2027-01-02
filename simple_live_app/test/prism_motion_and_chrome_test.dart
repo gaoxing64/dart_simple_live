@@ -17,6 +17,7 @@ import 'package:simple_live_app/services/follow_service.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
 import 'package:simple_live_app/services/window_service.dart';
 import 'package:simple_live_app/widgets/collapsible_top_bar_scaffold.dart';
+import 'package:simple_live_app/widgets/prism_floating_tab_bar.dart';
 import 'package:simple_live_app/widgets/prism_page_scaffold.dart';
 import 'package:simple_live_app/widgets/prism_site_tab_bar.dart';
 import 'package:simple_live_app/widgets/prism_window_title_bar.dart';
@@ -123,37 +124,64 @@ void main() {
     });
   }
 
-  testWidgets('LiveRoomPage _ChatTabs 使用原生 SegmentedControl<int> 并双向同步', (tester) async {
-    Get.put<FollowService>(FakeFollowService());
-    final room = Get.put<LiveRoomController>(_StubLiveRoom());
-    room.chatTab.value = 0;
+  for (final quality in <LiquidGlassQuality?>[
+    null,
+    LiquidGlassQuality.standard,
+    LiquidGlassQuality.ultra,
+  ]) {
+    testWidgets('LiveRoomPage _ChatTabs 在液态玻璃=$quality 下悬浮叠加于滚动内容之上并双向同步', (tester) async {
+      Get.put<FollowService>(FakeFollowService());
+      final room = Get.put<LiveRoomController>(_StubLiveRoom());
+      room.chatTab.value = 0;
 
-    await tester.pumpWidget(
-      wrapPrismTestApp(
-        SizedBox(
-          width: 360,
-          height: 600,
-          child: Builder(
-            builder: (context) => Column(
-              children: [
-                const LiveRoomPage().buildMessageArea(context),
-              ],
+      await tester.pumpWidget(
+        wrapPrismTestApp(
+          SizedBox(
+            width: 360,
+            height: 600,
+            child: Builder(
+              builder: (context) => Column(
+                children: [
+                  const LiveRoomPage().buildMessageArea(context),
+                ],
+              ),
             ),
           ),
+          size: const Size(360, 600),
+          brightness: Brightness.dark,
+          liquidGlass: quality,
         ),
-        size: const Size(360, 600),
-        brightness: Brightness.dark,
-        liquidGlass: LiquidGlassQuality.standard,
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(SegmentedControl<int>), findsOneWidget);
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(PrismFloatingTabBar<int>), findsOneWidget);
 
-    await tester.tap(find.text('关注'));
-    await tester.pumpAndSettle();
-    expect(room.chatTab.value, 2);
-    expect(tester.takeException(), isNull);
-  });
+      final tabBarRect = tester.getRect(find.byType(PrismFloatingTabBar<int>));
+      final listRect = tester.getRect(find.byType(ListView).first);
+      expect(
+        listRect.top,
+        lessThanOrEqualTo(tabBarRect.top),
+        reason: '滚动列表必须延伸到悬浮四 Tab 胶囊背后以透出玻璃模糊',
+      );
+
+      final hasGlassTrack = find
+          .descendant(
+            of: find.byType(PrismFloatingTabBar<int>),
+            matching: find.byType(LiquidGlass),
+          )
+          .evaluate()
+          .isNotEmpty;
+      expect(
+        hasGlassTrack,
+        quality != null,
+        reason: quality != null ? '开启液态玻璃时底轨须使用 LiquidGlass' : '关闭液态玻璃时底轨须降级为纯色',
+      );
+
+      await tester.tap(find.text('关注'));
+      await tester.pumpAndSettle();
+      expect(room.chatTab.value, 2);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   test('AppRouter.onGenerateRoute 全平台返回 CardPageRoute', () {
     final route = AppRouter.onGenerateRoute(
@@ -226,6 +254,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Golive'), findsOneWidget);
   });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('PrismWindowTitleBar 与 NavigationSidebar 在 $brightness 下同色（chromeSurface）', (tester) async {
+      Get.put<FollowService>(FakeFollowService());
+      for (final site in Sites.supportSites) {
+        Get.put<HomeListController>(FakeHomeListController(site), tag: site.id);
+      }
+      Get.put<IndexedController>(IndexedController());
+
+      tester.view.physicalSize = const Size(1280, 720);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        wrapPrismTestApp(
+          const Column(
+            children: [
+              PrismWindowTitleBar(forceShow: true, isMacOSOverride: false),
+              Expanded(child: IndexedPage()),
+            ],
+          ),
+          size: const Size(1280, 720),
+          brightness: brightness,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final scheme = Theme.of(tester.element(find.byType(PrismWindowTitleBar))).colorScheme;
+      final titleBox = tester.widget<ColoredBox>(
+        find
+            .descendant(
+              of: find.byType(PrismWindowTitleBar),
+              matching: find.byType(ColoredBox),
+            )
+            .first,
+      );
+      final sidebarBox = tester.widget<ColoredBox>(
+        find
+            .ancestor(
+              of: find.byType(NavigationSidebar),
+              matching: find.byType(ColoredBox),
+            )
+            .first,
+      );
+
+      expect(titleBox.color, scheme.chromeSurface);
+      expect(sidebarBox.color, scheme.chromeSurface);
+      expect(titleBox.color, sidebarBox.color);
+    });
+  }
 
   testWidgets('AppDialogs.showAdaptiveSheet 首行内容不被标题栏遮挡', (tester) async {
     tester.view.physicalSize = const Size(420, 800);
@@ -347,5 +425,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(NavigationSidebar), findsNothing);
     expect(find.byType(NavigationDock), findsOneWidget);
+  });
+
+  testWidgets('AppDialogs.showMapOption 选项圆角与 AlertDialog 底部胶囊按钮对齐', (tester) async {
+    await tester.pumpWidget(
+      wrapPrismTestApp(
+        Builder(
+          builder: (context) => Center(
+            child: FilledButton(
+              onPressed: () {
+                AppDialogs.showMapOption<int>(
+                  const {0: '观看时长', 1: '直播平台'},
+                  0,
+                  context: context,
+                  title: '排序方式',
+                );
+              },
+              child: const Text('打开排序'),
+            ),
+          ),
+        ),
+        size: const Size(1280, 720),
+        brightness: Brightness.dark,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('打开排序'));
+    await tester.pumpAndSettle();
+
+    final cards = tester.widgetList<Card>(find.byType(Card)).toList();
+    expect(cards.length, 2);
+    for (final card in cards) {
+      expect(card.radius, AppCorner.xl);
+    }
+
+    final optionRect = tester.getRect(find.byType(Card).first);
+    final cancelRect = tester.getRect(find.byType(TextButton));
+    expect(optionRect.left, closeTo(cancelRect.left, 0.5));
+    expect(optionRect.right, closeTo(cancelRect.right, 0.5));
   });
 }

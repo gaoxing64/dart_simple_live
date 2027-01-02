@@ -2,6 +2,7 @@ import 'package:simple_live_app/modules/live_room/multi_play/multi_play_session.
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show ImageFilter, clampDouble;
 
 import 'package:floating/floating.dart';
 import 'package:flutter/widgets.dart';
@@ -42,6 +43,8 @@ import 'package:simple_live_app/widgets/follow_user_item.dart';
 import 'package:simple_live_app/widgets/keep_alive_wrapper.dart';
 import 'package:simple_live_app/widgets/status/app_loadding_widget.dart';
 import 'package:simple_live_app/widgets/net_image.dart';
+import 'package:simple_live_app/widgets/prism_floating_tab_bar.dart';
+import 'package:simple_live_app/widgets/prism_glass_motion.dart';
 import 'package:simple_live_app/widgets/prism_page_scaffold.dart';
 import 'package:simple_live_app/widgets/prism_refresh_view.dart';
 import 'package:simple_live_app/widgets/settings/m3e_segmented_group.dart';
@@ -519,35 +522,39 @@ class LiveRoomPage extends GetView<LiveRoomController> {
     required String label,
     bool expandLabel = false,
   }) {
-    return PressSurface(
-      fill: backgroundColor,
-      shape: AppShape.full,
-      onPressed: onPressed,
-      child: SizedBox(
-        height: 40,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 18, color: iconColor ?? foregroundColor),
-              const SizedBox(width: 6),
-              if (expandLabel)
-                Flexible(
-                  child: DefaultTextStyle.merge(
-                    style: _toolbarTextStyle.copyWith(color: foregroundColor),
-                    child: _buildSingleLineButtonLabel(label),
-                  ),
-                )
-              else
-                Text(
-                  label,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: _toolbarTextStyle.copyWith(color: foregroundColor),
-                ),
-            ],
+    return ElasticPress(
+      child: ElasticHover(
+        child: PressSurface(
+          fill: backgroundColor,
+          shape: AppShape.full,
+          onPressed: onPressed,
+          child: SizedBox(
+            height: 40,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 18, color: iconColor ?? foregroundColor),
+                  const SizedBox(width: 6),
+                  if (expandLabel)
+                    Flexible(
+                      child: DefaultTextStyle.merge(
+                        style: _toolbarTextStyle.copyWith(color: foregroundColor),
+                        child: _buildSingleLineButtonLabel(label),
+                      ),
+                    )
+                  else
+                    Text(
+                      label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: _toolbarTextStyle.copyWith(color: foregroundColor),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -938,7 +945,12 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                           height: AppSettingsController.instance.chatTextGap.value * 2,
                         ),
                       ),
-                      padding: AppStyle.edgeInsetsA12,
+                      padding: const EdgeInsets.fromLTRB(
+                        12,
+                        kFloatingTabBarOverlayHeight + 4,
+                        12,
+                        12,
+                      ),
                       itemCount: room.messages.length,
                       // 到上限后头部会裁掉旧消息、所有下标整体前移。没有这个回调，
                       // 每个可见项都会因 key 对不上被销毁重建（入场动画状态、文字
@@ -979,9 +991,9 @@ class LiveRoomPage extends GetView<LiveRoomController> {
               ),
             ),
           ),
-          buildSuperChats(),
-          buildFollowList(),
-          buildSettings(context),
+          buildSuperChats(topPadding: kFloatingTabBarOverlayHeight + 4),
+          buildFollowList(topPadding: kFloatingTabBarOverlayHeight),
+          buildSettings(context, topPadding: kFloatingTabBarOverlayHeight + 4),
         ],
       ),
     );
@@ -1081,16 +1093,22 @@ class LiveRoomPage extends GetView<LiveRoomController> {
     };
   }
 
-  Widget buildSuperChats() {
+  Widget buildSuperChats({double topPadding = 12}) {
     return KeepAliveWrapper(
       child: Obx(
         () => ListView.separated(
-          padding: AppStyle.edgeInsetsA12,
+          padding: EdgeInsets.fromLTRB(12, topPadding, 12, 12),
           itemCount: room.superChats.length,
           separatorBuilder: (_, i) => AppStyle.vGap12,
           itemBuilder: (_, i) {
             var item = room.superChats[i];
-            return SuperChatCard(item);
+            return PrismGlassArrival(
+              key: ValueKey('sc-${identityHashCode(item)}'),
+              transitionToken: 1,
+              highlight: true,
+              maxBlurSigma: 5.0,
+              child: SuperChatCard(item),
+            );
           },
         ),
       ),
@@ -1102,10 +1120,10 @@ class LiveRoomPage extends GetView<LiveRoomController> {
   /// 屏蔽项跟着聊天区走聚焦格（[room]），因为聊天显示的就是那一路的消息；
   /// 弹幕设置与画面尺寸（含自定义比例）也按格生效，同样走 [room]——多开时
   /// 只改聚焦格，不能悄悄落到页面主格上。定时关闭是窗口级，仍走 [controller]。
-  Widget buildSettings(BuildContext context) {
+  Widget buildSettings(BuildContext context, {double topPadding = 12}) {
     final scheme = context.colorScheme;
     return ListView(
-      padding: AppStyle.edgeInsetsA12.copyWith(bottom: 16),
+      padding: EdgeInsets.fromLTRB(12, topPadding, 12, 16),
       children: [
         Obx(
           () => Visibility(
@@ -1369,41 +1387,54 @@ class LiveRoomPage extends GetView<LiveRoomController> {
     );
   }
 
-  Widget buildFollowList() {
+  Widget buildFollowList({double topPadding = 0}) {
     return Obx(
-      () => Stack(
-        children: [
-          PrismRefreshView(
-            onRefresh: FollowService.instance.refresh,
-            child: ListView.builder(
-              itemCount: FollowService.instance.liveList.length,
-              itemBuilder: (_, i) {
-                var item = FollowService.instance.liveList[i];
-                return Obx(() => _buildFollowRow(item));
-              },
-            ),
-          ),
-          // 开播状态还没到（冷启动直接进直播间时 onInit 触发的那一轮）：
-          // 空列表不等于「没人播」，先给加载反馈，别让人以为关注丢了。
-          if (FollowService.instance.updating.value && FollowService.instance.liveList.isEmpty)
-            const Positioned.fill(
-              child: IgnorePointer(
-                child: AppLoaddingWidget(label: '正在刷新关注…'),
-              ),
-            ),
-          if (Platform.isLinux || Platform.isWindows || Platform.isMacOS)
-            Positioned(
-              right: 12,
-              bottom: 12,
-              child: Obx(
-                () => DesktopRefreshButton(
-                  refreshing: FollowService.instance.updating.value,
-                  onPressed: FollowService.instance.refresh,
+      () {
+        final service = FollowService.instance;
+        final liveItems = service.liveList;
+        return Stack(
+          children: [
+            PrismGlassRefreshPulse(
+              pulseKey: service.updating.value ? 1 : 0,
+              child: PrismRefreshView(
+                padding: EdgeInsets.only(top: topPadding),
+                onRefresh: service.refresh,
+                child: ListView.builder(
+                  itemCount: liveItems.length,
+                  itemBuilder: (_, i) {
+                    var item = liveItems[i];
+                    return PrismGlassArrival(
+                      key: ValueKey('live-follow-${item.id}'),
+                      transitionToken: service.transitionTokenOf(item.id),
+                      highlight: service.isTransitionedToLive(item.id),
+                      child: Obx(() => _buildFollowRow(item)),
+                    );
+                  },
                 ),
               ),
             ),
-        ],
-      ),
+            // 开播状态还没到（冷启动直接进直播间时 onInit 触发的那一轮）：
+            // 空列表不等于「没人播」，先给加载反馈，别让人以为关注丢了。
+            if (service.updating.value && liveItems.isEmpty)
+              const Positioned.fill(
+                child: IgnorePointer(
+                  child: AppLoaddingWidget(label: '正在刷新关注…'),
+                ),
+              ),
+            if (Platform.isLinux || Platform.isWindows || Platform.isMacOS)
+              Positioned(
+                right: 12,
+                bottom: 12,
+                child: Obx(
+                  () => DesktopRefreshButton(
+                    refreshing: service.updating.value,
+                    onPressed: service.refresh,
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -1471,21 +1502,15 @@ class LiveRoomPage extends GetView<LiveRoomController> {
         final icon = isLandscape
             ? (visible ? AppIcons.doubleArrowRight : AppIcons.doubleArrowLeft)
             : (visible ? AppIcons.doubleArrowDown : AppIcons.doubleArrowUp);
-        return IconButton(
+        return PrismBarIconButton(
           key: const ValueKey("live-room-chat-toggle"),
           tooltip: tooltip,
           onPressed: controller.toggleSidebar,
-          icon: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 180),
-            switchInCurve: Curves.easeOut,
-            switchOutCurve: Curves.easeIn,
-            transitionBuilder: (child, animation) => ScaleTransition(
-              scale: animation,
-              child: FadeTransition(opacity: animation, child: child),
-            ),
+          icon: PrismGlassSwapIcon(
             child: Icon(
               icon,
               key: ValueKey((isLandscape, visible)),
+              size: 20,
             ),
           ),
         );
@@ -1826,50 +1851,43 @@ class _ChatTabsState extends State<_ChatTabs> with SingleTickerProviderStateMixi
 
   @override
   Widget build(BuildContext context) {
-    final scheme = context.colorScheme;
-    return Column(
+    return Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.none,
       children: [
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: ColoredBox(
-                color: scheme.outlineVariant.withValues(alpha: 0.35),
-                child: const SizedBox(height: 0.8),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: segmentedControlOverhangY,
-              ),
-              child: Obx(() {
-                final scCount = widget.room.superChats.length;
-                final scLabel = scCount > 0 ? "SC(${scCount.humanizedCount(locale: 'zh_CN')})" : "SC";
-                return SegmentedControl<int>(
-                  segments: [
-                    (0, "聊天"),
-                    (1, scLabel),
-                    (2, "关注"),
-                    (3, "设置"),
-                  ],
-                  value: _controller.index,
-                  onChanged: (next) {
-                    if (next != _controller.index) {
-                      AppHaptics.selection();
-                      _controller.animateTo(next);
-                    }
-                  },
-                );
-              }),
-            ),
-          ],
-        ),
-        Expanded(
+        RepaintBoundary(
           child: prism_tab.TabBarView(controller: _controller, children: widget.views),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: segmentedControlOverhangY,
+            ),
+            child: Obx(() {
+              final scCount = widget.room.superChats.length;
+              final scLabel = scCount > 0 ? "SC(${scCount.humanizedCount(locale: 'zh_CN')})" : "SC";
+              return PrismFloatingTabBar<int>(
+                controller: _controller,
+                segments: [
+                  (0, "聊天"),
+                  (1, scLabel),
+                  (2, "关注"),
+                  (3, "设置"),
+                ],
+                value: _controller.index,
+                onChanged: (next) {
+                  if (next != _controller.index) {
+                    AppHaptics.selection();
+                    _controller.animateTo(next);
+                  }
+                },
+              );
+            }),
+          ),
         ),
       ],
     );
@@ -1940,48 +1958,119 @@ class _ChatMessageEntrance extends StatefulWidget {
 }
 
 class _ChatMessageEntranceState extends State<_ChatMessageEntrance> with SingleTickerProviderStateMixin {
-  static const Duration _kDuration = Duration(milliseconds: 200);
+  static const Duration _kDuration = Duration(milliseconds: 240);
+  static const double _kMaxBlurSigma = 4.5;
 
   AnimationController? _controller;
   Animation<double>? _opacity;
   Animation<Offset>? _offset;
+  Animation<double>? _scale;
+  bool _hasBlurSlot = false;
+  bool _claimed = false;
 
   @override
   void initState() {
     super.initState();
     // 只在元素第一次挂载时决定，之后外层因新消息重建多少次都不变：若在
     // build 里判断，动画跑一半就会被换回静态内容、直接闪到终态。
-    final claimed = widget.room.claimChatMessageEntrance(widget.message);
-    if (!claimed) {
+    _claimed = widget.room.claimChatMessageEntrance(widget.message);
+    if (!_claimed) {
       return;
     }
-    final controller = AnimationController(vsync: this, duration: _kDuration)..forward();
+    final controller = AnimationController(vsync: this, duration: _kDuration)
+      ..addStatusListener(_handleStatus)
+      ..forward();
     _controller = controller;
     _opacity = controller.drive(CurveTween(curve: Curves.easeOutCubic));
     _offset = controller.drive(
       Tween<Offset>(
-        begin: const Offset(0, .25),
+        begin: const Offset(0, .18),
         end: Offset.zero,
+      ).chain(CurveTween(curve: Curves.easeOutCubic)),
+    );
+    _scale = controller.drive(
+      Tween<double>(
+        begin: 0.96,
+        end: 1.0,
       ).chain(CurveTween(curve: Curves.easeOutCubic)),
     );
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_claimed || _controller == null) {
+      return;
+    }
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _releaseBlurSlot();
+      _controller!.value = 1.0;
+      return;
+    }
+    if (!_hasBlurSlot && _controller!.isAnimating && LiquidGlassScope.of(context)) {
+      _hasBlurSlot = PrismBlurBudget.tryAcquire();
+    }
+  }
+
+  void _handleStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed || status == AnimationStatus.dismissed) {
+      _releaseBlurSlot();
+    }
+  }
+
+  void _releaseBlurSlot() {
+    if (_hasBlurSlot) {
+      _hasBlurSlot = false;
+      PrismBlurBudget.release();
+    }
+  }
+
+  @override
   void dispose() {
+    _releaseBlurSlot();
     _controller?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final controller = _controller;
     final opacity = _opacity;
     final offset = _offset;
-    if (opacity == null || offset == null) {
+    final scale = _scale;
+    if (controller == null || opacity == null || offset == null || scale == null) {
       return widget.child;
     }
-    return FadeTransition(
-      opacity: opacity,
-      child: SlideTransition(position: offset, child: widget.child),
+    final glass = LiquidGlassScope.of(context);
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, child) {
+        final t = clampDouble(opacity.value, 0.0, 1.0);
+        if (t >= 0.999 && !controller.isAnimating) {
+          return child!;
+        }
+        final sigma = (glass && _hasBlurSlot) ? _kMaxBlurSigma * (1.0 - t) : 0.0;
+        Widget core = child!;
+        if (sigma > 0.05) {
+          core = ImageFiltered(
+            enabled: true,
+            imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+            child: core,
+          );
+        }
+        return FadeTransition(
+          opacity: opacity,
+          child: SlideTransition(
+            position: offset,
+            child: ScaleTransition(
+              scale: scale,
+              alignment: Alignment.centerLeft,
+              child: core,
+            ),
+          ),
+        );
+      },
+      child: widget.child,
     );
   }
 }
