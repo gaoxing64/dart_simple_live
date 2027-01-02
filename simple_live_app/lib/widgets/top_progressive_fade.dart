@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 /// 无顶栏滚动页的顶部渐隐遮罩：让滚入状态栏区域的内容柔和消隐，避免与系统时钟/电量硬碰撞。
 ///
@@ -23,7 +23,7 @@ class TopProgressiveFade extends StatelessWidget {
       blendMode: BlendMode.dstIn,
       shaderCallback: (bounds) {
         if (bounds.height <= 0) {
-          return const LinearGradient(colors: [Colors.white, Colors.white]).createShader(bounds);
+          return const LinearGradient(colors: [Color(0xFFFFFFFF), Color(0xFFFFFFFF)]).createShader(bounds);
         }
         final fadeEnd = ((topInset + extraFade) / bounds.height).clamp(0.0, 0.25);
         final clearStart = (topInset * 0.45 / bounds.height).clamp(0.0, fadeEnd);
@@ -31,10 +31,10 @@ class TopProgressiveFade extends StatelessWidget {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: const [
-            Colors.transparent,
-            Colors.transparent,
-            Colors.white,
-            Colors.white,
+            Color(0x00000000),
+            Color(0x00000000),
+            Color(0xFFFFFFFF),
+            Color(0xFFFFFFFF),
           ],
           stops: [0.0, clearStart, fadeEnd, 1.0],
         ).createShader(bounds);

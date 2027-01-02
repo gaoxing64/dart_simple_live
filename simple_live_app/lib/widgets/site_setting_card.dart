@@ -1,12 +1,14 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/models/db/account.dart';
 import 'package:simple_live_app/widgets/net_image.dart';
 
-/// 账号设置项：展示账号信息与登录状态胶囊。
 class SiteSettingCard extends StatelessWidget {
   final Account account;
   final Function() onTap;
@@ -15,51 +17,63 @@ class SiteSettingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     final site = Sites.allSites[account.siteId]!;
     final logined = account.isActive;
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      leading: logined && account.avatar?.isNotEmpty == true
-          ? NetImage(account.avatar!, width: 40, height: 40, borderRadius: 20)
-          : Image.asset(site.logo, width: 36, height: 36),
-      title: Text(
-        site.name,
-        style: TextStyle(fontWeight: FontWeight.w500, color: scheme.onSurface),
-      ),
-      subtitle: Text(
-        logined ? account.userName.orPlaceholder('已登录') : "未登录",
-        style: TextStyle(color: scheme.onSurfaceVariant),
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-            decoration: BoxDecoration(
-              color: logined ? scheme.primaryContainer : scheme.surfaceContainerHighest,
-              borderRadius: M3EShape.radiusFull,
-            ),
-            child: Text(
-              logined ? "已登录" : "未登录",
-              maxLines: 1,
-              softWrap: false,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: logined ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+    return PressSurface(
+      fill: AppPalette.transparent,
+      shape: AppShape.none,
+      onPressed: () => onTap(),
+      child: ListRow(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        leading: logined && account.avatar?.isNotEmpty == true
+            ? NetImage(account.avatar!, width: 40, height: 40, borderRadius: 20)
+            : Image.asset(site.logo, width: 36, height: 36),
+        title: Text(
+          site.name,
+          style: AppTextStyle.subheadline.of(context, emphasized: true).copyWith(color: scheme.onSurface),
+        ),
+        subtitle: Text(
+          logined ? account.userName.orPlaceholder('已登录') : '未登录',
+          style: AppTextStyle.caption1.of(context).copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DecoratedBox(
+              decoration: ShapeDecoration(
+                color: logined ? scheme.primaryContainer : scheme.surfaceContainerHighest,
+                shape: AppShape.full,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                child: Text(
+                  logined ? '已登录' : '未登录',
+                  maxLines: 1,
+                  softWrap: false,
+                  style: AppTextStyle.caption2.of(context, emphasized: true).copyWith(
+                        color: logined ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+                      ),
+                ),
               ),
             ),
-          ),
-          AppStyle.hGap8,
-          Icon(
-            logined ? Icons.logout_rounded : Icons.chevron_right_rounded,
-            size: 20,
-            color: scheme.onSurfaceVariant,
-          ),
-        ],
+            AppStyle.hGap8,
+            logined
+                ? Icon(
+                    AppIcons.logout,
+                    size: 18,
+                    color: scheme.onSurfaceVariant,
+                  )
+                : GlyphIcon(
+                    Glyphs.chevronForward,
+                    size: 16,
+                    color: scheme.onSurfaceVariant,
+                  ),
+          ],
+        ),
       ),
-      onTap: onTap,
     );
   }
 }

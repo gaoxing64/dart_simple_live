@@ -3,12 +3,12 @@ import 'dart:math' as math;
 
 import 'package:extended_image/extended_image.dart';
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/log.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
 
 class NetImage extends StatefulWidget {
-  /// 图片加载耗时采样开关。
   static bool telemetryEnabled = false;
 
   final String picUrl;
@@ -34,7 +34,7 @@ class _NetImageState extends State<NetImage> with SingleTickerProviderStateMixin
   bool _logged = false;
   late final AnimationController _fadeController = AnimationController(
     vsync: this,
-    duration: M3EMotion.fast,
+    duration: const Duration(milliseconds: 180),
   );
 
   @override
@@ -82,11 +82,6 @@ class _NetImageState extends State<NetImage> with SingleTickerProviderStateMixin
     return value.isFinite ? value.toInt().toString() : '∞';
   }
 
-  /// 桌面端多屏异 DPI 下（如 200% ↔ 250%），若直接用当前窗口的实时 DPR 计算
-  /// `cacheWidth`，跨屏瞬间所有可见封面会集体缓存失效、回退到暗色占位并在
-  /// SwapChain 重建期并发解码/上传纹理，放大卡顿与 ANGLE/D3D11 竞态风险。
-  /// 改用所有已连接显示器中的最大 DPR，使跨屏拖拽时 `cacheWidth` 保持不变，
-  /// 同时在最高 DPI 屏幕上仍保持清晰度。
   static double _resolveCacheDpr(BuildContext context) {
     if (!kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
       final dispatcher = WidgetsBinding.instance.platformDispatcher;
@@ -113,7 +108,7 @@ class _NetImageState extends State<NetImage> with SingleTickerProviderStateMixin
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     final placeholderColor = scheme.surfaceContainerHighest;
 
     if (widget.picUrl.isEmpty) {
@@ -127,7 +122,7 @@ class _NetImageState extends State<NetImage> with SingleTickerProviderStateMixin
       );
     }
     var pic = widget.picUrl;
-    if (pic.startsWith("//")) {
+    if (pic.startsWith('//')) {
       pic = 'https:$pic';
     }
 
@@ -182,7 +177,7 @@ class _NetImageState extends State<NetImage> with SingleTickerProviderStateMixin
                 color: placeholderColor,
                 alignment: Alignment.center,
                 child: Icon(
-                  Icons.broken_image_outlined,
+                  AppIcons.brokenImage,
                   color: scheme.onSurfaceVariant.withValues(alpha: 0.55),
                   size: 20,
                 ),

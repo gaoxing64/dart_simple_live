@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 /// 来自 https://github.com/adar2378/tab_indicator_styler
 
@@ -35,7 +35,7 @@ class RectangularIndicator extends Decoration {
     this.topLeftRadius = 5,
     this.bottomRightRadius = 0,
     this.bottomLeftRadius = 0,
-    this.color = Colors.black,
+    this.color = const Color(0xFF000000),
     this.horizontalPadding = 0,
     this.verticalPadding = 0,
     this.paintingStyle = PaintingStyle.fill,

@@ -1,34 +1,27 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
-/// Material 3 Expressive 设置分组容器（20dp 大圆角色调表面）。
+/// Prism Inset Grouped 设置分组容器（`AppCorner.listGroup` 连续超椭圆圆角）。
 class SettingsCard extends StatelessWidget {
   final Widget child;
   final double radius;
 
   const SettingsCard({
     required this.child,
-    this.radius = M3EShape.largeIncreased,
+    this.radius = AppCorner.listGroup,
     super.key,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-
-    return Material(
-      color: isDark ? scheme.surfaceContainer : scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(radius),
-        side: BorderSide(
-          color: scheme.outlineVariant.withValues(alpha: isDark ? 0.22 : 0.45),
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: ListTileTheme.merge(
-        shape: const RoundedRectangleBorder(),
+    final scheme = context.colorScheme;
+    final level = SurfaceLevel.card;
+    return SurfaceScope(
+      level: level,
+      child: Surface(
+        color: level.colorOf(scheme),
+        shape: AppShape.all(radius),
+        clipBehavior: Clip.antiAlias,
         child: child,
       ),
     );

@@ -1,7 +1,8 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
 
-/// Material 3 Expressive 设置分组标题。
+/// Prism 设置分组标题（对齐 iOS Inset Grouped 风格）。
 class SettingsSectionHeader extends StatelessWidget {
   const SettingsSectionHeader(
     this.title, {
@@ -16,14 +17,10 @@ class SettingsSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final textStyle = Theme.of(context).textTheme.titleSmall?.copyWith(
-          color: scheme.primary,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.1,
-        );
+    final scheme = context.colorScheme;
+    final textStyle = AppTextStyle.footnote.of(context, emphasized: true).copyWith(color: scheme.onSurfaceVariant);
     return Padding(
-      padding: EdgeInsets.fromLTRB(4, topPadding, 4, 8),
+      padding: EdgeInsets.fromLTRB(12, topPadding, 12, 8),
       child: Row(
         children: [
           Expanded(

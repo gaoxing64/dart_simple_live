@@ -1,28 +1,16 @@
 /// 快捷键录制对话框：按下组合键即录入，支持「恢复默认」与「不设置」。
 ///
-/// 形态对齐参考图：标题＝动作名，中间一块深色区显示已录的组合键 chips，
-/// 下面两个文字按钮（↺ 恢复默认 / × 不设置），底部「取消 / 保存」。
-///
-/// 这个对话框**必须吞掉所有按键**（`onKeyEvent` 一律返回 handled）：
-/// - 不吞空格，用户想录「空格」却先把后面的视频暂停了；
-/// - 不吞 Esc，而 Esc 恰恰是默认要绑的那个键——它同时是对话框的关闭键，
-///   两者在这里天然冲突，只能选「录进去」，关闭交给「取消」按钮。
-/// 吞掉也就阻断了向 `main.dart` 那条全局链的冒泡（`Focus` 消费后不再上抛）。
-///
-/// ⚠️ 里面所有按钮都包了 [Focus](`canRequestFocus: false`)：按钮一旦拿到焦点，
-/// Space/Enter 会被它自己的「激活」快捷键先消费掉（焦点树里子节点先于父节点），
-/// 于是「录一个空格」变成「点了取消」。鼠标点击不经过焦点链，所以按钮照常可点；
-/// 代价是这几个按钮不能用 Tab 走到——录制框本来就是一个「按下键即完成」的界面。
+/// 全部基于 `prism_ui` 原生 `showFloatingDialog` / `AlertDialog` 实现。
 library;
 
-import 'package:flutter/services.dart' show KeyDownEvent, KeyEvent, KeyRepeatEvent, HardwareKeyboard;
-import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard, KeyDownEvent, KeyEvent, KeyRepeatEvent;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
 import 'package:simple_live_app/models/shortcut_binding.dart';
 
-/// 用户的四种落点。用一个类而不是 `ShortcutBinding?` + 布尔，是为了让调用方
-/// 无法把「取消」与「不设置」混成同一个 null——那两者语义相反（一个不改，一个禁用）。
 class ShortcutEditResult {
   const ShortcutEditResult.saved(ShortcutBinding b)
       : binding = b,
@@ -44,7 +32,6 @@ class ShortcutEditResult {
         toDefault = false,
         unset = false;
 
-  /// 只有 [ShortcutEditResult.saved] 才非空。
   final ShortcutBinding? binding;
   final bool toDefault;
   final bool unset;
@@ -52,25 +39,22 @@ class ShortcutEditResult {
   bool get isCancelled => binding == null && !toDefault && !unset;
 }
 
-/// 弹出录制框。[current] 是该动作此刻的**生效**绑定（用于初始显示与「恢复默认」
-/// 的可点性），[defaultBinding] 是它的默认键位。
 Future<ShortcutEditResult> showShortcutCaptureDialog({
+  BuildContext? context,
   required String title,
   required ShortcutBinding? current,
   required ShortcutBinding? defaultBinding,
 }) async {
-  final result = await Get.dialog<ShortcutEditResult>(
-    _ShortcutCaptureDialog(
+  final ctx = context ?? AppRouter.context;
+  final result = await showFloatingDialog<ShortcutEditResult>(
+    context: ctx,
+    dismissible: false,
+    child: _ShortcutCaptureDialog(
       title: title,
       current: current,
       defaultBinding: defaultBinding,
     ),
-    // 点遮罩不算「取消」而是干脆不响应：误点一下遮罩就把录了一半的组合键丢掉，
-    // 比误点关闭更让人恼火。显式按钮才是唯一的出口。
-    barrierDismissible: false,
   );
-  // 系统返回键等不走 Get.back(result:) 的路径关掉的，一律按取消处理：
-  // 没有结果就等于用户没确认，绝不能误判成「不设置」。
   return result ?? const ShortcutEditResult.cancelled();
 }
 
@@ -90,12 +74,8 @@ class _ShortcutCaptureDialog extends StatefulWidget {
 }
 
 class _ShortcutCaptureDialogState extends State<_ShortcutCaptureDialog> {
-  /// 已经录下的组合键；null＝还没按过任何主键（此时「保存」不可用）。
   ShortcutBinding? _recorded;
-
-  /// 当前按住的修饰键，只用于「正在按 Shift+…」的即时反馈。
   bool _shift = false, _ctrl = false, _alt = false, _meta = false;
-
   String? _error;
 
   @override
@@ -104,15 +84,12 @@ class _ShortcutCaptureDialogState extends State<_ShortcutCaptureDialog> {
     _recorded = widget.current;
   }
 
-  /// 按下的键是否就是默认组合（决定「恢复默认」要不要置灰）。
   bool get _alreadyDefault {
     final def = widget.defaultBinding;
-    // 「不设置」状态下默认键位并没有在用着，恢复默认仍然是有意义的动作。
     return def != null && _recorded != null && _recorded == def;
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    // 抬起与重复都吞掉但不处理：不吞的话会冒到全局链上真的去关弹窗/退全屏。
     if (event is KeyRepeatEvent) {
       return KeyEventResult.handled;
     }
@@ -123,7 +100,6 @@ class _ShortcutCaptureDialogState extends State<_ShortcutCaptureDialog> {
 
     final key = event.logicalKey;
     if (isModifierKey(key)) {
-      // 裸修饰键不落定：用户要的是「Shift + 某键」，此刻主键还没来。
       _syncModifiers();
       return KeyEventResult.handled;
     }
@@ -149,7 +125,6 @@ class _ShortcutCaptureDialogState extends State<_ShortcutCaptureDialog> {
     return KeyEventResult.handled;
   }
 
-  /// 只按住了修饰键时刷新一次 chips 区的即时反馈。
   void _syncModifiers() {
     final hk = HardwareKeyboard.instance;
     final next = (
@@ -169,7 +144,6 @@ class _ShortcutCaptureDialogState extends State<_ShortcutCaptureDialog> {
     });
   }
 
-  /// 按钮的公共包装：不吃键盘焦点，见文件头的 ⚠️。
   Widget _button(Widget child) => Focus(
         canRequestFocus: false,
         skipTraversal: true,
@@ -178,41 +152,43 @@ class _ShortcutCaptureDialogState extends State<_ShortcutCaptureDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = context.colorScheme;
     return Focus(
       autofocus: true,
       onKeyEvent: _onKey,
       child: AlertDialog(
-        title: Text(widget.title),
-        content: Column(
+        title: widget.title,
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 深色录入区：chips 摆在中间，没按键时给一句提示。
-            Container(
-              constraints: const BoxConstraints(minHeight: 72),
-              padding: AppStyle.edgeInsetsA12,
-              decoration: BoxDecoration(
+            DecoratedBox(
+              decoration: ShapeDecoration(
                 color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                borderRadius: AppStyle.radius8,
+                shape: AppShape.sm,
               ),
-              child: Center(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    ..._chips(theme),
-                    if (_recorded == null && !_previewing)
-                      Text(
-                        '请按下组合键',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                  ],
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 72),
+                child: Padding(
+                  padding: AppStyle.edgeInsetsA12,
+                  child: Center(
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        ..._chips(context),
+                        if (_recorded == null && !_previewing)
+                          Text(
+                            '请按下组合键',
+                            style: AppTextStyle.subheadline.of(context).copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -220,9 +196,9 @@ class _ShortcutCaptureDialogState extends State<_ShortcutCaptureDialog> {
               AppStyle.vGap8,
               Text(
                 _error!,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.error,
-                ),
+                style: AppTextStyle.caption1.of(context).copyWith(
+                      color: scheme.error,
+                    ),
               ),
             ],
             AppStyle.vGap12,
@@ -235,10 +211,10 @@ class _ShortcutCaptureDialogState extends State<_ShortcutCaptureDialog> {
                   TextButton.icon(
                     onPressed: _alreadyDefault
                         ? null
-                        : () => Get.back(
-                              result: const ShortcutEditResult.toDefault(),
+                        : () => Navigator.of(context).pop(
+                              const ShortcutEditResult.toDefault(),
                             ),
-                    icon: const Icon(Icons.restore, size: 16),
+                    icon: const Icon(AppIcons.restore, size: 16),
                     label: const Text('恢复默认', maxLines: 1, softWrap: false),
                   ),
                 ),
@@ -246,10 +222,10 @@ class _ShortcutCaptureDialogState extends State<_ShortcutCaptureDialog> {
                   TextButton.icon(
                     onPressed: _recorded == null
                         ? null
-                        : () => Get.back(
-                              result: const ShortcutEditResult.unset(),
+                        : () => Navigator.of(context).pop(
+                              const ShortcutEditResult.unset(),
                             ),
-                    icon: const Icon(Icons.close, size: 16),
+                    icon: const Icon(AppIcons.close, size: 16),
                     label: const Text('不设置', maxLines: 1, softWrap: false),
                   ),
                 ),
@@ -260,15 +236,15 @@ class _ShortcutCaptureDialogState extends State<_ShortcutCaptureDialog> {
         actions: [
           _button(
             TextButton(
-              onPressed: () => Get.back(result: const ShortcutEditResult.cancelled()),
+              onPressed: () => Navigator.of(context).pop(
+                const ShortcutEditResult.cancelled(),
+              ),
               child: const Text('取消'),
             ),
           ),
           _button(
-            FilledButton(
-              // 「保存」只在真有录到的组合键时可点：没按过任何键的「保存」等于
-              // 一次无意义的写入，而用户此刻大概率是想取消。
-              onPressed: _recorded == null ? null : _save,
+            TextButton(
+              onPressed: _recorded == null ? null : () => _save(context),
               child: const Text('保存'),
             ),
           ),
@@ -277,19 +253,16 @@ class _ShortcutCaptureDialogState extends State<_ShortcutCaptureDialog> {
     );
   }
 
-  void _save() {
+  void _save(BuildContext context) {
     final recorded = _recorded;
-    if (recorded == null) {
-      return;
-    }
-    Get.back(result: ShortcutEditResult.saved(recorded));
+    if (recorded == null) return;
+    Navigator.of(context).pop(ShortcutEditResult.saved(recorded));
   }
 
-  /// 有已录组合键时不显示「正在按住」的预览，避免两套 chips 打架。
   bool get _previewing => _shift || _ctrl || _alt || _meta;
 
-  /// chips：已录的组合键；没录但正按住修饰键时，显示那几个修饰键作为即时反馈。
-  List<Widget> _chips(ThemeData theme) {
+  List<Widget> _chips(BuildContext context) {
+    final scheme = context.colorScheme;
     final names = <String>[];
     final recorded = _recorded;
     if (recorded != null) {
@@ -306,17 +279,16 @@ class _ShortcutCaptureDialogState extends State<_ShortcutCaptureDialog> {
     }
     return [
       for (final name in names)
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.secondaryContainer,
-            borderRadius: AppStyle.radius8,
+        DecoratedBox(
+          decoration: ShapeDecoration(
+            color: scheme.secondaryContainer,
+            shape: AppShape.sm,
           ),
-          child: Text(
-            name,
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: theme.colorScheme.onSecondaryContainer,
-              fontWeight: FontWeight.w600,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Text(
+              name,
+              style: AppTextStyle.footnote.of(context, emphasized: true).copyWith(color: scheme.onSecondaryContainer),
             ),
           ),
         ),

@@ -1,15 +1,14 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
+import 'package:simple_live_app/app/app_style.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 
-/// Material 3 Expressive 分段列表容器。
-///
-/// 与传统整卡 + 分割线不同，M3 Expressive 将同一分组内的条目渲染为独立的色调表面块，
-/// 条目之间留出 2.5dp 呼吸间隙，首末项外角 20dp、相邻内角 4dp；同时通过
-/// `ListTileTheme.merge` 让每行的水波纹/悬停高亮精准贴合各自的分段圆角。
+/// Prism 分组列表容器（取代旧 M3E 分段瓦片组，统一为 iOS Inset Grouped 连续圆角分组卡片）。
 class M3ESegmentedGroup extends StatelessWidget {
   const M3ESegmentedGroup({
     required this.children,
-    this.gap = 2.5,
+    this.gap = 0,
     super.key,
   });
 
@@ -21,56 +20,60 @@ class M3ESegmentedGroup extends StatelessWidget {
     if (children.isEmpty) {
       return const SizedBox.shrink();
     }
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-    final tileColor = isDark ? scheme.surfaceContainer : scheme.surfaceContainerLow;
-    final borderColor = scheme.outlineVariant.withValues(alpha: isDark ? 0.18 : 0.38);
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) SizedBox(height: gap),
-          _SegmentedTileShell(
-            radius: M3EShape.segmentedRadius(i, children.length),
-            color: tileColor,
-            borderColor: borderColor,
-            child: children[i],
-          ),
-        ],
-      ],
+    final scheme = context.colorScheme;
+    const level = SurfaceLevel.card;
+    return SurfaceScope(
+      level: level,
+      child: Surface(
+        color: level.colorOf(scheme),
+        shape: AppShape.all(AppCorner.listGroup),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < children.length; i++) ...[
+              if (i > 0)
+                Padding(
+                  padding: const EdgeInsets.only(left: 16),
+                  child: Divider(
+                    height: 1,
+                    thickness: 0.5,
+                  ),
+                ),
+              children[i],
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
 
-class _SegmentedTileShell extends StatelessWidget {
-  const _SegmentedTileShell({
-    required this.radius,
-    required this.color,
-    required this.borderColor,
-    required this.child,
+/// 统一的 Prism 加载失败重试按钮条。
+class LoadMoreFailedBarWidget extends StatelessWidget {
+  const LoadMoreFailedBarWidget({
+    super.key,
+    required this.label,
+    required this.onRetry,
   });
 
-  final BorderRadius radius;
-  final Color color;
-  final Color borderColor;
-  final Widget child;
+  final String label;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
-    final shape = RoundedRectangleBorder(
-      borderRadius: radius,
-      side: BorderSide(color: borderColor),
-    );
-    return Material(
-      color: color,
-      shape: shape,
-      clipBehavior: Clip.antiAlias,
-      child: ListTileTheme.merge(
-        shape: RoundedRectangleBorder(borderRadius: radius),
-        child: child,
+    return Padding(
+      padding: AppStyle.edgeInsetsV12,
+      child: Center(
+        child: FilledButton.icon(
+          onPressed: () {
+            AppHaptics.selection();
+            onRetry();
+          },
+          icon: const Icon(AppIcons.refresh, size: 16),
+          label: Text(label),
+        ),
       ),
     );
   }

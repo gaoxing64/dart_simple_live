@@ -1,7 +1,8 @@
+import 'package:flutter/widgets.dart';
 import 'package:lottie/lottie.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:remixicon/remixicon.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
 
 class AppEmptyWidget extends StatelessWidget {
   final Function()? onRefresh;
@@ -9,7 +10,7 @@ class AppEmptyWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     return Center(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -26,18 +27,18 @@ class AppEmptyWidget extends StatelessWidget {
                 repeat: false,
               ),
               Text(
-                "这里什么都没有",
+                '这里什么都没有',
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                style: AppTextStyle.subheadline.of(context).copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
               ),
               if (onRefresh != null) ...[
                 AppStyle.vGap12,
-                FilledButton.tonalIcon(
-                  onPressed: onRefresh,
-                  icon: const Icon(Remix.refresh_line, size: 18),
-                  label: const Text("刷新试试"),
+                FilledButton.icon(
+                  onPressed: onRefresh == null ? null : () => onRefresh!(),
+                  icon: const Icon(AppIcons.refresh, size: 18),
+                  label: const Text('刷新试试'),
                 ),
               ],
             ],

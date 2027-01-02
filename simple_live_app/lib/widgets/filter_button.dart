@@ -1,8 +1,10 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 
-/// Material 3 Expressive 胶囊筛选芯片。
+/// Prism 胶囊筛选芯片。
 class FilterButton extends StatelessWidget {
   final bool selected;
   final String text;
@@ -17,52 +19,42 @@ class FilterButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: Colors.transparent,
-      shape: const StadiumBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap == null
-            ? null
-            : () {
-                M3EHaptics.selection();
-                onTap!.call();
-              },
-        child: AnimatedContainer(
-          duration: M3EMotion.durationOf(context, M3EMotion.fast),
-          curve: M3EMotion.emphasizedDecelerate,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-          decoration: BoxDecoration(
-            color: selected ? scheme.secondaryContainer : scheme.surfaceContainerLow,
-            borderRadius: M3EShape.radiusFull,
-            border: Border.all(
-              color: selected ? Colors.transparent : scheme.outlineVariant.withValues(alpha: 0.7),
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (selected) ...[
-                Icon(Icons.check_rounded, size: 15, color: scheme.onSecondaryContainer),
-                AppStyle.hGap4,
-              ],
-              Flexible(
-                child: Text(
-                  text,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    color: selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant,
-                  ),
-                ),
+    final scheme = context.colorScheme;
+    return PressSurface(
+      fill: selected ? scheme.secondaryContainer : SurfaceLevel.card.colorOf(scheme),
+      shape: AppShape.full,
+      side: selected ? BorderSide.none : BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+      onPressed: onTap == null
+          ? null
+          : () {
+              AppHaptics.selection();
+              onTap!.call();
+            },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (selected) ...[
+              GlyphIcon(
+                Glyphs.check,
+                size: 14,
+                color: scheme.onSecondaryContainer,
               ),
+              AppStyle.hGap4,
             ],
-          ),
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyle.footnote.of(context, emphasized: selected).copyWith(
+                      color: selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant,
+                    ),
+              ),
+            ),
+          ],
         ),
       ),
     );

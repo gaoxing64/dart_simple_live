@@ -1,5 +1,8 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 
 class SettingsAction extends StatelessWidget {
   final String title;
@@ -19,40 +22,53 @@ class SettingsAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return ListTile(
-      leading: leading,
-      title: Text(
-        title,
-        style: theme.textTheme.bodyLarge,
-      ),
-      contentPadding: AppStyle.edgeInsetsL16.copyWith(right: 10),
-      subtitle: subtitle == null
-          ? null
-          : Text(
-              subtitle!,
-              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+    final scheme = context.colorScheme;
+    return PressSurface(
+      fill: AppPalette.transparent,
+      shape: AppShape.none,
+      onPressed: onTap,
+      child: ListRow(
+        leading: leading,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        title: Text(
+          title,
+          style: AppTextStyle.subheadline.of(context).copyWith(
+                color: scheme.onSurface,
+              ),
+        ),
+        subtitle: subtitle == null
+            ? null
+            : Text(
+                subtitle!,
+                style: AppTextStyle.caption1.of(context).copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+              ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (value != null)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 160),
+                child: Text(
+                  value!,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.footnote.of(context).copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                ),
+              ),
+            AppStyle.hGap4,
+            GlyphIcon(
+              Glyphs.chevronForward,
+              size: 16,
+              color: scheme.onSurfaceVariant,
             ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (value != null)
-            Text(
-              value!,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          AppStyle.hGap4,
-          Icon(
-            Icons.chevron_right_rounded,
-            color: scheme.onSurfaceVariant,
-          ),
-        ],
+          ],
+        ),
       ),
-      onTap: onTap,
     );
   }
 }

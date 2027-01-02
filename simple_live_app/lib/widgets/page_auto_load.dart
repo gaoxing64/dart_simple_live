@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/scheduler.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 
 /// 距底部多远开始自动加载下一页。

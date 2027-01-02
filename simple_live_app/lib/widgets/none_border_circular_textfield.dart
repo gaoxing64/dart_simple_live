@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 class NoneBorderCircularTextField extends StatelessWidget {
   final TextEditingController editingController;
@@ -19,7 +20,6 @@ class NoneBorderCircularTextField extends StatelessWidget {
   final FocusNode? focusNode;
   final bool? enable;
   final bool readOnly;
-
   final bool needPadding;
 
   const NoneBorderCircularTextField({
@@ -47,24 +47,31 @@ class NoneBorderCircularTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    TextField common = TextField(
+    final scheme = context.colorScheme;
+    final field = TextField(
       enabled: enable,
       readOnly: readOnly,
       decoration: InputDecoration(
         prefixIcon: prefixIcon,
         hintText: hintText,
         filled: true,
-        contentPadding: const EdgeInsets.symmetric(vertical: 4, horizontal: 12),
+        fillColor: scheme.surfaceContainerHigh,
+        contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
         suffix: trailing,
-        helperText: helperText,
-        helperMaxLines: 3,
-        border: OutlineInputBorder(
-          borderSide: BorderSide.none,
-          borderRadius: const BorderRadius.all(Radius.circular(8.0)),
-        ),
-        labelText: labelText,
         errorText: errorText,
         errorMaxLines: 3,
+        border: const AppInputBorder(
+          borderSide: BorderSide.none,
+          borderRadius: AppRadius.sm,
+        ),
+        enabledBorder: const AppInputBorder(
+          borderSide: BorderSide.none,
+          borderRadius: AppRadius.sm,
+        ),
+        focusedBorder: AppInputBorder(
+          borderSide: BorderSide(color: scheme.primary, width: 1.5),
+          borderRadius: AppRadius.sm,
+        ),
       ),
       textAlign: textAlign,
       autofocus: autoFocus,
@@ -77,16 +84,52 @@ class NoneBorderCircularTextField extends StatelessWidget {
       onTap: onTap,
       focusNode: focusNode,
     );
+
+    Widget result = field;
+    if (labelText != null && labelText!.isNotEmpty) {
+      result = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 4),
+            child: Text(
+              labelText!,
+              style: AppTextStyle.caption1.of(context).copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+            ),
+          ),
+          result,
+        ],
+      );
+    }
+    if (helperText != null && helperText!.isNotEmpty) {
+      result = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          result,
+          Padding(
+            padding: const EdgeInsets.only(left: 4, top: 4),
+            child: Text(
+              helperText!,
+              maxLines: 3,
+              style: AppTextStyle.caption2.of(context).copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+            ),
+          ),
+        ],
+      );
+    }
+
     if (needPadding) {
       return Padding(
-        padding: const EdgeInsets.only(
-          top: 10,
-          bottom: 10,
-        ),
-        child: common,
+        padding: const EdgeInsets.only(top: 10, bottom: 10),
+        child: result,
       );
-    } else {
-      return common;
     }
+    return result;
   }
 }

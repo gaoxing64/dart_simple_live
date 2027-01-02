@@ -1,7 +1,8 @@
+import 'package:flutter/widgets.dart';
 import 'package:livecore/livecore.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/widgets/net_image.dart';
 
@@ -17,6 +18,8 @@ class SuperChatCard extends StatefulWidget {
 }
 
 class _SuperChatCardState extends State<SuperChatCard> {
+  static const Color _darkText = Color(0xFF333333);
+
   int _remainSeconds() {
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     final end = widget.message.endTime.millisecondsSinceEpoch ~/ 1000;
@@ -26,12 +29,10 @@ class _SuperChatCardState extends State<SuperChatCard> {
   @override
   Widget build(BuildContext context) {
     final remain = _remainSeconds();
-    return ClipRRect(
-      borderRadius: M3EShape.radiusLarge,
-      child: Container(
-        decoration: BoxDecoration(
-          color: Utils.convertHexColor(widget.message.backgroundColor),
-        ),
+    return ClipRSuperellipse(
+      borderRadius: AppRadius.md,
+      child: ColoredBox(
+        color: Utils.convertHexColor(widget.message.backgroundColor),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -53,50 +54,51 @@ class _SuperChatCardState extends State<SuperChatCard> {
                       children: [
                         Text(
                           widget.message.userName,
-                          style: const TextStyle(
-                            color: AppColors.black333,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: AppTextStyle.subheadline.of(context, emphasized: true).copyWith(color: _darkText),
                         ),
                         Text(
-                          "￥${widget.message.price}",
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.black333.withValues(alpha: 0.7),
-                            fontFeatures: kTabularFigures,
-                          ),
+                          '￥${widget.message.price}',
+                          style: AppTextStyle.caption1.of(context, emphasized: true).copyWith(
+                                color: _darkText.withValues(alpha: 0.7),
+                                fontFeatures: kTabularFigures,
+                              ),
                         ),
                       ],
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.08),
-                      borderRadius: M3EShape.radiusFull,
+                  DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: AppPalette.black.withValues(alpha: 0.08),
+                      shape: AppShape.full,
                     ),
-                    child: Text(
-                      "${remain}s",
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.black333.withValues(alpha: 0.78),
-                        fontFeatures: kTabularFigures,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      child: Text(
+                        '${remain}s',
+                        style: AppTextStyle.caption1.of(context, emphasized: true).copyWith(
+                              color: _darkText.withValues(alpha: 0.78),
+                              fontFeatures: kTabularFigures,
+                            ),
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-            Container(
-              decoration: BoxDecoration(
-                color: Utils.convertHexColor(widget.message.backgroundBottomColor),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: SelectableText(
-                widget.message.message,
-                style: const TextStyle(color: Colors.white),
+            ColoredBox(
+              color: Utils.convertHexColor(widget.message.backgroundBottomColor),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: SelectableText(
+                  widget.message.message,
+                  style: AppTextStyle.subheadline.of(context).copyWith(color: AppPalette.white),
+                ),
               ),
             ),
           ],

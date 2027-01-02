@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 /// 顶/底栏「滑动收起」的**纯绘制**实现：按 [factor] 把 [child] 整体平移出视野。
 ///

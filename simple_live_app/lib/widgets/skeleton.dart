@@ -1,18 +1,16 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/widgets/shadow_card.dart';
 
-/// 骨架屏呼吸动画：0.07 ~ 0.16 的不透明度
 const Duration _kPulseDuration = Duration(milliseconds: 900);
 const double _kPulseMin = 0.07;
 const double _kPulseMax = 0.16;
 
 Color _skeletonBaseColor(BuildContext context) {
-  return Theme.of(context).colorScheme.onSurface;
+  return context.colorScheme.onSurface;
 }
 
-/// 骨架块
 class SkeletonBox extends StatelessWidget {
   final double? width;
   final double height;
@@ -23,20 +21,19 @@ class SkeletonBox extends StatelessWidget {
     required this.height,
     required this.color,
     this.width,
-    this.radius = M3EShape.small,
+    this.radius = AppCorner.sm,
     this.borderRadius,
     super.key,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: width,
-      height: height,
+    return DecoratedBox(
       decoration: BoxDecoration(
         color: color,
         borderRadius: borderRadius ?? BorderRadius.circular(radius),
       ),
+      child: SizedBox(width: width, height: height),
     );
   }
 }
@@ -104,7 +101,6 @@ class _SkeletonPulseState extends State<_SkeletonPulse> with SingleTickerProvide
   }
 }
 
-/// 直播间卡片骨架，形状与 [LiveRoomCard] 像素级一致（16dp 圆角 + 110 高封面）。
 class LiveRoomCardSkeleton extends StatelessWidget {
   const LiveRoomCardSkeleton({super.key});
 
@@ -112,16 +108,17 @@ class LiveRoomCardSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = _skeletonBaseColor(context);
     return ShadowCard(
-      radius: M3EShape.large,
+      radius: AppCorner.md,
       child: _SkeletonPulse(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SkeletonBox(
               height: 110,
+              width: double.infinity,
               color: color,
               borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(M3EShape.large),
+                top: Radius.circular(AppCorner.md),
               ),
             ),
             Padding(
@@ -130,9 +127,19 @@ class LiveRoomCardSkeleton extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SkeletonBox(height: 14, color: color, radius: M3EShape.small),
+                  SkeletonBox(
+                    height: 14,
+                    width: double.infinity,
+                    color: color,
+                    radius: AppCorner.sm,
+                  ),
                   const SizedBox(height: 7),
-                  SkeletonBox(height: 12, width: 96, color: color, radius: M3EShape.small),
+                  SkeletonBox(
+                    height: 12,
+                    width: 96,
+                    color: color,
+                    radius: AppCorner.sm,
+                  ),
                 ],
               ),
             ),
@@ -143,7 +150,6 @@ class LiveRoomCardSkeleton extends StatelessWidget {
   }
 }
 
-/// 列表行骨架（圆形头像 + 两行文字）。
 class ListRowSkeleton extends StatelessWidget {
   const ListRowSkeleton({super.key});
 
@@ -151,7 +157,7 @@ class ListRowSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = _skeletonBaseColor(context);
     return ShadowCard(
-      radius: M3EShape.large,
+      radius: AppCorner.md,
       child: _SkeletonPulse(
         child: Padding(
           padding: AppStyle.edgeInsetsA12,
@@ -164,9 +170,19 @@ class ListRowSkeleton extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SkeletonBox(height: 14, color: color, radius: M3EShape.small),
+                    SkeletonBox(
+                      height: 14,
+                      width: double.infinity,
+                      color: color,
+                      radius: AppCorner.sm,
+                    ),
                     const SizedBox(height: 8),
-                    SkeletonBox(height: 12, width: 120, color: color, radius: M3EShape.small),
+                    SkeletonBox(
+                      height: 12,
+                      width: 120,
+                      color: color,
+                      radius: AppCorner.sm,
+                    ),
                   ],
                 ),
               ),

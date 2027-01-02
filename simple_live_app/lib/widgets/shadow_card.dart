@@ -1,10 +1,8 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 
-/// Material 3 Expressive 色调表面卡片。
-///
-/// 使用 M3 表面层级（浅色 `surfaceContainerLow` + 极淡 `outlineVariant` 描边，
-/// 深色 `surfaceContainerHigh`）替代旧的灰色外部投影，默认采用 M3E `large` 16dp 圆角。
+/// Prism 色调表面卡片（超椭圆连续圆角，支持点击、长按与桌面右键）。
 class ShadowCard extends StatelessWidget {
   final Widget child;
   final double radius;
@@ -14,7 +12,7 @@ class ShadowCard extends StatelessWidget {
 
   const ShadowCard({
     required this.child,
-    this.radius = M3EShape.large,
+    this.radius = AppCorner.md,
     this.color,
     this.onTap,
     this.onLongPress,
@@ -23,28 +21,28 @@ class ShadowCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-    final borderRadius = BorderRadius.circular(radius);
-
-    return Material(
-      color: color ?? (isDark ? scheme.surfaceContainerHigh : scheme.surfaceContainerLow),
-      shape: RoundedRectangleBorder(
-        borderRadius: borderRadius,
-        side: BorderSide(
-          color: scheme.outlineVariant.withValues(alpha: isDark ? 0.25 : 0.45),
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        borderRadius: borderRadius,
-        onLongPress: onLongPress,
-        // 桌面端右键 = 移动端长按，复用同一个回调。
-        onSecondaryTap: onLongPress,
-        onTap: onTap,
-        child: child,
-      ),
+    final scheme = context.colorScheme;
+    final fill = color ?? SurfaceLevel.card.colorOf(scheme);
+    final shape = AppShape.all(radius);
+    final content = PressSurface(
+      fill: fill,
+      shape: shape,
+      onPressed: onTap == null ? null : () => onTap!(),
+      inert: onTap == null && onLongPress == null,
+      clipsChild: true,
+      child: child,
+    );
+    if (onLongPress == null) {
+      return content;
+    }
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onLongPress: () {
+        AppHaptics.medium();
+        onLongPress!();
+      },
+      onSecondaryTap: () => onLongPress!(),
+      child: content,
     );
   }
 }

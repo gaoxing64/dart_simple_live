@@ -1,14 +1,10 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 
-/// 关注分组的小胶囊：只展示，不参与任何手势。
-///
-/// 样式采用 M3 Expressive 全圆角胶囊，与 `LiveRoomCard` 右下角人气胶囊同口径。
 class GroupBadge extends StatelessWidget {
   final List<String> names;
-
-  /// 胶囊整体宽度上限。
   final double maxWidth;
 
   const GroupBadge({
@@ -19,11 +15,6 @@ class GroupBadge extends StatelessWidget {
 
   static const double _kFontSize = 11;
   static const EdgeInsets _kPadding = EdgeInsets.symmetric(horizontal: 8, vertical: 3);
-  static const TextStyle _kTextStyle = TextStyle(
-    fontSize: _kFontSize,
-    height: 1.2,
-    fontWeight: FontWeight.w600,
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -34,8 +25,13 @@ class GroupBadge extends StatelessWidget {
     if (visible.isEmpty) {
       return const SizedBox.shrink();
     }
-    final scheme = Theme.of(context).colorScheme;
-    final textStyle = _kTextStyle.copyWith(color: scheme.onSecondaryContainer);
+    final scheme = context.colorScheme;
+    final textStyle = AppTextStyle.custom(
+      context,
+      size: _kFontSize,
+      leading: _kFontSize * 1.2,
+      weight: FontWeight.w600,
+    ).copyWith(color: scheme.onSecondaryContainer);
     final extra = visible.length - 1;
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth),
@@ -45,9 +41,9 @@ class GroupBadge extends StatelessWidget {
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: 2,
             child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: scheme.secondaryContainer.withValues(alpha: 0.88),
-                borderRadius: M3EShape.radiusFull,
+              decoration: ShapeDecoration(
+                color: scheme.secondaryContainer.withValues(alpha: 0.9),
+                shape: AppShape.full,
               ),
               child: Padding(
                 padding: _kPadding,
@@ -66,7 +62,7 @@ class GroupBadge extends StatelessWidget {
                     if (extra > 0) ...[
                       AppStyle.hGap4,
                       Text(
-                        "+$extra",
+                        '+$extra',
                         maxLines: 1,
                         softWrap: false,
                         style: textStyle.copyWith(fontFeatures: kTabularFigures),

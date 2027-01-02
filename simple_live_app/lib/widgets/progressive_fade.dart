@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
 /// 顶部渐进渐隐：让内容滑入状态栏时柔和消失。
 class ProgressiveFade extends StatelessWidget {
