@@ -47,12 +47,16 @@ class PrismSiteTabBar extends StatefulWidget implements PreferredSizeWidget {
     required this.controller,
     this.sites,
     this.height = 44,
+    this.compact = false,
     super.key,
   });
 
   final TabController controller;
   final List<Site>? sites;
   final double height;
+
+  /// 紧凑纯 Logo 模式（如首页展开搜索时隐藏平台名称，仅保留图标以便随时切平台）。
+  final bool compact;
 
   @override
   Size get preferredSize => Size.fromHeight(height);
@@ -61,11 +65,21 @@ class PrismSiteTabBar extends StatefulWidget implements PreferredSizeWidget {
   State<PrismSiteTabBar> createState() => _PrismSiteTabBarState();
 }
 
-class _PrismSiteTabBarState extends State<PrismSiteTabBar> with SingleTickerProviderStateMixin {
+class _PrismSiteTabBarState extends State<PrismSiteTabBar> with TickerProviderStateMixin {
   final _frame = _Frame();
   final _stackKey = GlobalKey(debugLabel: 'PrismSiteTabBarStack');
   final _scrollController = ScrollController();
   late final Ticker _ticker = createTicker(_tick);
+  late final AnimationController _compactAnim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+    value: widget.compact ? 1.0 : 0.0,
+  );
+  late final Animation<double> _compactCurve = CurvedAnimation(
+    parent: _compactAnim,
+    curve: Easing.emphasizedDecelerate,
+    reverseCurve: Curves.easeInOutCubic,
+  );
 
   List<Site> get _sites => widget.sites ?? Sites.supportSites;
   List<GlobalKey> _itemKeys = const [];
@@ -100,6 +114,12 @@ class _PrismSiteTabBarState extends State<PrismSiteTabBar> with SingleTickerProv
     _syncItemKeys();
     widget.controller.addListener(_onControllerChanged);
     widget.controller.animation?.addListener(_onControllerAnimation);
+    _compactCurve.addListener(_onCompactTick);
+    _scheduleMeasure(snap: true);
+  }
+
+  void _onCompactTick() {
+    if (!mounted) return;
     _scheduleMeasure(snap: true);
   }
 
@@ -113,6 +133,16 @@ class _PrismSiteTabBarState extends State<PrismSiteTabBar> with SingleTickerProv
       widget.controller.animation?.addListener(_onControllerAnimation);
       _selectedIndex = _clampedIndex(widget.controller.index);
     }
+    if (oldWidget.compact != widget.compact) {
+      if (_instant) {
+        _compactAnim.value = widget.compact ? 1.0 : 0.0;
+        _scheduleMeasure(snap: true);
+      } else if (widget.compact) {
+        _compactAnim.forward();
+      } else {
+        _compactAnim.reverse();
+      }
+    }
     if (oldWidget.sites != widget.sites || _itemKeys.length != _sites.length) {
       _syncItemKeys();
       _selectedIndex = _clampedIndex(widget.controller.index);
@@ -124,6 +154,8 @@ class _PrismSiteTabBarState extends State<PrismSiteTabBar> with SingleTickerProv
   void dispose() {
     widget.controller.removeListener(_onControllerChanged);
     widget.controller.animation?.removeListener(_onControllerAnimation);
+    _compactCurve.removeListener(_onCompactTick);
+    _compactAnim.dispose();
     _ticker.dispose();
     _frame.dispose();
     _scrollController.dispose();
@@ -480,22 +512,29 @@ class _PrismSiteTabBarState extends State<PrismSiteTabBar> with SingleTickerProv
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (var i = 0; i < list.length; i++) ...[
-                        if (i > 0) const SizedBox(width: _kItemGap),
-                        _SiteTabPill(
-                          key: _itemKeys[i],
-                          site: list[i],
-                          selected: i == _selectedIndex,
-                          measured: _measured,
-                          height: _pillHeight,
-                          scheme: scheme,
-                          onTap: () => _onTapSite(i),
-                        ),
-                      ],
-                    ],
+                  child: AnimatedBuilder(
+                    animation: _compactCurve,
+                    builder: (context, _) {
+                      final compactProgress = _compactCurve.value.clamp(0.0, 1.0);
+                      return Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (var i = 0; i < list.length; i++) ...[
+                            if (i > 0) const SizedBox(width: _kItemGap),
+                            _SiteTabPill(
+                              key: _itemKeys[i],
+                              site: list[i],
+                              selected: i == _selectedIndex,
+                              measured: _measured,
+                              compactProgress: compactProgress,
+                              height: _pillHeight,
+                              scheme: scheme,
+                              onTap: () => _onTapSite(i),
+                            ),
+                          ],
+                        ],
+                      );
+                    },
                   ),
                 ),
               ],
@@ -524,6 +563,7 @@ class _SiteTabPill extends StatelessWidget {
     required this.site,
     required this.selected,
     required this.measured,
+    required this.compactProgress,
     required this.height,
     required this.scheme,
     required this.onTap,
@@ -532,16 +572,21 @@ class _SiteTabPill extends StatelessWidget {
   final Site site;
   final bool selected;
   final bool measured;
+  final double compactProgress;
   final double height;
   final ColorScheme scheme;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final horizontalPadding = lerpDouble(14.0, 9.0, compactProgress)!;
+    final labelFactor = (1.0 - compactProgress).clamp(0.0, 1.0);
+    final labelOpacity = (1.0 - compactProgress * 1.4).clamp(0.0, 1.0);
+
     final pillContent = SizedBox(
       height: height,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -550,15 +595,30 @@ class _SiteTabPill extends StatelessWidget {
               width: 20,
               height: 20,
             ),
-            AppStyle.hGap8,
-            Text(
-              site.name,
-              maxLines: 1,
-              softWrap: false,
-              style: AppTextStyle.footnote.of(context, emphasized: selected).copyWith(
-                    color: selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant,
+            if (labelFactor > 0.01)
+              ClipRect(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: labelFactor,
+                  child: Opacity(
+                    opacity: labelOpacity,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AppStyle.hGap8,
+                        Text(
+                          site.name,
+                          maxLines: 1,
+                          softWrap: false,
+                          style: AppTextStyle.footnote.of(context, emphasized: selected).copyWith(
+                                color: selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ],
+                    ),
                   ),
-            ),
+                ),
+              ),
           ],
         ),
       ),
@@ -567,17 +627,25 @@ class _SiteTabPill extends StatelessWidget {
     // 测量完成前先显示静态选中底色，避免首帧闪烁；测量完成后由滑动 LensGlass 统一绘制。
     final bgColor = selected && !measured ? scheme.secondaryContainer : AppPalette.transparent;
 
+    Widget surface = PressSurface(
+      fill: bgColor,
+      shape: AppShape.full,
+      look: PressLook.none,
+      onPressed: onTap,
+      child: pillContent,
+    );
+    if (compactProgress > 0.5) {
+      surface = Tooltip(
+        message: site.name,
+        child: surface,
+      );
+    }
+
     return Semantics(
       selected: selected,
       button: true,
       label: site.name,
-      child: PressSurface(
-        fill: bgColor,
-        shape: AppShape.full,
-        look: PressLook.none,
-        onPressed: onTap,
-        child: pillContent,
-      ),
+      child: surface,
     );
   }
 }

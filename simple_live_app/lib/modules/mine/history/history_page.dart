@@ -147,10 +147,10 @@ class _HistoryPageState extends State<HistoryPage> {
           Obx(
             () => Padding(
               padding: const EdgeInsets.only(right: 4),
-              child: TextButton.icon(
+              child: PrismBarIconButton(
+                tooltip: '清空',
                 onPressed: _controller.list.isEmpty ? null : _controller.clean,
-                icon: const Icon(AppIcons.delete, size: 18),
-                label: const Text('清空'),
+                icon: const Icon(AppIcons.delete, size: 20),
               ),
             ),
           ),

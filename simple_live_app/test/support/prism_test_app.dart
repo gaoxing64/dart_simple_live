@@ -15,6 +15,7 @@ Widget wrapPrismTestApp(
   ColorStyle style = ColorStyle.soft,
   bool wrapInOverlayHost = true,
   Size size = const Size(1280, 720),
+  ScrollBehavior? scrollBehavior,
 }) {
   final theme = AppTheme.buildThemeData(
     seedColor: seedColor,
@@ -49,7 +50,7 @@ Widget wrapPrismTestApp(
       return ViewScope(
         size: mediaSize,
         isMobile: mediaSize.width < 600,
-        child: body,
+        child: scrollBehavior != null ? ScrollConfiguration(behavior: scrollBehavior, child: body) : body,
       );
     },
   );

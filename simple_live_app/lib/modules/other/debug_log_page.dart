@@ -21,29 +21,42 @@ class DebugLogPage extends StatelessWidget {
     return PrismPageScaffold(
       title: "Log",
       actions: [
-        IconButton(
-          tooltip: "导出日志",
-          onPressed: () async {
-            var msg =
-                Log.debugLogs.map((x) => "${x.datetime}\r\n${LogSanitizer.redactText(x.content)}").join('\r\n\r\n');
-            var tempDir = await getTemporaryDirectory();
-            var exportDir = Directory('${tempDir.path}/debug_log_exports');
-            if (await exportDir.exists()) {
-              await exportDir.delete(recursive: true).catchError((_) => exportDir);
-            }
-            await exportDir.create(recursive: true);
-            var logFile = File('${exportDir.path}/${DateTime.now().millisecondsSinceEpoch}.log');
-            await logFile.writeAsString(msg);
-            SharePlus.instance.share(ShareParams(files: [XFile(logFile.path)]));
-          },
-          icon: const Icon(AppIcons.save, size: 20),
-        ),
-        IconButton(
-          tooltip: "清空日志",
-          onPressed: () {
-            Log.debugLogs.clear();
-          },
-          icon: const Icon(AppIcons.clearAll, size: 20),
+        Padding(
+          padding: const EdgeInsets.only(right: 4),
+          child: TonalButtonTheme(
+            glass: LiquidGlassScope.of(context),
+            size: TonalButtonSize.bar,
+            child: TonalButtonGroup(
+              size: TonalButtonSize.bar,
+              children: [
+                IconButton(
+                  tooltip: "导出日志",
+                  onPressed: () async {
+                    var msg = Log.debugLogs
+                        .map((x) => "${x.datetime}\r\n${LogSanitizer.redactText(x.content)}")
+                        .join('\r\n\r\n');
+                    var tempDir = await getTemporaryDirectory();
+                    var exportDir = Directory('${tempDir.path}/debug_log_exports');
+                    if (await exportDir.exists()) {
+                      await exportDir.delete(recursive: true).catchError((_) => exportDir);
+                    }
+                    await exportDir.create(recursive: true);
+                    var logFile = File('${exportDir.path}/${DateTime.now().millisecondsSinceEpoch}.log');
+                    await logFile.writeAsString(msg);
+                    SharePlus.instance.share(ShareParams(files: [XFile(logFile.path)]));
+                  },
+                  icon: const Icon(AppIcons.save, size: 20),
+                ),
+                IconButton(
+                  tooltip: "清空日志",
+                  onPressed: () {
+                    Log.debugLogs.clear();
+                  },
+                  icon: const Icon(AppIcons.clearAll, size: 20),
+                ),
+              ],
+            ),
+          ),
         ),
       ],
       body: Obx(

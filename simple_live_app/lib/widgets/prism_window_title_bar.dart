@@ -13,7 +13,7 @@ const double kPrismWindowTitleBarHeight = 36.0;
 
 /// 桌面端 Prism 一体化窗口标题栏（零 Material 依赖）。
 ///
-/// - 底色随 `SurfaceLevel.page.colorOf(scheme)` 实时同步深浅色、莫奈动态取色与配色风格；
+/// - 底色随 `scheme.chromeSurface` 与左侧导航栏及深浅色、莫奈动态取色保持一致；
 /// - Windows / Linux：左侧应用标识 + 中间全宽拖拽区（双击最大化/还原）+ 右侧最小化 / 最大化 / 关闭按钮；
 /// - macOS：左侧为原生红绿灯预留空间 + 全宽拖拽区；
 /// - 全屏或桌面小窗（PiP）时自动隐藏，占 0 高度。
@@ -52,7 +52,7 @@ class PrismWindowTitleBar extends StatelessWidget {
 
   Widget _buildBar(BuildContext context, {required bool isMaximized}) {
     final scheme = context.colorScheme;
-    final bg = SurfaceLevel.page.colorOf(scheme);
+    final bg = scheme.chromeSurface;
     final isMacOS = isMacOSOverride ?? Platform.isMacOS;
 
     return ColoredBox(

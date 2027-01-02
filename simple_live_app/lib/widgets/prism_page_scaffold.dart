@@ -19,6 +19,7 @@ class PrismPageScaffold extends StatelessWidget {
     required this.body,
     this.floatingFooter,
     this.centerTitle = true,
+    this.loading = false,
   });
 
   final String? title;
@@ -31,6 +32,7 @@ class PrismPageScaffold extends StatelessWidget {
   final Widget body;
   final Widget? floatingFooter;
   final bool centerTitle;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -43,16 +45,17 @@ class PrismPageScaffold extends StatelessWidget {
       titleWidget: titleWidget,
       leading: leading ??
           (canPop
-              ? IconButton(
+              ? PrismBarIconButton(
                   tooltip: '返回',
                   onPressed: () => Navigator.of(context).maybePop(),
-                  icon: const GlyphIcon(Glyphs.chevronBack, size: 22),
+                  icon: const GlyphIcon(Glyphs.chevronBack, size: 20),
                 )
               : null),
       actions: actions,
       height: toolbarHeight,
       backgroundColor: bg,
       centerTitle: centerTitle,
+      loading: loading,
     );
 
     return Surface(
@@ -96,6 +99,7 @@ class PrismPageAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.backgroundColor,
     this.centerTitle = true,
     this.titleSpacing = 8,
+    this.loading = false,
   });
 
   final String? title;
@@ -106,6 +110,7 @@ class PrismPageAppBar extends StatelessWidget implements PreferredSizeWidget {
   final Color? backgroundColor;
   final bool centerTitle;
   final double titleSpacing;
+  final bool loading;
 
   @override
   Size get preferredSize => Size.fromHeight(height);
@@ -178,15 +183,27 @@ class PrismPageAppBar extends StatelessWidget implements PreferredSizeWidget {
         padding: EdgeInsets.only(top: topPadding),
         child: SizedBox(
           height: height,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: DefaultTextStyle(
-              style: AppTextStyle.headline.of(context),
-              child: IconTheme(
-                data: IconThemeData(color: scheme.onSurface, size: 22),
-                child: content,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: DefaultTextStyle(
+                    style: AppTextStyle.headline.of(context),
+                    child: IconTheme(
+                      data: IconThemeData(color: scheme.onSurface, size: 22),
+                      child: content,
+                    ),
+                  ),
+                ),
               ),
-            ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: LoadingBar(active: loading),
+              ),
+            ],
           ),
         ),
       ),
@@ -194,8 +211,9 @@ class PrismPageAppBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-/// 顶栏圆形色调按钮（玻璃模式下自动呈现 LiquidGlass，纯色模式下呈现色调圆底）。
-class PrismBarIconButton extends StatelessWidget {
+/// 顶栏圆形色调按钮（接入 `ElasticPress` + `ElasticHover` 弹性微动效；
+/// 玻璃模式下自动呈现 `LiquidGlass`，纯色模式下自动降格为莫奈纯色圆底）。
+class PrismBarIconButton extends StatefulWidget {
   const PrismBarIconButton({
     super.key,
     required this.icon,
@@ -210,32 +228,76 @@ class PrismBarIconButton extends StatelessWidget {
   final double size;
 
   @override
+  State<PrismBarIconButton> createState() => _PrismBarIconButtonState();
+}
+
+class _PrismBarIconButtonState extends State<PrismBarIconButton> {
+  final ValueNotifier<int?> _pointer = ValueNotifier<int?>(null);
+
+  @override
+  void dispose() {
+    _pointer.dispose();
+    super.dispose();
+  }
+
+  void _onPointerDown(PointerDownEvent event) {
+    if (widget.onPressed != null && _pointer.value == null) {
+      _pointer.value = event.pointer;
+    }
+  }
+
+  void _onPointerEnd(PointerEvent event) {
+    if (_pointer.value == event.pointer) {
+      _pointer.value = null;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
     final glass = LiquidGlassScope.of(context);
+    final enabled = widget.onPressed != null;
     final button = PressSurface(
-      fill: glass ? AppPalette.transparent : scheme.surfaceContainerHighest,
+      fill: glass ? AppPalette.transparent : context.raisedSurfaceLevel.colorOf(scheme),
       shape: AppShape.full,
-      onPressed: onPressed,
+      look: PressLook.none,
+      onPressed: widget.onPressed,
       child: SizedBox.square(
-        dimension: size,
+        dimension: widget.size,
         child: Center(
           child: IconTheme(
-            data: IconThemeData(size: 20, color: scheme.onSurface),
-            child: icon,
+            data: IconThemeData(
+              size: 20,
+              color: enabled ? scheme.onSurface : scheme.onSurface.withValues(alpha: 0.38),
+            ),
+            child: widget.icon,
           ),
         ),
       ),
     );
-    final wrapped = glass
-        ? LiquidGlass(
-            style: LiquidGlassStyle.regular(scheme),
-            child: button,
+    final surfaced = glass
+        ? Listener(
+            onPointerDown: _onPointerDown,
+            onPointerUp: _onPointerEnd,
+            onPointerCancel: _onPointerEnd,
+            child: ValueListenableBuilder<int?>(
+              valueListenable: _pointer,
+              builder: (_, pointer, child) => LiquidGlass(
+                style: LiquidGlassStyle.regular(scheme),
+                pressed: pointer != null,
+                child: child,
+              ),
+              child: button,
+            ),
           )
         : button;
-    if (tooltip != null && tooltip!.isNotEmpty) {
-      return Tooltip(message: tooltip!, child: wrapped);
+    final animated = ElasticPress(
+      enabled: enabled,
+      child: ElasticHover(child: surfaced),
+    );
+    if (widget.tooltip != null && widget.tooltip!.isNotEmpty) {
+      return Tooltip(message: widget.tooltip!, child: animated);
     }
-    return wrapped;
+    return animated;
   }
 }

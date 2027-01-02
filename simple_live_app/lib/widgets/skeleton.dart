@@ -1,25 +1,24 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/widgets/shadow_card.dart';
 
-const Duration _kPulseDuration = Duration(milliseconds: 900);
-const double _kPulseMin = 0.07;
-const double _kPulseMax = 0.16;
+/// 与 `prism_ui` 的 `SkeletonPill` / `SkeletonText` 同步的全局时钟呼吸周期（1600ms 余弦波）。
+const Duration _kPrismSkeletonPeriod = Duration(milliseconds: 1600);
 
-Color _skeletonBaseColor(BuildContext context) {
-  return context.colorScheme.onSurface;
-}
-
+/// 骨架占位矩形/圆形块：复用 `prism_ui` 同源的 `surfaceContainerHighest` 填充与全局时钟同步呼吸，
+/// 确保所有同时挂载或后挂载的骨架块节奏完全一致。
 class SkeletonBox extends StatelessWidget {
   final double? width;
   final double height;
   final double radius;
   final BorderRadiusGeometry? borderRadius;
-  final Color color;
+  final Color? color;
   const SkeletonBox({
     required this.height,
-    required this.color,
+    this.color,
     this.width,
     this.radius = AppCorner.sm,
     this.borderRadius,
@@ -28,54 +27,53 @@ class SkeletonBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: borderRadius ?? BorderRadius.circular(radius),
-      ),
+    final fill = color ?? context.colorScheme.surfaceContainerHighest;
+    final shape = borderRadius != null
+        ? RoundedRectangleBorder(borderRadius: borderRadius!)
+        : RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius));
+    final block = DecoratedBox(
+      decoration: ShapeDecoration(color: fill, shape: shape),
       child: SizedBox(width: width, height: height),
+    );
+    return ExcludeSemantics(
+      child: _PrismSkeletonPulse(child: block),
     );
   }
 }
 
-class _SkeletonPulse extends StatefulWidget {
+class _PrismSkeletonPulse extends StatefulWidget {
   final Widget child;
-  const _SkeletonPulse({required this.child});
+  const _PrismSkeletonPulse({required this.child});
 
   @override
-  State<_SkeletonPulse> createState() => _SkeletonPulseState();
+  State<_PrismSkeletonPulse> createState() => _PrismSkeletonPulseState();
 }
 
-class _SkeletonPulseState extends State<_SkeletonPulse> with SingleTickerProviderStateMixin {
+class _PrismSkeletonPulseState extends State<_PrismSkeletonPulse> with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _opacity;
-  bool _animationsDisabled = false;
 
   @override
   void initState() {
     super.initState();
+    // 与 prism_ui 的 SkeletonPill 对齐：用墙钟初始相位保证整页骨架同频呼吸。
     _controller = AnimationController(
       vsync: this,
-      duration: _kPulseDuration,
+      duration: _kPrismSkeletonPeriod,
+      value: DateTime.now().millisecondsSinceEpoch %
+          _kPrismSkeletonPeriod.inMilliseconds /
+          _kPrismSkeletonPeriod.inMilliseconds,
     );
-    _opacity = Tween<double>(
-      begin: _kPulseMin,
-      end: _kPulseMax,
-    ).animate(_controller);
+    _opacity = _controller.drive(const _CosinePulse());
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final disabled = MediaQuery.disableAnimationsOf(context);
-    if (disabled == _animationsDisabled && (_controller.isAnimating || disabled)) {
-      return;
-    }
-    _animationsDisabled = disabled;
-    if (disabled) {
+    if (context.disableAnimations) {
       _controller.stop();
     } else if (!_controller.isAnimating) {
-      _controller.repeat(reverse: true);
+      _controller.repeat();
     }
   }
 
@@ -87,18 +85,18 @@ class _SkeletonPulseState extends State<_SkeletonPulse> with SingleTickerProvide
 
   @override
   Widget build(BuildContext context) {
-    if (_animationsDisabled) {
-      return Opacity(opacity: 0.1, child: widget.child);
+    if (context.disableAnimations) {
+      return widget.child;
     }
-    return AnimatedBuilder(
-      animation: _opacity,
-      child: widget.child,
-      builder: (context, child) => Opacity(
-        opacity: _opacity.value,
-        child: child,
-      ),
-    );
+    return FadeTransition(opacity: _opacity, child: widget.child);
   }
+}
+
+class _CosinePulse extends Animatable<double> {
+  const _CosinePulse();
+
+  @override
+  double transform(double t) => 0.72 + 0.28 * math.cos(2 * math.pi * t);
 }
 
 class LiveRoomCardSkeleton extends StatelessWidget {
@@ -106,45 +104,31 @@ class LiveRoomCardSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _skeletonBaseColor(context);
-    return ShadowCard(
+    return const ShadowCard(
       radius: AppCorner.md,
-      child: _SkeletonPulse(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SkeletonBox(
-              height: 110,
-              width: double.infinity,
-              color: color,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(AppCorner.md),
-              ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SkeletonBox(
+            height: 110,
+            width: double.infinity,
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(AppCorner.md),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 9, 10, 8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SkeletonBox(
-                    height: 14,
-                    width: double.infinity,
-                    color: color,
-                    radius: AppCorner.sm,
-                  ),
-                  const SizedBox(height: 7),
-                  SkeletonBox(
-                    height: 12,
-                    width: 96,
-                    color: color,
-                    radius: AppCorner.sm,
-                  ),
-                ],
-              ),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(10, 9, 10, 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SkeletonPill(width: double.infinity, height: 14),
+                SizedBox(height: 7),
+                SkeletonPill(width: 96, height: 12),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -155,39 +139,26 @@ class ListRowSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _skeletonBaseColor(context);
-    return ShadowCard(
+    return const ShadowCard(
       radius: AppCorner.md,
-      child: _SkeletonPulse(
-        child: Padding(
-          padding: AppStyle.edgeInsetsA12,
-          child: Row(
-            children: [
-              SkeletonBox(height: 48, width: 48, radius: 24, color: color),
-              AppStyle.hGap12,
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SkeletonBox(
-                      height: 14,
-                      width: double.infinity,
-                      color: color,
-                      radius: AppCorner.sm,
-                    ),
-                    const SizedBox(height: 8),
-                    SkeletonBox(
-                      height: 12,
-                      width: 120,
-                      color: color,
-                      radius: AppCorner.sm,
-                    ),
-                  ],
-                ),
+      child: Padding(
+        padding: AppStyle.edgeInsetsA12,
+        child: Row(
+          children: [
+            SkeletonPill(width: 48, height: 48),
+            AppStyle.hGap12,
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SkeletonPill(width: double.infinity, height: 14),
+                  SizedBox(height: 8),
+                  SkeletonPill(width: 120, height: 12),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
