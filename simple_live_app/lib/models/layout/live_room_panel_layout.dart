@@ -9,7 +9,6 @@ import 'dart:math' as math;
 import 'dart:ui' show Size;
 
 import 'package:flutter/foundation.dart' show immutable;
-import 'package:material_ui/material_ui.dart' show kToolbarHeight;
 import 'package:simple_live_app/models/layout/multi_play_layout.dart';
 import 'package:simple_live_app/models/layout/sidebar_layout.dart';
 
@@ -72,6 +71,9 @@ class LiveRoomPanelLayout {
   final double? bottomSheetMaxHeight;
 }
 
+/// 顶部导航栏默认高度（替代原 Material `kToolbarHeight`）。
+const double _kDefaultToolbarHeight = 56.0;
+
 LiveRoomPanelLayout resolveLiveRoomPanelLayout({
   required Size viewportSize,
   double topPadding = 0,
@@ -107,7 +109,7 @@ LiveRoomPanelLayout resolveLiveRoomPanelLayout({
     0.0,
     viewportSize.height - math.max(0.0, topPadding),
   );
-  final below = safeHeight - kToolbarHeight - videoHeight;
+  final below = safeHeight - _kDefaultToolbarHeight - videoHeight;
   return LiveRoomPanelLayout(
     useRightPanel: false,
     bottomSheetMaxHeight: math.max(kMinLiveRoomBottomSheetHeight, below),

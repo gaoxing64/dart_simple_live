@@ -1,9 +1,8 @@
 import 'dart:async';
-import 'package:easy_refresh/easy_refresh.dart';
 import 'package:flutter/widgets.dart';
 import 'package:simple_live_app/app/app_scroll_behavior.dart';
 import 'package:simple_live_app/app/log.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
 import 'package:get/get.dart';
 import 'package:livecore/livecore.dart';
 
@@ -38,7 +37,7 @@ class BaseController extends GetxController {
       pageError.value = true;
       errorMsg.value = msg;
     } else {
-      SmartDialog.showToast(exceptionToString(msg));
+      AppOverlay.showToast(exceptionToString(msg));
     }
   }
 
@@ -61,7 +60,13 @@ class BasePageController<T> extends BaseController {
   /// 默认实现里是**瞬时跳转**（一帧到位），而左键拖动是平滑的，同一个列表两种手感。
   /// 详见 `app_scroll_behavior.dart` 里的说明。
   final ScrollController scrollController = SmoothWheelScrollController();
-  final EasyRefreshController easyRefreshController = EasyRefreshController();
+
+  /// 供 `RefreshScrollView` 与外部代码触发程序化刷新的钩子。
+  Future<void> Function()? _programmaticRefresh;
+  void attachRefreshHandler(Future<void> Function()? handler) {
+    _programmaticRefresh = handler;
+  }
+
   int currentPage = 1;
   int count = 0;
   int maxPage = 0;
@@ -328,7 +333,12 @@ class BasePageController<T> extends BaseController {
         curve: Curves.linear,
       );
     } else {
-      easyRefreshController.callRefresh();
+      final handler = _programmaticRefresh;
+      if (handler != null) {
+        handler();
+      } else {
+        refreshData();
+      }
     }
   }
 }

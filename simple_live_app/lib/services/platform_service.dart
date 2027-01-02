@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:livecore/livecore.dart';
 import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/event_bus.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/models/db/account.dart';
@@ -110,7 +110,7 @@ class PlatformService extends GetxService {
     // 从未登录（空 credential / 空 cookie）不是「失效」，不弹提示；
     // 只有配了凭证却校验不过才需要用户重新设置。
     if (!info.isValid && hasConfiguredCookie(ac.credential)) {
-      SmartDialog.showToast('${site.name}账号失效，请重新设置');
+      AppOverlay.showToast('${site.name}账号失效，请重新设置');
     }
     return info.isValid;
   }
@@ -166,24 +166,24 @@ class PlatformService extends GetxService {
 
   Future<void> fetchHuyaSdkUa() async {
     try {
-      SmartDialog.showLoading(msg: "正在拉取配置...");
+      AppOverlay.showLoading(msg: "正在拉取配置...");
       var request = CommonRequest();
       var config = await request.fetchHuyaConfig();
       var ua = config['hysdk_ua'] as String? ?? "";
       if (ua.isEmpty) {
-        SmartDialog.dismiss();
-        SmartDialog.showToast("配置中未找到 hysdk_ua");
+        AppOverlay.dismiss();
+        AppOverlay.showToast("配置中未找到 hysdk_ua");
         return;
       }
       huyaSdkUa.value = ua;
       await LocalStorageService.instance.setValue(LocalStorageService.kHuyaSdkUa, ua);
       _updateHuyaAttr();
-      SmartDialog.dismiss();
-      SmartDialog.showToast("虎牙配置已更新");
+      AppOverlay.dismiss();
+      AppOverlay.showToast("虎牙配置已更新");
       Log.i("HuyaSite.HYSDK_UA 已更新: $ua");
     } catch (e) {
-      SmartDialog.dismiss();
-      SmartDialog.showToast("拉取配置失败: ${LogSanitizer.sanitizeError(e)}");
+      AppOverlay.dismiss();
+      AppOverlay.showToast("拉取配置失败: ${LogSanitizer.sanitizeError(e)}");
       Log.e("拉取虎牙配置失败: ${LogSanitizer.sanitizeError(e)}", StackTrace.current);
     }
   }

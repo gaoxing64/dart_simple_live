@@ -1,8 +1,10 @@
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:pub_semver/pub_semver.dart';
 
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
 
@@ -105,10 +107,19 @@ class ChangelogService extends GetxService {
 
     _dialogOpen = true;
     try {
-      await Get.dialog<void>(
-        AlertDialog(
-          title: const Text('本次更新内容'),
-          content: ConstrainedBox(
+      final ctx = AppRouter.context;
+      await showFloatingDialog<void>(
+        context: ctx,
+        dismissible: false,
+        child: AlertDialog(
+          title: '本次更新内容',
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('知道了'),
+            ),
+          ],
+          child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
             child: SingleChildScrollView(
               child: Column(
@@ -130,14 +141,7 @@ class ChangelogService extends GetxService {
               ),
             ),
           ),
-          actions: [
-            FilledButton(
-              onPressed: Get.back,
-              child: const Text('知道了'),
-            ),
-          ],
         ),
-        barrierDismissible: false,
       );
     } finally {
       _dialogOpen = false;

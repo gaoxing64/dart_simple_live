@@ -4,7 +4,6 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:device_info_plus/device_info_plus.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:network_info_plus/network_info_plus.dart';
 import 'package:shelf/shelf.dart' as shelf;
@@ -14,6 +13,7 @@ import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/event_bus.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 import 'package:simple_live_app/models/db/account.dart';
@@ -75,7 +75,7 @@ class SyncService extends GetxService {
       hook(message);
       return;
     }
-    SmartDialog.showToast(message);
+    AppOverlay.showToast(message);
   }
 
   @override

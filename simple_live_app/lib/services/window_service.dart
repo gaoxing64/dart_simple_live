@@ -2,7 +2,7 @@ import 'dart:ffi' hide Size;
 import 'dart:io';
 
 import 'package:ffi/ffi.dart' show calloc, Utf16;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
@@ -17,7 +17,16 @@ import 'package:simple_live_app/models/layout/pip_aspect.dart';
 class WindowService extends GetxService implements WindowListener {
   static WindowService get instance => Get.find<WindowService>();
 
-  bool isPIP = false;
+  final RxBool isPipRx = false.obs;
+  bool get isPIP => isPipRx.value;
+  set isPIP(bool value) => isPipRx.value = value;
+
+  final RxBool isMaximized = false.obs;
+  final RxBool isFullScreen = false.obs;
+
+  /// 是否显示自定义一体化标题栏（全屏与小窗态自动隐藏）。
+  bool get showCustomTitleBar => !isFullScreen.value && !isPipRx.value;
+
   bool isMaxAuto = false;
   bool isMaxState = false;
 
@@ -137,6 +146,8 @@ class WindowService extends GetxService implements WindowListener {
       minimumSize: _normalMinimumSize, // 防止无脑小窗导致界面报错
       center: false,
       title: "Golive",
+      titleBarStyle: TitleBarStyle.hidden,
+      windowButtonVisibility: Platform.isMacOS,
     );
     _activeMinimumSize = _normalMinimumSize;
     await windowManager.waitUntilReadyToShow(windowOptions, () async {
@@ -144,11 +155,14 @@ class WindowService extends GetxService implements WindowListener {
       if (Platform.isWindows) {
         _applyTitleBarTheme();
       }
+      isMaximized.value = await windowManager.isMaximized();
+      isFullScreen.value = await windowManager.isFullScreen();
       await windowManager.show();
       // 最大化在显示之后 防止卡白屏
       if (isMaxAuto && isMaxState) {
         await WidgetsBinding.instance.endOfFrame;
         await windowManager.maximize();
+        isMaximized.value = true;
       }
       await windowManager.focus();
     });
@@ -290,7 +304,9 @@ class WindowService extends GetxService implements WindowListener {
   // 弹幕字号改为布局驱动（`buildDanmuView` 按弹幕区实际高度换算），
   // 全屏进出不再需要在这里主动重算，保留空实现只为满足 WindowListener 接口。
   @override
-  Future<void> onWindowEnterFullScreen() async {}
+  Future<void> onWindowEnterFullScreen() async {
+    isFullScreen.value = true;
+  }
 
   @override
   void onWindowEvent(String eventName) {}
@@ -305,10 +321,13 @@ class WindowService extends GetxService implements WindowListener {
   }
 
   @override
-  Future<void> onWindowLeaveFullScreen() async {}
+  Future<void> onWindowLeaveFullScreen() async {
+    isFullScreen.value = false;
+  }
 
   @override
   Future<void> onWindowMaximize() async {
+    isMaximized.value = true;
     if (AppSettingsController.instance.windowMaxAuto.value) {
       AppSettingsController.instance.setWindowMaxState(true);
     }
@@ -390,6 +409,7 @@ class WindowService extends GetxService implements WindowListener {
 
   @override
   Future<void> onWindowUnmaximize() async {
+    isMaximized.value = false;
     AppSettingsController.instance.setWindowMaxState(false);
   }
 

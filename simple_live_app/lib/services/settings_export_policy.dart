@@ -22,6 +22,7 @@ class SettingsExportPolicy {
     LocalStorageService.kThemeMode,
     LocalStorageService.kStyleColor,
     LocalStorageService.kIsDynamic,
+    LocalStorageService.kColorStyle,
     LocalStorageService.kCustomFont,
     LocalStorageService.kBilibiliLoginTip,
     // 弹幕

@@ -280,6 +280,12 @@ class LocalStorageService extends GetxService {
   ///动态取色
   static const String kIsDynamic = "kIsDynamic";
 
+  /// prism_ui 配色风格（0=vivid, 1=tinted, 2=soft, 3=monochrome）
+  static const String kColorStyle = "ColorStyle";
+
+  /// prism_ui 液态玻璃画质档位（0=关闭/纯色, 1=通透, 2=极致；仅存本机，不跨设备同步）
+  static const String kLiquidGlassQuality = "LiquidGlassQuality";
+
   /// 自定义字体
   static const String kCustomFont = "CustomFont";
 

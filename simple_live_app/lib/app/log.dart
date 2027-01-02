@@ -1,14 +1,16 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'dart:ui' show Color;
+
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:livecore/livecore.dart';
 import 'package:logger/logger.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart' show AppPalette;
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/log_sanitizer.dart';
 
@@ -60,7 +62,7 @@ class Log {
 
   static void d(String message, [bool writeFile = true]) {
     final sanitized = LogSanitizer.redactText(message);
-    addDebugLog(sanitized, Colors.orange);
+    addDebugLog(sanitized, AppPalette.orange);
     logger.d("${DateTime.now().toString()}\n$sanitized");
     if (writeFile) {
       writeLog(sanitized, Level.debug);
@@ -69,7 +71,7 @@ class Log {
 
   static void i(String message, [bool writeFile = true]) {
     final sanitized = LogSanitizer.redactText(message);
-    addDebugLog(sanitized, Colors.blue);
+    addDebugLog(sanitized, AppPalette.blue);
     logger.i("${DateTime.now().toString()}\n$sanitized");
     if (writeFile) {
       writeLog(sanitized, Level.info);
@@ -79,7 +81,7 @@ class Log {
   static void e(String message, StackTrace stackTrace, [bool writeFile = true]) {
     final sanitized = LogSanitizer.redactText(message);
     final sanitizedStack = LogSanitizer.redactText(stackTrace.toString());
-    addDebugLog('$sanitized\r\n\r\n$sanitizedStack', Colors.red);
+    addDebugLog('$sanitized\r\n\r\n$sanitizedStack', AppPalette.red);
     logger.e("${DateTime.now().toString()}\n$sanitized", stackTrace: StackTrace.fromString(sanitizedStack));
     if (writeFile) {
       writeLog("$sanitized\n$sanitizedStack", Level.error);
@@ -88,7 +90,7 @@ class Log {
 
   static void w(String message, [bool writeFile = true]) {
     final sanitized = LogSanitizer.redactText(message);
-    addDebugLog(sanitized, Colors.pink);
+    addDebugLog(sanitized, AppPalette.pink);
     logger.w("${DateTime.now().toString()}\n$sanitized");
     if (writeFile) {
       writeLog(sanitized, Level.warning);
@@ -108,7 +110,7 @@ class Log {
 
   static void logPrint(dynamic obj, [bool writeFile = true]) {
     final sanitized = LogSanitizer.redactText(formatError(obj));
-    addDebugLog(sanitized, Colors.red);
+    addDebugLog(sanitized, AppPalette.red);
     if (writeFile) {
       writeLog(sanitized, Level.info);
     }

@@ -40,8 +40,7 @@ dependencies:
   synchronized: ^3.4.0 # 线程安全
   collection: ^1.19.1
   pool: ^1.5.3 #并发控制器
-  material_ui: any
-  cupertino_ui: any
+  prism_ui: ^0.2.0
   uuid: any
 
   # ffi
@@ -53,13 +52,10 @@ dependencies:
 
   # Widget
   flutter_staggered_grid_view: ^0.7.0 # 瀑布流 / GridView
-  easy_refresh: ^3.5.1 # 下拉刷新、上拉加载
   extended_image: ^10.1.0 # 拓展 Image ，支持缓存
-  flutter_smart_dialog: ^5.3.0 # 各种弹窗 Toast / Dialog / Popup
   sticky_headers: ^0.3.0+2 # 吸顶
   lottie: ^3.3.2 # Lottie 动画
   canvas_danmaku: ^0.3.1 # 弹幕库
-  material_new_shapes: ^1.0.0 # M3 Expressive 形状（RoundedPolygon / Morph），供 loading 变形动画使用
 
   # 系统交互
   package_info_plus: ^8.3.1 # 包信息
@@ -130,7 +126,6 @@ dependencies:
   audio_service_mpris: 1.0.0-beta.2
   haptic_feedback: ^1.0.0
   image_fade: ^0.6.2
-  flutter_slidable: ^5.2.0
   pub_semver: ^2.2.1
   flutter_secure_storage: ^10.3.4
   cryptography: ^2.9.0
@@ -193,7 +188,6 @@ flutter:
     - family: iconfont
       fonts:
         - asset: assets/iconfont/live_icons.ttf
-  uses-material-design: true
   assets:
     - assets/statement.txt
     - assets/images/

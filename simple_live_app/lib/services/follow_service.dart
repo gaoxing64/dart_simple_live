@@ -4,17 +4,19 @@ import 'dart:io';
 
 import 'package:collection/collection.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter/widgets.dart';
 import 'package:fractional_indexing_dart/fractional_indexing_dart.dart';
 import 'package:get/get.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pinyin/pinyin.dart';
 import 'package:pool/pool.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/event_bus.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/common/duration_2_str_utils.dart';
@@ -116,7 +118,7 @@ class FollowService extends GetxService {
   Future<void> addFollowUserTag(String tag) async {
     // 判断待添加tag是否已存在，存在则return
     if (followTagList.any((item) => item.tag == tag)) {
-      SmartDialog.showToast("分组名重复，修改失败");
+      AppOverlay.showToast("分组名重复，修改失败");
       return;
     }
     FollowUserTag item = await DBService.instance.addFollowTag(tag);
@@ -726,14 +728,14 @@ class FollowService extends GetxService {
 
   void exportFile() async {
     if (followList.isEmpty) {
-      SmartDialog.showToast("列表为空");
+      AppOverlay.showToast("列表为空");
       return;
     }
 
     try {
       var status = await Utils.checkStorgePermission();
       if (!status) {
-        SmartDialog.showToast("无权限");
+        AppOverlay.showToast("无权限");
         return;
       }
 
@@ -750,10 +752,10 @@ class FollowService extends GetxService {
       var jsonFile = File('$dir/Golive_${DateTime.now().millisecondsSinceEpoch ~/ 1000}.json');
       var jsonText = generateJson();
       await jsonFile.writeAsString(jsonText);
-      SmartDialog.showToast("已导出关注列表");
+      AppOverlay.showToast("已导出关注列表");
     } catch (e) {
       Log.logPrint(e);
-      SmartDialog.showToast("导出失败：$e");
+      AppOverlay.showToast("导出失败：$e");
     }
   }
 
@@ -761,7 +763,7 @@ class FollowService extends GetxService {
     try {
       var status = await Utils.checkStorgePermission();
       if (!status) {
-        SmartDialog.showToast("无权限");
+        AppOverlay.showToast("无权限");
         return;
       }
       var file = await FilePicker.pickFiles(
@@ -773,10 +775,10 @@ class FollowService extends GetxService {
       }
       var jsonFile = File(file.files.single.path!);
       await inputJson(await jsonFile.readAsString());
-      SmartDialog.showToast("导入成功");
+      AppOverlay.showToast("导入成功");
     } catch (e) {
       Log.logPrint(e);
-      SmartDialog.showToast("导入失败:$e");
+      AppOverlay.showToast("导入失败:$e");
     } finally {
       refresh();
     }
@@ -784,90 +786,96 @@ class FollowService extends GetxService {
 
   void exportText() {
     if (followList.isEmpty) {
-      SmartDialog.showToast("列表为空");
+      AppOverlay.showToast("列表为空");
       return;
     }
     var content = generateJson();
-    Get.dialog(
-      AlertDialog(
-        title: const Text("导出为文本"),
-        content: TextField(
-          controller: TextEditingController(text: content),
-          decoration: const InputDecoration(
-            border: OutlineInputBorder(),
+    final ctx = AppRouter.context;
+    final textController = TextEditingController(text: content);
+    showFloatingDialog<void>(
+      context: ctx,
+      child: Builder(
+        builder: (dialogContext) => AlertDialog(
+          title: "导出为文本",
+          hasFields: true,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text("关闭"),
+            ),
+            TextButton(
+              onPressed: () {
+                Utils.copyToClipboard(content);
+                Navigator.of(dialogContext).pop();
+              },
+              child: const Text("复制"),
+            ),
+          ],
+          child: TextField(
+            controller: textController,
+            minLines: 5,
+            maxLines: 8,
           ),
-          minLines: 5,
-          maxLines: 8,
         ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Get.back();
-            },
-            child: const Text("关闭"),
-          ),
-          TextButton(
-            onPressed: () {
-              Utils.copyToClipboard(content);
-              Get.back();
-            },
-            child: const Text("复制"),
-          ),
-        ],
       ),
-    );
+    ).whenComplete(textController.dispose);
   }
 
   void inputText() async {
-    final TextEditingController textController = TextEditingController();
-    await Get.dialog(
-      AlertDialog(
-        title: const Text("从文本导入"),
-        content: TextField(
-          controller: textController,
-          decoration: const InputDecoration(
-            border: OutlineInputBorder(),
-            hintText: "请输入内容",
+    final textController = TextEditingController();
+    final ctx = AppRouter.context;
+    await showFloatingDialog<void>(
+      context: ctx,
+      child: Builder(
+        builder: (dialogContext) => AlertDialog(
+          title: "从文本导入",
+          hasFields: true,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text("关闭"),
+            ),
+            TextButton(
+              onPressed: () async {
+                var content = await Utils.getClipboard();
+                if (content != null) {
+                  textController.text = content;
+                }
+              },
+              child: const Text("粘贴"),
+            ),
+            TextButton(
+              onPressed: () async {
+                if (textController.text.isEmpty) {
+                  AppOverlay.showToast("内容为空");
+                  return;
+                }
+                try {
+                  await inputJson(textController.text);
+                  AppOverlay.showToast("导入成功");
+                  if (dialogContext.mounted) {
+                    Navigator.of(dialogContext).pop();
+                  }
+                  refresh();
+                } catch (e) {
+                  AppOverlay.showToast("导入失败，请检查内容是否正确");
+                }
+              },
+              child: const Text("导入"),
+            ),
+          ],
+          child: TextField(
+            controller: textController,
+            decoration: const InputDecoration(
+              hintText: "请输入内容",
+            ),
+            minLines: 5,
+            maxLines: 8,
           ),
-          minLines: 5,
-          maxLines: 8,
         ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Get.back();
-            },
-            child: const Text("关闭"),
-          ),
-          TextButton(
-            onPressed: () async {
-              var content = await Utils.getClipboard();
-              if (content != null) {
-                textController.text = content;
-              }
-            },
-            child: const Text("粘贴"),
-          ),
-          TextButton(
-            onPressed: () async {
-              if (textController.text.isEmpty) {
-                SmartDialog.showToast("内容为空");
-                return;
-              }
-              try {
-                await inputJson(textController.text);
-                SmartDialog.showToast("导入成功");
-                Get.back();
-                refresh();
-              } catch (e) {
-                SmartDialog.showToast("导入失败，请检查内容是否正确");
-              }
-            },
-            child: const Text("导入"),
-          ),
-        ],
       ),
     );
+    textController.dispose();
   }
 
   String generateJson() {

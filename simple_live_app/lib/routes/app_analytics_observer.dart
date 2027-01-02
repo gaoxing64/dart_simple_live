@@ -1,6 +1,6 @@
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 
 class AppAnalyticsObserver extends NavigatorObserver {
@@ -9,6 +9,17 @@ class AppAnalyticsObserver extends NavigatorObserver {
   static AppAnalyticsObserver get observer => AppAnalyticsObserver();
 
   final void Function(String name)? onScreen;
+
+  static void logScreen(String name) {
+    if (!AppSettingsController.instance.firebaseEnable.value) {
+      return;
+    }
+    if (Firebase.apps.isEmpty) return;
+    FirebaseAnalytics.instance.logScreenView(
+      screenName: name,
+      screenClass: name,
+    );
+  }
 
   void _log(Route<dynamic>? route) {
     if (route == null) return;

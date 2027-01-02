@@ -283,7 +283,7 @@ packages:
     source: hosted
     version: "1.0.9"
   cupertino_ui:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: cupertino_ui
       sha256: e9dfe7fac704028f8928cbe4028a0be5e8a709498e8daf8247de99e99a32aef3
@@ -346,14 +346,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.0"
-  easy_refresh:
-    dependency: "direct main"
-    description:
-      name: easy_refresh
-      sha256: "513a5dc82c044f8a9c9a3d600b3d5d3256070575bfd8761940533d8e209ba79b"
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.5.1"
   extended_image:
     dependency: "direct main"
     description:
@@ -659,22 +651,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.1.0"
-  flutter_slidable:
-    dependency: "direct main"
-    description:
-      name: flutter_slidable
-      sha256: "373a94a50169bc4732267539af312b3cc6c5ab5b5b240364163255ff4c9a8adc"
-      url: "https://pub.dev"
-    source: hosted
-    version: "5.2.0"
-  flutter_smart_dialog:
-    dependency: "direct main"
-    description:
-      name: flutter_smart_dialog
-      sha256: "2f50b6b120da18ceb59df42ee057e2f608a1776267203359b832e469c45a406b"
-      url: "https://pub.dev"
-    source: hosted
-    version: "5.3.0"
   flutter_staggered_grid_view:
     dependency: "direct main"
     description:
@@ -720,10 +696,11 @@ packages:
   get:
     dependency: "direct main"
     description:
-      name: get
-      sha256: "5ed34a7925b85336e15d472cc4cfe7d9ebf4ab8e8b9f688585bf6b50f4c3d79a"
-      url: "https://pub.dev"
-    source: hosted
+      path: "."
+      ref: master
+      resolved-ref: f0ddb3514c96dde2816495e3461d1c3b8456de3c
+      url: "https://github.com/SlotSun/get.git"
+    source: git
     version: "4.7.3"
   glob:
     dependency: transitive
@@ -944,11 +921,9 @@ packages:
   livecore:
     dependency: "direct main"
     description:
-      path: "."
-      ref: future
-      resolved-ref: ef574f0741a160235076b668b9e5c7ffab174445
-      url: "https://github.com/gaoxing64/livecore.git"
-    source: git
+      path: "../livecore"
+      relative: true
+    source: path
     version: "2.0.0"
   logger:
     dependency: "direct main"
@@ -990,16 +965,8 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.13.0"
-  material_new_shapes:
-    dependency: "direct main"
-    description:
-      name: material_new_shapes
-      sha256: e4bc375205e187e8fb232573387112dd8c0dd45b03af8aa2b3c79eb4b9e3e0dc
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.0"
   material_ui:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: material_ui
       sha256: "9c0156b0cf8b3f56d365c8ffe051a720be3cae9eec55119f01e01b986ffb7101"
@@ -1175,14 +1142,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.9.1"
-  path_drawing:
-    dependency: transitive
-    description:
-      name: path_drawing
-      sha256: bbb1934c0cbb03091af082a6389ca2080345291ef07a5fa6d6e078ba8682f977
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.1"
   path_parsing:
     dependency: transitive
     description:
@@ -1311,6 +1270,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.5.2"
+  prism_ui:
+    dependency: "direct main"
+    description:
+      name: prism_ui
+      sha256: "26ed26e9b887fc5890e47af889d48c0adafc97774271fc674a662f5d9f9449e3"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.2.0"
   pub_semver:
     dependency: "direct main"
     description:
@@ -1370,11 +1337,9 @@ packages:
   rust_lib_livecore:
     dependency: "direct main"
     description:
-      path: rust_builder
-      ref: future
-      resolved-ref: ef574f0741a160235076b668b9e5c7ffab174445
-      url: "https://github.com/gaoxing64/livecore.git"
-    source: git
+      path: "../livecore/rust_builder"
+      relative: true
+    source: path
     version: "0.0.1"
   rxdart:
     dependency: transitive
@@ -1918,5 +1883,5 @@ packages:
     source: hosted
     version: "2.1.0"
 sdks:
-  dart: ">=3.13.0 <4.0.0"
+  dart: ">=3.13.0-0 <4.0.0"
   flutter: ">=3.50.4"
