@@ -1,15 +1,11 @@
-// 关注页顶栏搜索：图标 → 原位展开胶囊 → ← 收起并清空关键词。
+// 关注页顶栏搜索：图标 → 原位液态展开胶囊 → ✕ 收起并清空关键词。
 //
-// 搜索入口原来是常驻在 tab 上方的一整行胶囊，改成了「点顶栏 🔍 才展开」。
-// 这里盯住三件事：折叠态不再占那一行高度、展开即拿到焦点、收起必须把关键词
-// 一起清掉（否则输入框没了却还在过滤，用户没有取消的地方）。
-import 'package:flutter/material.dart' show Key;
-import 'package:flutter/widgets.dart' show PopScope;
+// 搜索入口采用与首页一致的 `PrismExpandingSearchBar`（`GooSurface` + `SearchField`）。
+// 这里盯住四件事：折叠态不再占额外高度、展开即拿到焦点、内置清除按钮清字不收起、
+// 收起必须把关键词一起清掉（否则输入框没了却还在过滤，用户没有取消的地方）。
+import 'package:flutter/widgets.dart' show Key, PopScope;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-// ⚠️ 本应用跑在 material_ui 上，它有自己的 `TextField` 实现 —— 这里必须用它，
-// 换成 `package:flutter/material.dart` 的 TextField，`find.byType` 永远匹配不上，
-// 断言会「沉默地恒真」。
 import 'package:prism_ui/prism_ui.dart' show SearchField;
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
@@ -144,7 +140,7 @@ void main() {
     await settleEnd(tester);
   });
 
-  testWidgets('胶囊右侧 ✕ 只清字、不收起', (tester) async {
+  testWidgets('胶囊内置一键清除按钮只清字、不收起且保留焦点', (tester) async {
     await seedSearch(tester);
     final c = Get.find<FollowUserController>();
 
@@ -153,11 +149,13 @@ void main() {
     await tester.enterText(searchField, '甲');
     await settle(tester);
 
-    await tester.tap(find.byTooltip('清除'));
+    await tester.tap(find.byTooltip('清除搜索'));
     await settle(tester);
 
     expect(c.searchExpanded.value, isTrue);
+    expect(c.searchController.text, isEmpty);
     expect(c.searchQuery.value, isEmpty);
+    expect(tester.testTextInput.isVisible, isTrue);
     expect(rowText('乙'), findsOneWidget);
     await settleEnd(tester);
   });

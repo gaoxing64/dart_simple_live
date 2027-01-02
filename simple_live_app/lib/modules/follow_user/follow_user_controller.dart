@@ -25,6 +25,7 @@ import 'package:simple_live_app/routes/live_room_route_args.dart';
 import 'package:simple_live_app/modules/follow_user/widgets/follow_card_preview_dialog.dart';
 import 'package:simple_live_app/modules/follow_user/widgets/follow_quick_group_sheet.dart';
 import 'package:simple_live_app/modules/follow_user/widgets/follow_sidebar.dart';
+import 'package:simple_live_app/modules/indexed/indexed_controller.dart';
 import 'package:simple_live_app/services/follow_service.dart';
 
 class FollowUserController extends BasePageController<FollowUser> {
@@ -273,12 +274,12 @@ class FollowUserController extends BasePageController<FollowUser> {
 
   /// 搜索框的文本控制器。
   ///
-  /// 页面里那个 `TextField` 必须用它，清空按钮才能真的把**输入框里的字**清掉
+  /// 页面里那个 `SearchField` 必须用它，清空按钮才能真的把**输入框里的字**清掉
   /// —— 只改 [searchQuery] 的话输入框内容还在，看起来像没生效。
   final searchController = TextEditingController();
+  final searchFocusNode = FocusNode();
 
-  /// 顶栏搜索是否处于展开态（点 🔍 展开、点 ← 收起）。系统返回键刻意不接管：
-  /// 本页被 `KeepAliveWrapper` 保活，`PopScope` 会连别的 Tab 的返回键一起吃掉。
+  /// 顶栏搜索是否处于展开态（点 🔍 展开、点 ✕ 收起）。
   final searchExpanded = false.obs;
 
   /// 关注页当前是否处于主导航可见 Tab。
@@ -289,7 +290,19 @@ class FollowUserController extends BasePageController<FollowUser> {
 
   void setPageActive(bool value) => isPageActive.value = value;
 
-  void openSearch() => searchExpanded.value = true;
+  void openSearch() {
+    if (Get.isRegistered<IndexedController>()) {
+      Get.find<IndexedController>().resetBars();
+    }
+    searchExpanded.value = true;
+  }
+
+  void onSearchTextChanged(String value) {
+    searchQuery.value = value;
+    if (value.isEmpty && searchExpanded.value) {
+      searchFocusNode.requestFocus();
+    }
+  }
 
   /// 收起搜索并**清空**关键词：输入框都不见了还留着过滤，用户就没有取消的地方了。
   ///
@@ -300,6 +313,7 @@ class FollowUserController extends BasePageController<FollowUser> {
     searchExpanded.value = false;
     searchController.clear();
     searchQuery.value = "";
+    searchFocusNode.unfocus();
     FocusManager.instance.primaryFocus?.unfocus();
   }
 
@@ -562,8 +576,12 @@ class FollowUserController extends BasePageController<FollowUser> {
     super.onInit();
   }
 
+  /// 每次手动刷新递增一次，驱动关注列表的轻量 Liquid Glass 呼吸/虚化脉动。
+  final refreshPulseToken = 0.obs;
+
   @override
   Future refreshData() async {
+    refreshPulseToken.value++;
     await FollowService.instance.loadData();
     updateTagList();
     // 必须 await：super.refreshData 才是真正拉数据的那一次加载，
@@ -639,15 +657,22 @@ class FollowUserController extends BasePageController<FollowUser> {
     }
   }
 
+  /// 设置关注列表排序方式并立即重排刷新。
+  void setSortMethod(SortMethod method) {
+    if (sortMethod.value == method) {
+      return;
+    }
+    sortMethod.value = method;
+    AppSettingsController.instance.setFollowSortMethod(method);
+    FollowService.instance.liveListSort();
+    filterData();
+  }
+
   // 用户自定义顺序dialog
   Future<void> showSortDialog() async {
     var res = await Utils.showMapOptionDialog(sortMap, sortMethod.value, title: "排序方式");
     if (res != null) {
-      sortMethod.value = res;
-      AppSettingsController.instance.setFollowSortMethod(sortMethod.value);
-      // 排序作用于整个关注列表，两段各自继承（未开播那段也就跟着排了）。
-      FollowService.instance.liveListSort();
-      filterData();
+      setSortMethod(res);
     }
   }
 
@@ -741,7 +766,7 @@ class FollowUserController extends BasePageController<FollowUser> {
                         final isChecked = checked.contains(tagItem.tag);
                         return Card(
                           fill: scheme.surfaceContainerHigh,
-                          radius: AppCorner.sm,
+                          radius: AppCorner.xl,
                           onPressed: () {
                             AppHaptics.selection();
                             setState(() {
@@ -805,6 +830,7 @@ class FollowUserController extends BasePageController<FollowUser> {
     liveScrollController.dispose();
     offlineScrollController.dispose();
     searchController.dispose();
+    searchFocusNode.dispose();
     onUpdatedIndexedStream?.cancel();
     onUpdatedListStream?.cancel();
     super.onClose();

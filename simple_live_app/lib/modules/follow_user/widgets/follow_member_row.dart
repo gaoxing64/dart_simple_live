@@ -53,7 +53,17 @@ class FollowMemberRow extends StatelessWidget {
       height: faceSize,
       borderRadius: faceSize / 2,
     );
-    Widget core = _isLive ? face : ColorFiltered(colorFilter: AppStyle.offlineDim, child: face);
+    Widget core = AnimatedSwitcher(
+      duration: const Duration(milliseconds: 220),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      child: _isLive
+          ? KeyedSubtree(key: const ValueKey('live'), child: face)
+          : KeyedSubtree(
+              key: const ValueKey('offline'),
+              child: ColorFiltered(colorFilter: AppStyle.offlineDim, child: face),
+            ),
+    );
     if (selected) {
       core = DecoratedBox(
         decoration: ShapeDecoration(
@@ -146,13 +156,24 @@ class FollowMemberRow extends StatelessWidget {
                         Image.asset(site.logo, width: 16),
                         AppStyle.hGap4,
                         Expanded(
-                          child: Text(
-                            _isLive && item.title.value.isNotEmpty ? item.title.value : durationMeta(site, item),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyle.caption1.of(context).copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 200),
+                            layoutBuilder: (currentChild, previousChildren) => Stack(
+                              alignment: Alignment.centerLeft,
+                              children: [
+                                ...previousChildren,
+                                if (currentChild != null) currentChild,
+                              ],
+                            ),
+                            child: Text(
+                              _isLive && item.title.value.isNotEmpty ? item.title.value : durationMeta(site, item),
+                              key: ValueKey((_isLive, item.title.value)),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyle.caption1.of(context).copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                            ),
                           ),
                         ),
                       ],

@@ -526,6 +526,39 @@ class FollowService extends GetxService {
   /// 「列表已更新」事件。**这里不排序**，整表排序仍只在 [filterData] 里做一次。
   static const Duration _kIncrementalNotifyInterval = Duration(milliseconds: 150);
 
+  /// 增量状态翻转聚焦动效的有效时间窗（防止滚动离屏后再滑回时重复播放）。
+  static const Duration _kTransitionEffectWindow = Duration(milliseconds: 1500);
+
+  int _transitionSeq = 0;
+  final Map<String, ({int token, int timestampMs, bool toLive})> _statusTransitions = {};
+
+  /// 返回指定主播在有效窗口内的状态翻转令牌；无翻转或已过期时返回 `0`。
+  int transitionTokenOf(String id) {
+    final entry = _statusTransitions[id];
+    if (entry == null) {
+      return 0;
+    }
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - entry.timestampMs > _kTransitionEffectWindow.inMilliseconds) {
+      return 0;
+    }
+    return entry.token;
+  }
+
+  /// 该主播最近一次状态翻转是否为「转入直播中」。
+  bool isTransitionedToLive(String id) {
+    return transitionTokenOf(id) > 0 && (_statusTransitions[id]?.toLive ?? false);
+  }
+
+  void _recordStatusTransition(String id, {required bool toLive}) {
+    _transitionSeq++;
+    _statusTransitions[id] = (
+      token: _transitionSeq,
+      timestampMs: DateTime.now().millisecondsSinceEpoch,
+      toLive: toLive,
+    );
+  }
+
   Timer? _incrementalNotifyTimer;
   bool _incrementalNotifyPending = false;
 
@@ -541,6 +574,7 @@ class FollowService extends GetxService {
       // 那种假数据，这里和 cover 一样按状态清掉。
       item.online.value = detail.status ? detail.online : 0;
       if (oldStatus != item.liveStatus.value) {
+        _recordStatusTransition(item.id, toLive: item.liveStatus.value == 2);
         // 状态变了就**立刻**把它挪到该在的位置：直播的一检出就往上浮，
         // 而不是等整轮刷新结束再统一跳一次。
         reflowFollowItem(item);

@@ -11,6 +11,7 @@ import 'package:simple_live_app/routes/app_navigation.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
 import 'package:simple_live_app/widgets/keep_alive_wrapper.dart';
 import 'package:simple_live_app/widgets/net_image.dart';
+import 'package:simple_live_app/widgets/prism_glass_motion.dart';
 import 'package:simple_live_app/widgets/shadow_card.dart';
 import 'package:simple_live_app/widgets/status/app_empty_widget.dart';
 import 'package:simple_live_app/widgets/status/app_error_widget.dart';
@@ -71,6 +72,7 @@ class _CategoryListViewState extends State<CategoryListView> {
                   itemCount: controller.list.length,
                   itemBuilder: (_, i) {
                     final item = controller.list[i];
+                    final canCollapse = item.children.length >= 19;
                     return StickyHeader(
                       header: ColoredBox(
                         color: pageBg,
@@ -104,25 +106,28 @@ class _CategoryListViewState extends State<CategoryListView> {
                                   ),
                                 ),
                               ),
+                              const Spacer(),
+                              if (canCollapse)
+                                Obx(
+                                  () => _CategoryExpandPill(
+                                    expanded: item.showAll.value,
+                                    onPressed: () {
+                                      AppHaptics.selection();
+                                      item.showAll.value = !item.showAll.value;
+                                    },
+                                  ),
+                                ),
                             ],
                           ),
                         ),
                       ),
                       content: Obx(
-                        () => GridView(
-                          shrinkWrap: true,
-                          padding: AppStyle.edgeInsetsV8,
-                          physics: const NeverScrollableScrollPhysics(),
-                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: columns,
-                            crossAxisSpacing: 10,
-                            mainAxisSpacing: 10,
-                            mainAxisExtent: 86,
-                          ),
-                          children: item.showAll.value
-                              ? item.children.map((e) => buildSubCategory(context, e)).toList()
-                              : (item.take15.map((e) => buildSubCategory(context, e)).toList()
-                                ..add(buildShowMore(context, item))),
+                        () => _AnimatedCategoryGrid(
+                          item: item,
+                          expanded: item.showAll.value,
+                          columns: columns,
+                          buildSubCategory: (sub) => buildSubCategory(context, sub),
+                          buildShowMore: () => buildShowMore(context, item),
                         ),
                       ),
                     );
@@ -190,10 +195,12 @@ class _CategoryListViewState extends State<CategoryListView> {
 
   Widget buildShowMore(BuildContext context, AppLiveCategory item) {
     final scheme = context.colorScheme;
-    return ShadowCard(
-      radius: AppCorner.md,
-      color: scheme.secondaryContainer,
-      onTap: () {
+    final glass = LiquidGlassScope.of(context);
+    final inner = PressSurface(
+      fill: glass ? AppPalette.transparent : scheme.secondaryContainer,
+      shape: AppShape.md,
+      look: PressLook.none,
+      onPressed: () {
         AppHaptics.selection();
         item.showAll.value = true;
       },
@@ -203,16 +210,146 @@ class _CategoryListViewState extends State<CategoryListView> {
           GlyphIcon(
             Glyphs.chevronDown,
             size: 20,
-            color: scheme.onSecondaryContainer,
+            color: glass ? scheme.onSurface : scheme.onSecondaryContainer,
           ),
           AppStyle.vGap4,
           Text(
             '显示全部',
             maxLines: 1,
             textAlign: TextAlign.center,
-            style: AppTextStyle.caption1.of(context, emphasized: true).copyWith(color: scheme.onSecondaryContainer),
+            style: AppTextStyle.caption1.of(context, emphasized: true).copyWith(
+                  color: glass ? scheme.onSurface : scheme.onSecondaryContainer,
+                ),
           ),
         ],
+      ),
+    );
+    return ElasticPress(
+      child: ElasticHover(
+        child: glass
+            ? LiquidGlass(
+                style: LiquidGlassStyle.regular(scheme),
+                child: inner,
+              )
+            : inner,
+      ),
+    );
+  }
+}
+
+/// 分类分组标题栏右侧的展开/收起胶囊（接入 `ElasticPress` + `ElasticHover` + 旋转箭头）。
+class _CategoryExpandPill extends StatelessWidget {
+  const _CategoryExpandPill({
+    required this.expanded,
+    required this.onPressed,
+  });
+
+  final bool expanded;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    final glass = LiquidGlassScope.of(context);
+    final inner = PressSurface(
+      fill: glass ? AppPalette.transparent : context.raisedSurfaceLevel.colorOf(scheme),
+      shape: AppShape.full,
+      look: PressLook.none,
+      onPressed: onPressed,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              expanded ? '收起' : '展开全部',
+              style: AppTextStyle.caption1.of(context, emphasized: true).copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+            ),
+            const SizedBox(width: 2),
+            AnimatedRotation(
+              turns: expanded ? 0.5 : 0.0,
+              duration: context.motionDuration(const Duration(milliseconds: 240)),
+              curve: Curves.easeOutCubic,
+              child: GlyphIcon(
+                Glyphs.chevronDown,
+                size: 14,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return ElasticPress(
+      child: ElasticHover(
+        child: glass
+            ? LiquidGlass(
+                style: LiquidGlassStyle.regular(scheme),
+                child: inner,
+              )
+            : inner,
+      ),
+    );
+  }
+}
+
+/// 分类子项网格：展开/收起时使用 `AnimatedSize` 顺滑伸展高度，
+/// 新展开的子项配合 `PrismGlassArrival` 呈现 Liquid Glass 虚化聚焦入场。
+class _AnimatedCategoryGrid extends StatelessWidget {
+  const _AnimatedCategoryGrid({
+    required this.item,
+    required this.expanded,
+    required this.columns,
+    required this.buildSubCategory,
+    required this.buildShowMore,
+  });
+
+  final AppLiveCategory item;
+  final bool expanded;
+  final int columns;
+  final Widget Function(LiveSubCategory) buildSubCategory;
+  final Widget Function() buildShowMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasOverflow = item.children.length >= 19;
+    final children = !hasOverflow
+        ? item.children.map(buildSubCategory).toList()
+        : expanded
+            ? [
+                for (var idx = 0; idx < item.children.length; idx++)
+                  if (idx < 15)
+                    buildSubCategory(item.children[idx])
+                  else
+                    PrismGlassArrival(
+                      key: ValueKey('cat-${item.id}-${item.children[idx].id}'),
+                      transitionToken: 1,
+                      maxBlurSigma: 4.5,
+                      child: buildSubCategory(item.children[idx]),
+                    ),
+              ]
+            : [
+                ...item.take15.map(buildSubCategory),
+                buildShowMore(),
+              ];
+
+    return AnimatedSize(
+      duration: context.motionDuration(const Duration(milliseconds: 280)),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: GridView(
+        shrinkWrap: true,
+        padding: AppStyle.edgeInsetsV8,
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+          mainAxisExtent: 86,
+        ),
+        children: children,
       ),
     );
   }
