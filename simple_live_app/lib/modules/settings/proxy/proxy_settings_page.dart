@@ -226,50 +226,6 @@ class _ProxySettingsPageState extends State<ProxySettingsPage> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SettingsSectionHeader('绕过规则', topPadding: 20),
-                  SettingsCard(
-                    child: Padding(
-                      padding: AppStyle.edgeInsetsA16,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            '本机回环（如本地续流中转）与局域网私网始终自动直连；国内外站点分流请直接交由代理软件的规则组处理。',
-                            style: AppTextStyle.footnote.of(context).copyWith(
-                                  color: context.colorScheme.onSurfaceVariant,
-                                ),
-                          ),
-                          AppStyle.vGap12,
-                          Text('额外直连域名或 IP（可选）', style: AppTextStyle.caption1.of(context)),
-                          AppStyle.vGap4,
-                          TextField(
-                            controller: controller.bypassController,
-                            maxLines: 3,
-                            minLines: 2,
-                            autocorrect: false,
-                            decoration: const InputDecoration(
-                              hintText: '多个规则用逗号、分号或换行分隔，例如 *.internal.test, 10.20.*',
-                            ),
-                          ),
-                          AppStyle.vGap12,
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton(
-                              onPressed: controller.saveBypassRules,
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Remix.save_line, size: 18),
-                                  SizedBox(width: 6),
-                                  Text('保存绕过规则'),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
                   const SettingsSectionHeader('连通性测试', topPadding: 20),
                   SettingsCard(
                     child: Padding(

@@ -27,7 +27,7 @@ void main() {
       LocalStorageService.kProxyType,
       LocalStorageService.kProxyHost,
       LocalStorageService.kProxyPort,
-      LocalStorageService.kProxyBypass,
+      'ProxyBypass',
     ]) {
       expect(SettingsExportPolicy.isAllowedKey(key), isFalse, reason: '$key must not be exported');
     }

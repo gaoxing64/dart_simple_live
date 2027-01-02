@@ -1,9 +1,6 @@
-import 'package:simple_live_app/app/prism/app_overlay.dart';
-
-import 'support/prism_test_app.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/modules/settings/proxy/proxy_settings_controller.dart';
 import 'package:simple_live_app/modules/settings/proxy/proxy_settings_page.dart';
@@ -12,6 +9,8 @@ import 'package:simple_live_app/services/proxy/proxy_models.dart';
 import 'package:simple_live_app/services/proxy/proxy_service.dart';
 import 'package:simple_live_app/services/proxy/system_proxy_detector.dart';
 import 'package:simple_live_app/services/secure_vault_service.dart';
+
+import 'support/prism_test_app.dart';
 
 class _FakeStorage extends LocalStorageService {
   final Map<dynamic, dynamic> store = {};
@@ -83,7 +82,6 @@ void main() {
     settings.proxyType.value = ProxyProtocol.http.storageValue;
     settings.proxyHost.value = '';
     settings.proxyPort.value = 7897;
-    settings.proxyBypass.value = '';
     final proxyService = ProxyService(
       detector: const _FakeDetector(
         SystemProxySnapshot(
@@ -116,6 +114,8 @@ void main() {
     expect(find.text('代理已生效'), findsOneWidget);
     expect(find.text('http://127.0.0.1:7897'), findsOneWidget);
     expect(find.text('重新检测'), findsOneWidget);
+    expect(find.text('绕过规则'), findsNothing);
+    expect(find.text('保存绕过规则'), findsNothing);
 
     // 切换为自定义代理
     final controller = Get.find<ProxySettingsController>();
@@ -124,6 +124,8 @@ void main() {
 
     expect(find.text('自定义代理'), findsWidgets);
     expect(find.text('保存并应用'), findsOneWidget);
+    expect(find.text('绕过规则'), findsNothing);
+    expect(find.text('保存绕过规则'), findsNothing);
 
     // 非法输入校验
     controller.hostController.text = 'http://127.0.0.1:7897';

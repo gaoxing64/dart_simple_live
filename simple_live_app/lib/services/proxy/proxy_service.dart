@@ -115,10 +115,9 @@ class ProxyService extends GetxService with WidgetsBindingObserver {
   Future<void> _applyOnce({required bool forceRedetectSystem}) async {
     final settings = Get.isRegistered<AppSettingsController>() ? AppSettingsController.instance : null;
     final mode = ProxyMode.fromStorage(settings?.proxyMode.value);
-    final userBypass = ProxyRoutingPolicy.parseBypassList(settings?.proxyBypass.value ?? '');
 
     ProxyEndpoint? upstream;
-    List<String> bypassHosts = userBypass;
+    List<String> bypassHosts = const [];
     String? pacUrl;
     String source = 'direct';
     String? lastError;
@@ -133,7 +132,7 @@ class ProxyService extends GetxService with WidgetsBindingObserver {
         upstream = snapshot.endpoint;
         pacUrl = snapshot.pacUrl;
         source = snapshot.source;
-        bypassHosts = _mergeBypassLists(snapshot.bypassHosts, userBypass);
+        bypassHosts = snapshot.bypassHosts;
         break;
       case ProxyMode.custom:
         source = 'custom';
@@ -383,21 +382,6 @@ class ProxyService extends GetxService with WidgetsBindingObserver {
         error: LogSanitizer.sanitizeError(e),
       );
     }
-  }
-
-  static List<String> _mergeBypassLists(List<String> systemList, List<String> userList) {
-    final seen = <String>{};
-    final out = <String>[];
-    for (final item in [...systemList, ...userList]) {
-      final clean = item.trim();
-      if (clean.isEmpty) {
-        continue;
-      }
-      if (seen.add(clean.toLowerCase())) {
-        out.add(clean);
-      }
-    }
-    return out;
   }
 
   static bool _listEquals(List<String> a, List<String> b) {

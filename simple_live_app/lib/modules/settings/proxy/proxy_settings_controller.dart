@@ -13,7 +13,6 @@ class ProxySettingsController extends GetxController {
   final TextEditingController portController = TextEditingController();
   final TextEditingController usernameController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
-  final TextEditingController bypassController = TextEditingController();
 
   final RxInt selectedMode = ProxyMode.system.storageValue.obs;
   final RxInt selectedProtocol = ProxyProtocol.http.storageValue.obs;
@@ -34,7 +33,6 @@ class ProxySettingsController extends GetxController {
     selectedProtocol.value = _settings.proxyType.value;
     hostController.text = _settings.proxyHost.value;
     portController.text = _settings.proxyPort.value.toString();
-    bypassController.text = _settings.proxyBypass.value;
     final creds = SecureVaultService.maybeInstance?.getProxyCredentials() ?? const ProxyCredentials();
     usernameController.text = creds.username;
     passwordController.text = creds.password;
@@ -46,7 +44,6 @@ class ProxySettingsController extends GetxController {
     portController.dispose();
     usernameController.dispose();
     passwordController.dispose();
-    bypassController.dispose();
     super.onClose();
   }
 
@@ -97,7 +94,6 @@ class ProxySettingsController extends GetxController {
       _settings.setProxyType(selectedProtocol.value);
       _settings.setProxyHost(rawHost);
       _settings.setProxyPort(port);
-      _settings.setProxyBypass(bypassController.text);
 
       final user = usernameController.text.trim();
       final pass = passwordController.text;
@@ -121,13 +117,6 @@ class ProxySettingsController extends GetxController {
     } finally {
       isSaving.value = false;
     }
-  }
-
-  Future<void> saveBypassRules() async {
-    FocusManager.instance.primaryFocus?.unfocus();
-    _settings.setProxyBypass(bypassController.text);
-    await _proxyService.apply();
-    AppOverlay.showToast('绕过规则已保存并生效');
   }
 
   Future<void> runConnectivityTest() async {
