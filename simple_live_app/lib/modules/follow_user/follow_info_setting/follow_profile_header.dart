@@ -1,9 +1,11 @@
 import 'package:flutter/services.dart';
-import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
@@ -31,30 +33,11 @@ class FollowProfileHeader extends StatelessWidget {
     try {
       await Clipboard.setData(ClipboardData(text: text));
       if (!context.mounted) return;
-      _showBottomMessage(context, successMessage);
+      AppOverlay.showToast(successMessage);
     } catch (_) {
       if (!context.mounted) return;
-      _showBottomMessage(context, '复制失败');
+      AppOverlay.showToast('复制失败');
     }
-  }
-
-  void _showBottomMessage(BuildContext context, String message) {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) {
-      Get.snackbar('提示', message, duration: const Duration(seconds: 2));
-      return;
-    }
-    // 与设置页同口径：底部悬浮提示，避免顶部 Toast 遮挡 AppBar。
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-          width: (MediaQuery.sizeOf(context).width - 32).clamp(0.0, 420.0).toDouble(),
-          duration: const Duration(seconds: 2),
-        ),
-      );
   }
 
   Future<void> _showAvatarPreview(BuildContext context) {
@@ -66,7 +49,7 @@ class FollowProfileHeader extends StatelessWidget {
       context: context,
       barrierDismissible: true,
       barrierLabel: '关闭头像预览',
-      barrierColor: Colors.black87,
+      barrierColor: AppPalette.black87,
       transitionDuration: const Duration(milliseconds: 180),
       pageBuilder: (dialogContext, animation, secondaryAnimation) {
         return SafeArea(
@@ -89,9 +72,9 @@ class FollowProfileHeader extends StatelessWidget {
                     height: side,
                     clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
-                      color: Colors.black,
+                      color: AppPalette.black,
                       borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: Colors.white24),
+                      border: Border.all(color: AppPalette.white24),
                     ),
                     child: NetImage(follow.face, fit: BoxFit.contain),
                   ),
@@ -102,12 +85,12 @@ class FollowProfileHeader extends StatelessWidget {
                 right: 8,
                 child: IconButton(
                   tooltip: '关闭头像预览',
-                  style: IconButton.styleFrom(
-                    backgroundColor: Colors.black54,
-                    foregroundColor: Colors.white,
-                  ),
                   onPressed: () => Navigator.of(dialogContext).pop(),
-                  icon: const Icon(Remix.close_line),
+                  icon: const GlyphIcon(
+                    Glyphs.close,
+                    size: 20,
+                    color: AppPalette.white,
+                  ),
                 ),
               ),
             ],
@@ -134,30 +117,18 @@ class FollowProfileHeader extends StatelessWidget {
   Widget _buildAvatar(BuildContext context) {
     return Tooltip(
       message: '查看头像',
-      child: Stack(
-        children: [
-          NetImage(follow.face, width: 72, height: 72, borderRadius: 36),
-          Positioned.fill(
-            child: Material(
-              type: MaterialType.transparency,
-              shape: const CircleBorder(),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                key: const ValueKey('follow-avatar'),
-                customBorder: const CircleBorder(),
-                onTap: () => _showAvatarPreview(context),
-                child: const SizedBox.expand(),
-              ),
-            ),
-          ),
-        ],
+      child: GestureDetector(
+        key: const ValueKey('follow-avatar'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _showAvatarPreview(context),
+        child: NetImage(follow.face, width: 72, height: 72, borderRadius: 36),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     final isLive = follow.liveStatus.value == 2;
     final remark = follow.remark?.trim() ?? '';
     final profile = Row(
@@ -170,17 +141,15 @@ class FollowProfileHeader extends StatelessWidget {
             children: [
               Tooltip(
                 message: '点击复制主播 ID',
-                child: InkWell(
+                child: GestureDetector(
                   key: const ValueKey('copy-anchor-id'),
-                  borderRadius: AppStyle.radius8,
+                  behavior: HitTestBehavior.opaque,
                   onTap: () => _copyText(context, follow.userName, '已复制主播 ID'),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
                     child: Text(
                       follow.displayName,
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                      style: AppTextStyle.title2.of(context),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -195,7 +164,7 @@ class FollowProfileHeader extends StatelessWidget {
                   '备注：$remark',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  style: AppTextStyle.footnote.of(context).copyWith(color: scheme.onSurfaceVariant),
                 ),
               ],
               AppStyle.vGap4,
@@ -208,9 +177,9 @@ class FollowProfileHeader extends StatelessWidget {
                   Text(site.name),
                   Tooltip(
                     message: '点击复制房间号',
-                    child: InkWell(
+                    child: GestureDetector(
                       key: const ValueKey('copy-room-id'),
-                      borderRadius: AppStyle.radius8,
+                      behavior: HitTestBehavior.opaque,
                       onTap: () => _copyText(context, follow.roomId, '已复制房间号'),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
@@ -239,50 +208,52 @@ class FollowProfileHeader extends StatelessWidget {
               AppStyle.vGap4,
               Text(
                 isFollowed ? '关注于 ${Utils.dateFormatWithYear.format(follow.addTime)}' : '尚未关注',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                style: AppTextStyle.footnote.of(context).copyWith(color: scheme.onSurfaceVariant),
               ),
             ],
           ),
         ),
       ],
     );
-    final enterButton = FilledButton.icon(
+    final enterButton = FilledButton(
       onPressed: () => AppNavigator.toLiveRoomDetail(site: site, roomId: follow.roomId),
-      icon: const Icon(Remix.play_circle_line),
-      label: const Text('进入直播间', maxLines: 1, softWrap: false),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Remix.play_circle_line, size: 18),
+          SizedBox(width: 6),
+          Text('进入直播间', maxLines: 1, softWrap: false),
+        ],
+      ),
     );
 
-    return Material(
-      color: scheme.surfaceContainerLow,
-      borderRadius: M3EShape.radiusLargeIncreased,
-      clipBehavior: Clip.antiAlias,
-      child: Container(
-        padding: AppStyle.edgeInsetsA16,
-        decoration: BoxDecoration(
-          borderRadius: M3EShape.radiusLargeIncreased,
-          border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.45)),
-        ),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            if (constraints.maxWidth < 560) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  profile,
-                  AppStyle.vGap12,
-                  enterButton,
-                ],
-              );
-            }
-            return Row(
+    return Container(
+      padding: AppStyle.edgeInsetsA16,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppCorner.lg),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.45)),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 560) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: profile),
-                AppStyle.hGap12,
+                profile,
+                AppStyle.vGap12,
                 enterButton,
               ],
             );
-          },
-        ),
+          }
+          return Row(
+            children: [
+              Expanded(child: profile),
+              AppStyle.hGap12,
+              enterButton,
+            ],
+          );
+        },
       ),
     );
   }

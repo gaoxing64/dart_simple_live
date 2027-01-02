@@ -1,7 +1,8 @@
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/modules/search/aggregate_search_controller.dart';
 import 'package:simple_live_app/routes/app_navigation.dart';
@@ -26,12 +27,18 @@ class AggregateSearchView extends StatelessWidget {
     if (anchor == null) {
       return const SizedBox.shrink();
     }
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
 
     return ShadowCard(
-      radius: M3EShape.large,
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      radius: AppCorner.lg,
+      onTap: () {
+        AppNavigator.toLiveRoomDetail(
+          site: item.site,
+          roomId: anchor.roomId,
+        );
+      },
+      child: ListRow(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         leading: NetImage(
           anchor.avatar,
           width: 48,
@@ -65,7 +72,7 @@ class AggregateSearchView extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
                 color: anchor.liveStatus ? scheme.primaryContainer : scheme.surfaceContainerHighest,
-                borderRadius: M3EShape.radiusFull,
+                borderRadius: BorderRadius.circular(AppCorner.full),
               ),
               child: Text(
                 anchor.liveStatus ? "直播中" : "未开播",
@@ -78,13 +85,7 @@ class AggregateSearchView extends StatelessWidget {
             ),
           ],
         ),
-        trailing: Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
-        onTap: () {
-          AppNavigator.toLiveRoomDetail(
-            site: item.site,
-            roomId: anchor.roomId,
-          );
-        },
+        trailing: GlyphIcon(Glyphs.chevronForward, size: 16, color: scheme.onSurfaceVariant),
       ),
     );
   }

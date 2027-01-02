@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/app/utils/watch_history_stats.dart';
 import 'package:simple_live_app/widgets/horizontal_edge_fade.dart';
@@ -112,7 +113,7 @@ class _WatchHeatmapState extends State<WatchHeatmap> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     final weeks = buildWatchHeatmapWeeks(widget.year);
     final firstDay = DateTime(widget.year);
     final gridStart = firstDay.subtract(Duration(days: firstDay.weekday % 7));
@@ -121,9 +122,8 @@ class _WatchHeatmapState extends State<WatchHeatmap> {
     final gridHeight = _cellStride * 6 + _cellSize;
     final today = widget.today ?? DateTime.now();
     final normalizedToday = DateTime(today.year, today.month, today.day);
-    final labelStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
+    final labelStyle = AppTextStyle.caption2.of(context).copyWith(
           color: scheme.onSurfaceVariant,
-          fontSize: 11,
         );
 
     final weekdayLabels = _WeekdayLabels(labelStyle: labelStyle);

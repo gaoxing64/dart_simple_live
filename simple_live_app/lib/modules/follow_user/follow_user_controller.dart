@@ -2,16 +2,18 @@
 
 import 'dart:async';
 
-import 'package:easy_refresh/easy_refresh.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:simple_live_app/app/constant.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_scroll_behavior.dart';
+import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/event_bus.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_dialogs.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
@@ -70,9 +72,7 @@ class FollowUserController extends BasePageController<FollowUser> {
   /// `ScrollController` 挂多个客户端会抛，`EasyRefreshController` 一个实例只能
   /// 服务一个 `EasyRefresh`。「全部」页仍用基类那对（数据主入口 + 首次加载）。
   final liveScrollController = SmoothWheelScrollController();
-  final liveRefreshController = EasyRefreshController();
   final offlineScrollController = SmoothWheelScrollController();
-  final offlineRefreshController = EasyRefreshController();
 
   /// 名字是内置标签的保留字时拒绝占用（add / rename 都会调到）。
   ///
@@ -434,23 +434,24 @@ class FollowUserController extends BasePageController<FollowUser> {
     FocusManager.instance.primaryFocus?.unfocus();
     final selected = selectedUsers;
     final tags = customTags;
-    Get.bottomSheet(
-      FollowQuickGroupSheet(
+    AppDialogs.showAdaptiveSheet(
+      title: '编辑分组',
+      child: FollowQuickGroupSheet(
         selected: selected,
         existingTags: tags,
         ungroupTag: tagList.first,
         onCreate: (name) async {
           final trimmed = name.trim();
           if (trimmed.isEmpty) {
-            SmartDialog.showToast("请输入分组名称");
+            AppOverlay.showToast("请输入分组名称");
             return false;
           }
           if (isReservedTagName(trimmed)) {
-            SmartDialog.showToast("「$trimmed」是内置分组名，不能占用");
+            AppOverlay.showToast("「$trimmed」是内置分组名，不能占用");
             return false;
           }
           if (tags.any((t) => t.tag == trimmed)) {
-            SmartDialog.showToast("分组名重复，修改失败");
+            AppOverlay.showToast("分组名重复，修改失败");
             return false;
           }
           await FollowService.instance.addFollowUserTag(trimmed);
@@ -464,16 +465,6 @@ class FollowUserController extends BasePageController<FollowUser> {
         },
         onMoveTo: (tag) => reassignSelected(tag),
       ),
-      backgroundColor: Get.theme.colorScheme.surfaceContainerLow,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(M3EShape.extraLarge),
-        ),
-      ),
-      // 不放开的话 get 会把 sheet 硬夹在可用高度的 9/16 里
-      // （`isScrollControlled: false` 那条分支），键盘一弹、可用高度缩水，
-      // 表单尾部（取消 / 创建分组）就被裁到盒子外面。
-      isScrollControlled: true,
     );
   }
 
@@ -496,7 +487,7 @@ class FollowUserController extends BasePageController<FollowUser> {
     FollowService.instance.liveListSort();
     clearSelection();
     filterData();
-    SmartDialog.showToast("已将 $moved 位主播加入「${target.tag}」");
+    AppOverlay.showToast("已将 $moved 位主播加入「${target.tag}」");
   }
 
   /// 把勾选中的、正在直播的主播一次性开成多开（选择态 ⋮ 菜单里的「多开」）。
@@ -511,10 +502,10 @@ class FollowUserController extends BasePageController<FollowUser> {
     final result = selectForMultiPlay(selectedUsers, max: max);
     switch (result.problem) {
       case MultiPlaySelectionProblem.empty:
-        SmartDialog.showToast("选中的主播都不在直播中");
+        AppOverlay.showToast("选中的主播都不在直播中");
         return;
       case MultiPlaySelectionProblem.tooMany:
-        SmartDialog.showToast("最多同时播放 $max 个直播间");
+        AppOverlay.showToast("最多同时播放 $max 个直播间");
         return;
       case MultiPlaySelectionProblem.none:
         break;
@@ -698,111 +689,101 @@ class FollowUserController extends BasePageController<FollowUser> {
     final copiedList = [...tagList.skip(3)];
     final checked = <String>{...FollowService.instance.userTagNamesOf(follow.id)};
 
-    Get.dialog(
-      // 勾选状态是 dialog 内的临时状态。不要用 Obx 包懒加载的 ListView：
-      // itemBuilder 在布局阶段才执行，Obx 构建窗口里读不到 checked，
-      // GetX 会直接抛 “improper use” 并把 dialog 变成一块灰色 ErrorWidget。
-      StatefulBuilder(
+    final ctx = AppRouter.context;
+    showFloatingDialog<void>(
+      context: ctx,
+      child: StatefulBuilder(
         builder: (context, setState) {
-          final scheme = Theme.of(context).colorScheme;
+          final scheme = context.colorScheme;
           return AlertDialog(
-            contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      '设置分组',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                          ),
-                    ),
-                    IconButton.filledTonal(
-                      tooltip: "保存",
-                      icon: const Icon(Icons.check),
-                      onPressed: () async {
-                        M3EHaptics.selection();
-                        final before = FollowService.instance.userTagNamesOf(follow.id).toSet();
-                        for (final name in checked.difference(before)) {
-                          await FollowService.instance.addUserToTag(follow, name);
-                        }
-                        for (final name in before.difference(checked)) {
-                          await FollowService.instance.removeUserFromTag(follow, name);
-                        }
-                        FollowService.instance.liveListSort();
-                        filterData();
-                        Get.back();
-                      },
-                    ),
-                  ],
-                ),
-                Divider(
-                  color: scheme.outlineVariant.withValues(alpha: 0.4),
-                ),
-                if (copiedList.isEmpty)
-                  Padding(
+            title: '设置分组',
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('取消'),
+              ),
+              TextButton(
+                onPressed: () async {
+                  AppHaptics.selection();
+                  final before = FollowService.instance.userTagNamesOf(follow.id).toSet();
+                  for (final name in checked.difference(before)) {
+                    await FollowService.instance.addUserToTag(follow, name);
+                  }
+                  for (final name in before.difference(checked)) {
+                    await FollowService.instance.removeUserFromTag(follow, name);
+                  }
+                  FollowService.instance.liveListSort();
+                  filterData();
+                  if (context.mounted) {
+                    Navigator.of(context).pop();
+                  }
+                },
+                child: const Text('保存'),
+              ),
+            ],
+            child: copiedList.isEmpty
+                ? Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
                       '还没有分组，先去「分组管理」新建',
-                      style: TextStyle(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                      style: TextStyle(color: scheme.onSurfaceVariant),
                     ),
                   )
-                else
-                  SizedBox(
+                : SizedBox(
                     height: 300,
                     width: 300,
                     child: ListView.separated(
                       itemCount: copiedList.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 2.5),
+                      separatorBuilder: (_, __) => const SizedBox(height: 4),
                       itemBuilder: (context, index) {
                         final tagItem = copiedList[index];
-                        final radius = M3EShape.segmentedRadius(index, copiedList.length);
-                        return Material(
-                          color: scheme.surfaceContainerHigh,
-                          borderRadius: radius,
-                          clipBehavior: Clip.antiAlias,
-                          child: CheckboxListTile(
-                            shape: RoundedRectangleBorder(borderRadius: radius),
+                        final isChecked = checked.contains(tagItem.tag);
+                        return Card(
+                          fill: scheme.surfaceContainerHigh,
+                          radius: AppCorner.sm,
+                          onPressed: () {
+                            AppHaptics.selection();
+                            setState(() {
+                              if (isChecked) {
+                                checked.remove(tagItem.tag);
+                              } else {
+                                checked.add(tagItem.tag);
+                              }
+                            });
+                          },
+                          child: ListRow(
                             title: Text(tagItem.tag),
-                            value: checked.contains(tagItem.tag),
-                            onChanged: (v) {
-                              M3EHaptics.selection();
-                              setState(() {
-                                if (v == true) {
-                                  checked.add(tagItem.tag);
-                                } else {
-                                  checked.remove(tagItem.tag);
-                                }
-                              });
-                            },
+                            trailing: Checkbox(
+                              value: isChecked,
+                              onChanged: (v) {
+                                AppHaptics.selection();
+                                setState(() {
+                                  if (v == true) {
+                                    checked.add(tagItem.tag);
+                                  } else {
+                                    checked.remove(tagItem.tag);
+                                  }
+                                });
+                              },
+                            ),
                           ),
                         );
                       },
                     ),
                   ),
-              ],
-            ),
           );
         },
       ),
     );
   }
 
-  /// 底部导航「关注」再次点击：把**当前这一页**滚回顶部，已在顶部则下拉刷新。
-  ///
-  /// 三页各有独立滚动 / 刷新控制器，基类那对只服务「全部」页，这里按
-  /// [activeTab] 当前页选对应控制器；否则在直播中页点回顶会去滚离屏的全部页。
   @override
   void scrollToTopOrRefresh() {
-    final (scroll, refresh) = switch (activeTab.value) {
-      1 => (liveScrollController, liveRefreshController),
-      2 => (offlineScrollController, offlineRefreshController),
-      _ => (scrollController, easyRefreshController),
+    final scroll = switch (activeTab.value) {
+      1 => liveScrollController,
+      2 => offlineScrollController,
+      _ => scrollController,
     };
     if (!scroll.hasClients) {
       return;
@@ -814,7 +795,7 @@ class FollowUserController extends BasePageController<FollowUser> {
         curve: Curves.linear,
       );
     } else {
-      refresh.callRefresh();
+      refreshData();
     }
   }
 
@@ -822,9 +803,7 @@ class FollowUserController extends BasePageController<FollowUser> {
   void onClose() {
     pageController.dispose();
     liveScrollController.dispose();
-    liveRefreshController.dispose();
     offlineScrollController.dispose();
-    offlineRefreshController.dispose();
     searchController.dispose();
     onUpdatedIndexedStream?.cancel();
     onUpdatedListStream?.cancel();

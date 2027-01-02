@@ -1,16 +1,19 @@
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/modules/search/aggregate_search_view.dart';
 import 'package:simple_live_app/modules/search/search_controller.dart';
 import 'package:simple_live_app/modules/search/search_list_controller.dart';
 import 'package:simple_live_app/modules/search/search_list_view.dart';
-import 'package:simple_live_app/widgets/app_popup_menu_item.dart';
-import 'package:simple_live_app/widgets/expressive_site_tab_bar.dart';
+import 'package:simple_live_app/widgets/prism_site_tab_bar.dart';
 
 class _SearchModeSelector extends StatelessWidget {
   static const BorderRadius _kTriggerRadius = BorderRadius.all(Radius.circular(20));
@@ -27,44 +30,21 @@ class _SearchModeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
 
     return Center(
-      child: Material(
-        type: MaterialType.transparency,
-        child: PopupMenuButton<int>(
-          tooltip: "选择搜索类型",
-          position: PopupMenuPosition.under,
-          offset: const Offset(0, 4),
-          borderRadius: _kTriggerRadius,
-          shape: const RoundedRectangleBorder(borderRadius: M3EShape.radiusLarge),
-          onOpened: () => FocusManager.instance.primaryFocus?.unfocus(),
-          onSelected: (next) {
-            M3EHaptics.selection();
-            onChanged(next);
+      child: PopupAnchor(
+        bare: true,
+        placement: PopupPlacement.overAnchorStart,
+        targetBuilder: (open) => PressSurface(
+          fill: scheme.secondaryContainer,
+          shape: AppShape.full,
+          onPressed: () {
+            FocusManager.instance.primaryFocus?.unfocus();
+            open();
           },
-          itemBuilder: (context) => List.generate(
-            _modeValues.length,
-            (index) => AppPopupMenuItem<int>(
-              value: _modeValues[index],
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(_modeLabels[index]),
-                  if (_modeValues[index] == value) ...[
-                    AppStyle.hGap8,
-                    Icon(Icons.check_rounded, size: 16, color: scheme.primary),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: scheme.secondaryContainer,
-              borderRadius: _kTriggerRadius,
-            ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -86,6 +66,19 @@ class _SearchModeSelector extends StatelessWidget {
             ),
           ),
         ),
+        popupBuilder: (_) => PopupMenu(
+          items: [
+            for (var i = 0; i < _modeValues.length; i++)
+              PopupMenuItem(
+                label: _modeLabels[i],
+                checked: _modeValues[i] == value,
+                onPressed: () {
+                  AppHaptics.selection();
+                  onChanged(_modeValues[i]);
+                },
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -96,8 +89,6 @@ class SearchPage extends GetView<AppSearchController> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final iconStyle = AppStyle.iconButtonStyle(scheme);
     return Obx(() {
       final aggregateEnabled = AppSettingsController.instance.aggregateSearchEnabled.value;
       return AnimatedBuilder(
@@ -110,69 +101,66 @@ class SearchPage extends GetView<AppSearchController> {
                 ).scrollController;
           return PrimaryScrollController(
             controller: activeController,
-            child: Scaffold(
-              appBar: AppBar(
-                automaticallyImplyLeading: false,
-                toolbarHeight: 64,
-                titleSpacing: 12,
-                title: TextField(
-                  controller: controller.searchController,
-                  autofocus: true,
-                  autocorrect: false,
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    hintText: "搜点什么吧",
-                    filled: true,
-                    fillColor: scheme.surfaceContainerHigh,
-                    border: const OutlineInputBorder(
-                      borderRadius: M3EShape.radiusFull,
-                      borderSide: BorderSide.none,
-                    ),
-                    enabledBorder: const OutlineInputBorder(
-                      borderRadius: M3EShape.radiusFull,
-                      borderSide: BorderSide.none,
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: M3EShape.radiusFull,
-                      borderSide: BorderSide(color: scheme.primary.withValues(alpha: 0.6), width: 1.5),
-                    ),
-                    contentPadding: AppStyle.edgeInsetsH12,
-                    prefixIcon: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          style: iconStyle,
-                          tooltip: "返回",
-                          onPressed: Get.back,
-                          icon: const Icon(Icons.arrow_back_rounded),
+            child: PrismScaffold(
+              bar: PreferredSize(
+                preferredSize: Size.fromHeight(aggregateEnabled ? 60 : 104),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      height: 60,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                        child: Row(
+                          children: [
+                            IconButton(
+                              tooltip: "返回",
+                              onPressed: AppRouter.pop,
+                              icon: const GlyphIcon(Glyphs.arrowBack, size: 20),
+                            ),
+                            Obx(
+                              () => _SearchModeSelector(
+                                value: aggregateEnabled
+                                    ? controller.aggregateController.searchMode.value
+                                    : controller.searchMode.value,
+                                onChanged: controller.onSearchModeChanged,
+                              ),
+                            ),
+                            AppStyle.hGap8,
+                            Expanded(
+                              child: SearchField(
+                                controller: controller.searchController,
+                                autofocus: true,
+                                hintText: "搜点什么吧",
+                                onSubmitted: controller.doSearch,
+                                trailing: ValueListenableBuilder<TextEditingValue>(
+                                  valueListenable: controller.searchController,
+                                  builder: (_, value, __) => value.text.isEmpty
+                                      ? const SizedBox.shrink()
+                                      : IconButton(
+                                          tooltip: "清除",
+                                          onPressed: () => controller.searchController.clear(),
+                                          icon: const Icon(AppIcons.close, size: 16),
+                                        ),
+                                ),
+                              ),
+                            ),
+                            AppStyle.hGap4,
+                            IconButton(
+                              tooltip: "搜索",
+                              onPressed: controller.doSearch,
+                              icon: const GlyphIcon(Glyphs.search, size: 20),
+                            ),
+                          ],
                         ),
-                        Obx(
-                          () => _SearchModeSelector(
-                            value: aggregateEnabled
-                                ? controller.aggregateController.searchMode.value
-                                : controller.searchMode.value,
-                            onChanged: controller.onSearchModeChanged,
-                          ),
-                        ),
-                        AppStyle.hGap8,
-                      ],
+                      ),
                     ),
-                    suffixIcon: IconButton(
-                      style: iconStyle,
-                      tooltip: "搜索",
-                      onPressed: controller.doSearch,
-                      icon: const Icon(Icons.search_rounded),
-                    ),
-                  ),
-                  onSubmitted: (e) {
-                    controller.doSearch();
-                  },
-                ),
-                bottom: aggregateEnabled
-                    ? null
-                    : ExpressiveSiteTabBar(
+                    if (!aggregateEnabled)
+                      PrismSiteTabBar(
                         controller: controller.tabController,
                       ),
+                  ],
+                ),
               ),
               body: PrimaryScrollController.none(
                 child: aggregateEnabled

@@ -1,7 +1,9 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/url_parse.dart';
@@ -35,7 +37,7 @@ class FollowInfoController extends BasePageController<FollowUser> {
   void onInit() {
     super.onInit();
     // 读取传入的 FollowUser
-    final args = Get.arguments;
+    final args = AppRouter.currentArguments ?? Get.arguments;
     if (args is FollowUser) {
       followUser.value = args;
     } else if (args is Map && args['follow'] is FollowUser) {
@@ -143,12 +145,12 @@ class FollowInfoController extends BasePageController<FollowUser> {
   Future<void> parseAndMigrate() async {
     final url = migrationUrlController.text.trim();
     if (url.isEmpty) {
-      SmartDialog.showToast('链接不能为空');
+      AppOverlay.showToast('链接不能为空');
       return;
     }
     final result = await UrlParse.instance.parse(url);
     if (result.isEmpty || result.first == '') {
-      SmartDialog.showToast('无法解析此链接');
+      AppOverlay.showToast('无法解析此链接');
       return;
     }
     final String newRoomId = result.first as String;
@@ -160,37 +162,43 @@ class FollowInfoController extends BasePageController<FollowUser> {
     // 防呆
     bool contain = FollowService.instance.getFollowExist("${newSite.id}_$newRoomId");
     if (contain == true) {
-      SmartDialog.showToast('目标主播已关注，无需迁移');
+      AppOverlay.showToast('目标主播已关注，无需迁移');
       return;
     }
 
-    final confirmed = await Get.dialog<bool>(AlertDialog(
-      title: const Text('确认迁移'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('从：${Sites.allSites[current.siteId]?.name}  房间号：${current.roomId}'),
-          const SizedBox(height: 8),
-          Text('到：${newSite.name}  房间号：$newRoomId'),
-        ],
+    final ctx = AppRouter.context;
+    final confirmed = await showFloatingDialog<bool>(
+      context: ctx,
+      child: Builder(
+        builder: (dialogContext) => AlertDialog(
+          title: '确认迁移',
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('确定'),
+            ),
+          ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('从：${Sites.allSites[current.siteId]?.name}  房间号：${current.roomId}'),
+              const SizedBox(height: 8),
+              Text('到：${newSite.name}  房间号：$newRoomId'),
+            ],
+          ),
+        ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Get.back(result: false),
-          child: const Text('取消'),
-        ),
-        TextButton(
-          onPressed: () => Get.back(result: true),
-          child: const Text('确定'),
-        ),
-      ],
-    ));
+    );
 
     if (confirmed != true) return;
 
     await _migrateTo(newSite, newRoomId);
-    SmartDialog.showToast('迁移成功');
+    AppOverlay.showToast('迁移成功');
   }
 
   @override
@@ -201,7 +209,7 @@ class FollowInfoController extends BasePageController<FollowUser> {
     pageLoadding.value = true;
     try {
       await _migrateTo(site, current.roomId);
-      SmartDialog.showToast('已刷新用户信息');
+      AppOverlay.showToast('已刷新用户信息');
     } finally {
       pageLoadding.value = false;
     }

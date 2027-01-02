@@ -1,10 +1,11 @@
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
-
 import 'package:get/get.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
 import 'package:simple_live_app/app/utils/url_parse.dart';
 import 'package:simple_live_app/modules/search/douyin/douyin_search_controller.dart';
 import 'package:simple_live_app/routes/app_navigation.dart';
@@ -36,10 +37,16 @@ class DouyinSearchView extends StatelessWidget {
                       "暂不支持抖音搜索，请打开浏览器搜索，然后复制直播间链接进行解析",
                       textAlign: TextAlign.center,
                     ),
-                    TextButton.icon(
+                    TextButton(
                       onPressed: controller.openBrowser,
-                      icon: const Icon(Icons.open_in_browser),
-                      label: const Text("打开浏览器"),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(AppIcons.openInBrowser, size: 18),
+                          SizedBox(width: 6),
+                          Text("打开浏览器"),
+                        ],
+                      ),
                     ),
                   ],
                 ),

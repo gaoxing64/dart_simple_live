@@ -1,9 +1,11 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:prism_ui/tab_view.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/event_bus.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/modules/home/home_list_controller.dart';
 import 'package:simple_live_app/routes/route_path.dart';
@@ -61,7 +63,7 @@ class HomeController extends GetxController with GetSingleTickerProviderStateMix
   void toSearch() {
     // 把首页当前正在看的平台带给搜索页，否则搜索页每次都从列表第一个开始。
     // 传 id 而不是下标：下标会随「网站排序」设置变化，id 不会。
-    Get.toNamed(
+    AppRouter.pushNamed(
       RoutePath.kSearch,
       arguments: siteIdAtHomeTab(tabController.index),
     );

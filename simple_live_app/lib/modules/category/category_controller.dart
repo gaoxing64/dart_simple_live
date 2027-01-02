@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/tab_view.dart';
 
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';

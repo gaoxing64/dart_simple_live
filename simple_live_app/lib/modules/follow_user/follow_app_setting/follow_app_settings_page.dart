@@ -1,12 +1,16 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/modules/follow_user/follow_app_setting/follow_app_settings_controller.dart';
 import 'package:simple_live_app/services/follow_service.dart';
 import 'package:simple_live_app/widgets/bottom_padding.dart';
+import 'package:simple_live_app/widgets/prism_page_scaffold.dart';
 import 'package:simple_live_app/widgets/settings/settings_action.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
 import 'package:simple_live_app/widgets/settings/settings_menu_check.dart';
@@ -19,10 +23,8 @@ class FollowSettingsPage extends GetView<FollowAppSettingsController> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text("关注设置"),
-      ),
+    return PrismPageScaffold(
+      title: "关注设置",
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
@@ -305,27 +307,67 @@ class FollowSettingsPage extends GetView<FollowAppSettingsController> {
   }
 
   void setTimer(BuildContext context) async {
-    var value = await showTimePicker(
+    final current = controller.appC.autoUpdateFollowDuration.value;
+    final hourCtrl = TextEditingController(text: (current ~/ 60).toString());
+    final minCtrl = TextEditingController(text: (current % 60).toString());
+    final result = await showFloatingDialog<Duration>(
       context: context,
-      initialTime: TimeOfDay(
-        hour: controller.appC.autoUpdateFollowDuration.value ~/ 60,
-        minute: controller.appC.autoUpdateFollowDuration.value % 60,
-      ),
-      initialEntryMode: TimePickerEntryMode.inputOnly,
-      builder: (_, child) {
-        return MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            alwaysUse24HourFormat: true,
+      child: Builder(
+        builder: (dialogContext) => AlertDialog(
+          title: "自动更新间隔",
+          hasFields: true,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text("取消"),
+            ),
+            TextButton(
+              onPressed: () {
+                final h = int.tryParse(hourCtrl.text.trim()) ?? 0;
+                final m = int.tryParse(minCtrl.text.trim()) ?? 0;
+                if (h < 0 || m < 0 || m > 59 || (h == 0 && m == 0)) {
+                  AppOverlay.showToast("请输入有效的小时和分钟（分钟 0–59）");
+                  return;
+                }
+                Navigator.of(dialogContext).pop(Duration(hours: h, minutes: m));
+              },
+              child: const Text("确定"),
+            ),
+          ],
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: hourCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(hintText: "小时"),
+                ),
+              ),
+              AppStyle.hGap8,
+              const Text("小时"),
+              AppStyle.hGap12,
+              Expanded(
+                child: TextField(
+                  controller: minCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(hintText: "分钟"),
+                ),
+              ),
+              AppStyle.hGap8,
+              const Text("分钟"),
+            ],
           ),
-          child: child!,
-        );
-      },
+        ),
+      ),
     );
-    if (value == null || (value.hour == 0 && value.minute == 0)) {
+    hourCtrl.dispose();
+    minCtrl.dispose();
+    if (result == null || result.inMinutes <= 0) {
       return;
     }
-    var duration = Duration(hours: value.hour, minutes: value.minute);
-    controller.appC.setAutoUpdateFollowDuration(duration.inMinutes);
+    controller.appC.setAutoUpdateFollowDuration(result.inMinutes);
     FollowService.instance.initTimer();
   }
 }

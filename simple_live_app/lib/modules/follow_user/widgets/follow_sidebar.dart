@@ -1,8 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/modules/follow_user/follow_user_controller.dart';
@@ -261,7 +262,7 @@ class _FollowSidebarState extends State<FollowSidebar> with SingleTickerProvider
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     final metrics = _measure(context);
     return SizedBox(
       width: metrics.width,
@@ -386,7 +387,7 @@ class _FollowSidebarState extends State<FollowSidebar> with SingleTickerProvider
   }
 
   Widget _buildItem(BuildContext context, FollowSidebarItem item, _SidebarMetrics metrics) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     final selected = item.key == widget.selectedKey;
     // 选中态 = 强调色文字；左缘强调线由全栏共用的指示条负责。
     final color = selected ? scheme.primary : scheme.onSurfaceVariant;
@@ -410,39 +411,35 @@ class _FollowSidebarState extends State<FollowSidebar> with SingleTickerProvider
         fontFeatures: kTabularFigures,
       ),
     );
-    final body = Material(
-      color: selected ? scheme.secondaryContainer.withValues(alpha: 0.48) : Colors.transparent,
-      borderRadius: M3EShape.radiusMedium,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        borderRadius: M3EShape.radiusMedium,
-        onTap: () {
-          M3EHaptics.selection();
-          widget.onSelect(item);
-        },
-        child: Padding(
-          padding: const EdgeInsets.only(
-            left: FollowSidebar._kItemPaddingLeft,
-            right: FollowSidebar._kItemPaddingRight,
-          ),
-          child: Row(
-            children: [
-              labelText,
-              if (!widget.compact && item.site != null) ...[
-                AppStyle.hGap8,
-                Icon(
-                  item.site!.iconData,
-                  size: FollowSidebar._kSiteIconSize,
-                  color: color,
-                ),
-              ],
-              if (!widget.compact) ...[
-                const Spacer(),
-                AppStyle.hGap8,
-                countText,
-              ],
+    final body = Card(
+      fill: selected ? scheme.secondaryContainer.withValues(alpha: 0.48) : AppPalette.transparent,
+      radius: AppCorner.sm,
+      onPressed: () {
+        AppHaptics.selection();
+        widget.onSelect(item);
+      },
+      child: Padding(
+        padding: const EdgeInsets.only(
+          left: FollowSidebar._kItemPaddingLeft,
+          right: FollowSidebar._kItemPaddingRight,
+        ),
+        child: Row(
+          children: [
+            labelText,
+            if (!widget.compact && item.site != null) ...[
+              AppStyle.hGap8,
+              Icon(
+                item.site!.iconData,
+                size: FollowSidebar._kSiteIconSize,
+                color: color,
+              ),
             ],
-          ),
+            if (!widget.compact) ...[
+              const Spacer(),
+              AppStyle.hGap8,
+              countText,
+            ],
+          ],
         ),
       ),
     );

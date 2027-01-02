@@ -1,8 +1,9 @@
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:livecore/livecore.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/modules/search/search_list_controller.dart';
 import 'package:simple_live_app/routes/app_navigation.dart';
@@ -59,14 +60,15 @@ class SearchListView extends StatelessWidget {
                 pageController: controller,
                 firstRefresh: true,
                 showEndBar: true,
+                showPageLoadding: true,
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 itemExtent: 76,
                 skeletonBuilder: (_, __) => const ListRowSkeleton(),
                 itemBuilder: (context, i) {
                   final item = controller.list[i] as LiveAnchorItem;
-                  final scheme = Theme.of(context).colorScheme;
+                  final scheme = context.colorScheme;
                   return ShadowCard(
-                    radius: M3EShape.large,
+                    radius: AppCorner.lg,
                     onTap: () {
                       AppNavigator.toLiveRoomDetail(site: controller.site, roomId: item.roomId);
                     },
@@ -101,7 +103,7 @@ class SearchListView extends StatelessWidget {
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                   decoration: BoxDecoration(
                                     color: item.liveStatus ? scheme.primaryContainer : scheme.surfaceContainerHighest,
-                                    borderRadius: M3EShape.radiusFull,
+                                    borderRadius: BorderRadius.circular(AppCorner.full),
                                   ),
                                   child: Text(
                                     item.liveStatus ? "直播中" : "未开播",
@@ -115,7 +117,7 @@ class SearchListView extends StatelessWidget {
                               ],
                             ),
                           ),
-                          Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+                          GlyphIcon(Glyphs.chevronForward, size: 16, color: scheme.onSurfaceVariant),
                         ],
                       ),
                     ),

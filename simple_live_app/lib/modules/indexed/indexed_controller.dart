@@ -6,7 +6,7 @@ import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/app_scroll_behavior.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/event_bus.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/category/category_controller.dart';
 import 'package:simple_live_app/modules/category/category_page.dart';
@@ -217,7 +217,8 @@ class IndexedController extends GetxController with GetSingleTickerProviderState
     // 也用的是 SmoothWheel 列表，滚到贴边同样会回调到这里 —— 那会把**看不见的**
     // 栏位收起来，返回首页时停在那儿。`_WheelBarFallback` 靠命中测试天然只在壳
     // 可见时生效，两条路的作用域要一致。
-    if (Get.currentRoute != RoutePath.kIndex) {
+    // 仅在首页根路由有效时消费滚轮兜底（避免子页面遮挡时误触发）。
+    if (Get.currentRoute != RoutePath.kIndex && Get.currentRoute.isNotEmpty) {
       return;
     }
     if (settings.barHideType.value == 0) {
@@ -293,7 +294,7 @@ class IndexedController extends GetxController with GetSingleTickerProviderState
     }
 
     if (index.value != i) {
-      M3EHaptics.selection();
+      AppHaptics.selection();
     }
     index.value = i;
     // 关注页被 KeepAlive 保活，需要显式同步「当前是否可见」：

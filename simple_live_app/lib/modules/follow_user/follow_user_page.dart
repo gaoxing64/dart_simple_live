@@ -1,11 +1,15 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:simple_live_app/modules/indexed/indexed_controller.dart';
+import 'package:livecore/livecore.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
@@ -13,28 +17,20 @@ import 'package:simple_live_app/modules/follow_user/follow_tag_manager.dart';
 import 'package:simple_live_app/modules/follow_user/follow_user_controller.dart';
 import 'package:simple_live_app/modules/follow_user/widgets/follow_member_row.dart';
 import 'package:simple_live_app/modules/follow_user/widgets/follow_sidebar.dart';
+import 'package:simple_live_app/modules/indexed/indexed_controller.dart';
 import 'package:simple_live_app/routes/app_navigation.dart';
 import 'package:simple_live_app/routes/route_path.dart';
 import 'package:simple_live_app/services/follow_service.dart';
-import 'package:simple_live_app/widgets/app_popup_menu_item.dart';
+import 'package:simple_live_app/widgets/collapsible_top_bar_scaffold.dart';
 import 'package:simple_live_app/widgets/keep_alive_wrapper.dart';
 import 'package:simple_live_app/widgets/live_room_card.dart';
-import 'package:simple_live_app/widgets/m3e_loading_indicator.dart';
 import 'package:simple_live_app/widgets/page_grid_view.dart';
-import 'package:simple_live_app/widgets/collapsible_top_bar_scaffold.dart';
-import 'package:livecore/livecore.dart';
 
 class FollowUserPage extends GetView<FollowUserController> {
   const FollowUserPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // 关注页上所有圆形图标按钮（顶栏刷新 / 顶栏分组管理 / 顶栏排序 / 顶栏更多菜单 /
-    // 搜索框清空 / 行尾取关）共用这一份规格，hover 与按压反馈因此完全一致。
-    // 为什么不放进主题统一给：见 `AppStyle.iconButtonStyle` 的注释。
-    final iconButtonStyle = AppStyle.iconButtonStyle(
-      Theme.of(context).colorScheme,
-    );
     final page = Obx(() {
       final ScrollController activeController = switch (controller.activeTab.value) {
         1 => controller.liveScrollController,
@@ -45,7 +41,7 @@ class FollowUserPage extends GetView<FollowUserController> {
       return PrimaryScrollController(
         controller: activeController,
         child: CollapsibleTopBarScaffold(
-          appBar: _buildAppBar(iconButtonStyle),
+          appBar: _buildAppBar(),
           collapseSource: Get.find<IndexedController>(),
           // 侧栏宽度由它自己的内容决定（见 [FollowSidebar]），列数不能在这层
           // 用「整窗宽 - 固定侧栏宽」算；把可用宽度传下去，由内容列在剩余空间
@@ -95,8 +91,6 @@ class FollowUserPage extends GetView<FollowUserController> {
   /// 按钮自己那点内衬，横屏时几乎贴住左侧导航栏；补这一段回到 Material 惯例。
   static const double _kLeadingInset = 8;
 
-  static const double _kLeadingWidth = _kLeadingInset + _kLeadingSlotWidth;
-
   /// leading 里一个状态的外壳：**定宽** + 内容贴左，key 交给 `AnimatedSwitcher`。
   ///
   /// `AnimatedSwitcher` 内部那个 Stack 取最宽子项做尺寸、对齐写死居中：普通态
@@ -145,309 +139,222 @@ class FollowUserPage extends GetView<FollowUserController> {
   /// 刷新按钮只在普通态保留；搜索展开时返回键在胶囊内部，leading 整槽收起。
   /// 顶栏随滚动收起，顶栏不做玻璃/形变效果：底部 dock 的那套形变只服务
   /// 底栏自身（见 [NavigationDock]），套到会随滚动改变高度的 AppBar 上会打架。
-  PreferredSizeWidget _buildAppBar(ButtonStyle iconButtonStyle) {
+  PreferredSizeWidget _buildAppBar() {
     return PreferredSize(
-      preferredSize: const Size.fromHeight(kToolbarHeight),
+      preferredSize: const Size.fromHeight(56),
       child: Obx(() {
-        // 搜索展开且未进入选择态时，返回键在胶囊内部，leading 没有存在意义；
-        // 一旦有勾选仍要保留退出选择的 ✕，所以这里不是只看 searchExpanded。
         final collapseLeading = controller.searchExpanded.value && controller.selectedIds.isEmpty;
-        return _buildAppBarContent(iconButtonStyle, collapseLeading);
+        return _buildAppBarContent(collapseLeading);
       }),
     );
   }
 
-  /// 顶栏本体；[collapseLeading] 为 true 时 leading 槽位与刷新按钮一起收起。
-  Widget _buildAppBarContent(ButtonStyle iconButtonStyle, bool collapseLeading) {
-    return AppBar(
-      // 普通态 leading 放刷新，选择态放 ✕；搜索展开时返回键在胶囊内部，
-      // leadingWidth 直接收成 0，把整条顶栏让给输入框。
-      // 标题居中（`AppBarTheme.centerTitle`），且 `NavigationToolbar` 会在居中
-      // 位置撞到 leading 时把标题右移，不会重叠。
-      leadingWidth: collapseLeading ? 0 : _kLeadingWidth,
-      title: Obx(
-        // 胶囊从右边缘（🔍 图标所在的位置）横向长出来，标题原地淡出 ——
-        // 视觉上就是「那个图标被拉成了输入框」。宽度只在 title 槽位内部变，
-        // 顶栏高度恒定，所以不违反 `CollapsibleTopBarScaffold` 的收起前提。
-        () => AnimatedSwitcher(
-          duration: _kSearchAnim,
-          switchInCurve: _kSearchIn,
-          switchOutCurve: _kSearchOut,
-          transitionBuilder: (inner, animation) =>
-              // 只有输入框吃宽度过渡；标题文字只淡出 —— 一起裁的话字会被
-              // 逐帧切掉半截，看着像被擦掉而不是让位。
-              inner.key == const ValueKey('title')
-                  ? FadeTransition(opacity: animation, child: inner)
-                  // 不能直接用 `SizeTransition`：它本质是**直角** `ClipRect`
-                  // （框架文档原话），胶囊从右往左长出来时左端会被切成一条直边，
-                  // 与右端自己的圆角不对称。这里换成圆角裁剪，半径与输入框的
-                  // 胶囊一致，几何与时长不变。
-                  : AnimatedBuilder(
-                      animation: animation,
-                      builder: (_, child) => ClipRRect(
-                        borderRadius: AppStyle.radius24,
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          widthFactor: animation.value,
-                          child: child,
-                        ),
-                      ),
-                      child: FadeTransition(opacity: animation, child: inner),
-                    ),
-          child: controller.searchExpanded.value
-              ? _buildSearchField(iconButtonStyle)
-              // 只读 searchExpanded 与 selectedIds，输入过程不重建这一层；
-              // 否则光标与输入法组合态会丢。
-              : Text(
-                  key: const ValueKey('title'),
-                  controller.selectedIds.isEmpty
-                      ? "关注用户"
-                      : "已选择 ${controller.selectedIds.length.humanizedCount(locale: 'zh_CN')} 位",
-                ),
-        ),
-      ),
-      actions: [
-        // 整组右侧图标一起让位（淡出 + 向右滑），而不是三个各自消失。
-        // key 跟着状态走，所以「普通态 → 选择态」也是交叉淡入淡出而非硬切。
-        Obx(() {
-          final expanded = controller.searchExpanded.value;
-          final selecting = controller.selectedIds.isNotEmpty;
-          final actions = _fadeSlideSlot(
-            KeyedSubtree(
-              key: ValueKey('${expanded ? 'x' : 'c'}${selecting ? 's' : 'n'}'),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // 搜索入口。展开态让位给输入框；选择态不给（leading 已经是
-                  // 退出选择的 ✕，同屏两个返回控件没意义）。
-                  if (!expanded && !selecting)
-                    IconButton(
-                      style: iconButtonStyle,
-                      tooltip: "搜索",
-                      onPressed: controller.openSearch,
-                      icon: const Icon(Icons.search),
-                    ),
-                  if (!expanded)
-                    // 选择态：两个动作直接外显（移入分组 / 多开播放）；普通态：排序。
-                    // 都只留图标 + tooltip —— 原来那个「编辑」文案不明所以；去掉文案
-                    // 正好腾出宽度，让「多开播放」不必再藏进 ⋮ 菜单里。
-                    (selecting
-                        ? Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                style: iconButtonStyle,
-                                tooltip: "移入分组",
-                                onPressed: controller.showQuickGroupDialog,
-                                icon: const Icon(Remix.folder_add_line),
-                              ),
-                              IconButton(
-                                style: iconButtonStyle,
-                                tooltip: "多开播放",
-                                onPressed: controller.openMultiPlayFromSelection,
-                                icon: const Icon(Remix.play_circle_line),
-                              ),
-                            ],
-                          )
-                        : IconButton(
-                            style: iconButtonStyle,
-                            tooltip: "排序方式",
-                            icon: const Icon(Remix.sort_asc),
-                            onPressed: controller.showSortDialog,
-                          )),
-                  if (!expanded)
-                    PopupMenuButton(
-                      style: iconButtonStyle,
-                      itemBuilder: (context) {
-                        // 用自己的 item：官方 `PopupMenuItem` 的 hover 高亮是满宽矩形，
-                        // 与菜单容器的大圆角对不上。详见 `AppPopupMenuItem`。
-                        return [
-                          const AppPopupMenuItem(
-                            value: 6,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Remix.folder_3_line),
-                                AppStyle.hGap12,
-                                Text("分组管理"),
-                              ],
-                            ),
-                          ),
-                          // 「模式切换」全局可见：直播中 / 未开播两页与
-                          // 平台 / 分组平铺都读同一个布局设置，不再有
-                          // 「文件夹总览下点了没意义」的筛选态限制。
-                          const AppPopupMenuItem(
-                            value: 1,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Remix.blender_line),
-                                AppStyle.hGap12,
-                                Text("模式切换"),
-                              ],
-                            ),
-                          ),
-                          const AppPopupMenuItem(
-                            value: 0,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Remix.trophy_line),
-                                AppStyle.hGap12,
-                                Text("赛事订阅"),
-                              ],
-                            ),
-                          ),
-                          const AppPopupMenuItem(
-                            value: 4,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Remix.heart_line),
-                                AppStyle.hGap12,
-                                Text("关注设置"),
-                              ],
-                            ),
-                          ),
-                        ];
-                      },
-                      onSelected: (value) {
-                        if (value == 4) {
-                          Get.toNamed(RoutePath.kSettingsFollow);
-                        } else if (value == 0) {
-                          SmartDialog.showToast("此功能暂未开放！敬请期待！");
-                        } else if (value == 1) {
-                          controller.showFollowStyleDialog();
-                        } else if (value == 6) {
-                          showFollowTagManagerSheet();
-                        }
-                      },
-                    ),
-                ],
-              ),
-            ),
-          );
-          // 让位不只是淡出：宽度也要一起收回，见 [_SlotWidthCollapse]。
-          return _SlotWidthCollapse(visible: !expanded, child: actions);
-        }),
-      ],
-      leading: Obx(() {
-        // 搜索态的返回键收在胶囊内部（见 [_buildSearchField]），搜索展开且
-        // 未勾选时 leading 整槽（连同刷新按钮）收起；有勾选则保留退出选择的 ✕。
-        if (collapseLeading) {
-          return const SizedBox.shrink();
-        }
-        final Widget slot;
-        if (controller.selectedIds.isNotEmpty) {
-          final close = IconButton(
-            key: const ValueKey('close'),
-            style: iconButtonStyle,
-            tooltip: "退出选择",
-            onPressed: controller.clearSelection,
-            icon: const Icon(Icons.close),
-          );
-          slot = _leadingSlot('close', close);
-        } else {
-          // 普通态只有一个图标：刷新。文件夹总览（可折叠分组卡片）已随
-          // 二级菜单导航移除，一键展开/折叠没有对象可用了。
-          final icons = Row(
-            key: const ValueKey('normal'),
-            mainAxisSize: MainAxisSize.min,
+  Widget _buildAppBarContent(bool collapseLeading) {
+    return Builder(
+      builder: (context) {
+        final scheme = context.colorScheme;
+        return SizedBox(
+          height: 56,
+          child: Row(
             children: [
-              // 刷新 ⇄ 刷新中 仍按原来那样单独淡入淡出 —— 外面那层
-              // `_fadeSlideSlot` 只负责「普通态 ⇄ 搜索/选择态」的整体切换。
-              _fadeSlideSlot(
-                FollowService.instance.updating.value
-                    ? IconButton(
-                        key: const ValueKey('refreshing'),
-                        style: iconButtonStyle,
-                        tooltip: "刷新中",
-                        onPressed: null,
-                        icon: const M3ELoadingIndicator(size: 20),
-                      )
-                    : IconButton(
-                        key: const ValueKey('refresh'),
-                        style: iconButtonStyle,
-                        tooltip: "刷新",
-                        onPressed: () {
-                          M3EHaptics.light();
-                          controller.refreshData();
-                        },
-                        icon: const Icon(Icons.refresh_rounded),
-                      ),
-                from: -0.12,
+              // leading 槽位
+              if (!collapseLeading)
+                Padding(
+                  padding: const EdgeInsets.only(left: _kLeadingInset),
+                  child: Obx(() {
+                    final Widget slot;
+                    if (controller.selectedIds.isNotEmpty) {
+                      final close = IconButton(
+                        key: const ValueKey('close'),
+                        tooltip: "退出选择",
+                        onPressed: controller.clearSelection,
+                        icon: const GlyphIcon(Glyphs.close, size: 20),
+                      );
+                      slot = _leadingSlot('close', close);
+                    } else {
+                      final icons = Row(
+                        key: const ValueKey('normal'),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _fadeSlideSlot(
+                            FollowService.instance.updating.value
+                                ? const IconButton(
+                                    key: ValueKey('refreshing'),
+                                    tooltip: "刷新中",
+                                    onPressed: null,
+                                    icon: ActivityIndicator(size: 18),
+                                  )
+                                : IconButton(
+                                    key: const ValueKey('refresh'),
+                                    tooltip: "刷新",
+                                    onPressed: () {
+                                      AppHaptics.light();
+                                      controller.refreshData();
+                                    },
+                                    icon: const Icon(AppIcons.refresh, size: 20),
+                                  ),
+                            from: -0.12,
+                          ),
+                        ],
+                      );
+                      slot = _leadingSlot('normal', icons);
+                    }
+                    return _fadeSlideSlot(slot, from: -0.12);
+                  }),
+                ),
+              // title 槽位
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: collapseLeading ? 12 : 4),
+                  child: Obx(
+                    () => AnimatedSwitcher(
+                      duration: _kSearchAnim,
+                      switchInCurve: _kSearchIn,
+                      switchOutCurve: _kSearchOut,
+                      transitionBuilder: (inner, animation) => inner.key == const ValueKey('title')
+                          ? FadeTransition(opacity: animation, child: inner)
+                          : AnimatedBuilder(
+                              animation: animation,
+                              builder: (_, child) => ClipRRect(
+                                borderRadius: AppStyle.radius24,
+                                child: Align(
+                                  alignment: Alignment.centerRight,
+                                  widthFactor: animation.value,
+                                  child: child,
+                                ),
+                              ),
+                              child: FadeTransition(opacity: animation, child: inner),
+                            ),
+                      child: controller.searchExpanded.value
+                          ? _buildSearchField()
+                          : Text(
+                              key: const ValueKey('title'),
+                              controller.selectedIds.isEmpty
+                                  ? "关注用户"
+                                  : "已选择 ${controller.selectedIds.length.humanizedCount(locale: 'zh_CN')} 位",
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyle.headline.of(context).copyWith(color: scheme.onSurface),
+                            ),
+                    ),
+                  ),
+                ),
               ),
+              // actions 槽位
+              Obx(() {
+                final expanded = controller.searchExpanded.value;
+                final selecting = controller.selectedIds.isNotEmpty;
+                final actions = _fadeSlideSlot(
+                  KeyedSubtree(
+                    key: ValueKey('${expanded ? 'x' : 'c'}${selecting ? 's' : 'n'}'),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (!expanded && !selecting)
+                          IconButton(
+                            tooltip: "搜索",
+                            onPressed: controller.openSearch,
+                            icon: const GlyphIcon(Glyphs.search, size: 20),
+                          ),
+                        if (!expanded)
+                          (selecting
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      tooltip: "移入分组",
+                                      onPressed: controller.showQuickGroupDialog,
+                                      icon: const Icon(Remix.folder_add_line, size: 20),
+                                    ),
+                                    IconButton(
+                                      tooltip: "多开播放",
+                                      onPressed: controller.openMultiPlayFromSelection,
+                                      icon: const Icon(Remix.play_circle_line, size: 20),
+                                    ),
+                                  ],
+                                )
+                              : IconButton(
+                                  tooltip: "排序方式",
+                                  icon: const Icon(Remix.sort_asc, size: 20),
+                                  onPressed: controller.showSortDialog,
+                                )),
+                        if (!expanded)
+                          PopupAnchor(
+                            bare: true,
+                            placement: PopupPlacement.overAnchorEnd,
+                            targetBuilder: (open) => IconButton(
+                              tooltip: "更多",
+                              onPressed: open,
+                              icon: const Icon(AppIcons.moreVert, size: 20),
+                            ),
+                            popupBuilder: (_) => PopupMenu(
+                              items: [
+                                PopupMenuItem(
+                                  label: "分组管理",
+                                  onPressed: showFollowTagManagerSheet,
+                                ),
+                                PopupMenuItem(
+                                  label: "模式切换",
+                                  onPressed: controller.showFollowStyleDialog,
+                                ),
+                                PopupMenuItem(
+                                  label: "赛事订阅",
+                                  onPressed: () => AppOverlay.showToast("此功能暂未开放！敬请期待！"),
+                                ),
+                                PopupMenuItem(
+                                  label: "关注设置",
+                                  onPressed: () => AppRouter.pushNamed(RoutePath.kSettingsFollow),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+                return _SlotWidthCollapse(visible: !expanded, child: actions);
+              }),
+              const SizedBox(width: 4),
             ],
-          );
-          slot = _leadingSlot('normal', icons);
-        }
-        // ↻ 与 ✕ 一律从左侧进出，方向固定才对称：不能只在切换的那一趟带位移。
-        return Padding(
-          padding: const EdgeInsets.only(left: _kLeadingInset),
-          child: _fadeSlideSlot(slot, from: -0.12),
+          ),
         );
-      }),
+      },
     );
   }
 
-  /// 展开态占在顶栏 title 槽位上的胶囊搜索框。
-  ///
-  /// 外观与交互照搬搜索页的顶栏输入框（`search_page.dart`），只去掉关注页没有的
-  /// 「房间 / 主播」切换。返回键收进胶囊**内部**：它不再占 leading 槽位，也就没有
-  /// 「← 与输入框之间空一截」「左侧图标被挤」这类问题。
-  ///
-  /// `autofocus`：点图标就是要输入，不再多跳一次「点一下输入框」。
-  /// 外层 `Obx` 只读 `searchExpanded`，输入过程不会重建这一层。
-  Widget _buildSearchField(ButtonStyle iconButtonStyle) {
-    return TextField(
+  Widget _buildSearchField() {
+    return Row(
       key: const Key('follow-search-field'),
-      controller: controller.searchController,
-      autofocus: true,
-      autocorrect: false,
-      textInputAction: TextInputAction.search,
-      onChanged: (v) => controller.searchQuery.value = v,
-      decoration: InputDecoration(
-        hintText: "搜索关注的主播",
-        filled: true,
-        border: OutlineInputBorder(
-          borderRadius: M3EShape.radiusFull,
-          borderSide: BorderSide.none,
+      children: [
+        IconButton(
+          tooltip: "收起搜索",
+          onPressed: controller.closeSearch,
+          icon: const GlyphIcon(Glyphs.arrowBack, size: 20),
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: M3EShape.radiusFull,
-          borderSide: BorderSide.none,
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: M3EShape.radiusFull,
-          borderSide: BorderSide.none,
-        ),
-        contentPadding: AppStyle.edgeInsetsH12,
-        prefixIcon: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              style: iconButtonStyle,
-              tooltip: "收起搜索",
-              onPressed: controller.closeSearch,
-              icon: const Icon(Icons.arrow_back_rounded),
+        AppStyle.hGap4,
+        Expanded(
+          child: SearchField(
+            controller: controller.searchController,
+            autofocus: true,
+            hintText: "搜索关注的主播",
+            onChanged: (v) => controller.searchQuery.value = v,
+            trailing: ValueListenableBuilder<TextEditingValue>(
+              valueListenable: controller.searchController,
+              builder: (_, value, __) => value.text.isEmpty
+                  ? const SizedBox.shrink()
+                  : IconButton(
+                      tooltip: "清除",
+                      onPressed: () {
+                        controller.searchController.clear();
+                        controller.searchQuery.value = "";
+                      },
+                      icon: const Icon(AppIcons.close, size: 16),
+                    ),
             ),
-            AppStyle.hGap4,
-          ],
+          ),
         ),
-        suffixIcon: Obx(
-          () => controller.searchQuery.value.isEmpty
-              ? const SizedBox.shrink()
-              : IconButton(
-                  style: iconButtonStyle,
-                  tooltip: "清空",
-                  icon: const Icon(Icons.clear_rounded),
-                  onPressed: () {
-                    controller.searchController.clear();
-                    controller.searchQuery.value = "";
-                  },
-                ),
-        ),
-      ),
+      ],
     );
   }
 
@@ -514,14 +421,17 @@ class FollowUserPage extends GetView<FollowUserController> {
                         physics: const NeverScrollableScrollPhysics(),
                         children: [
                           KeepAliveWrapper(
-                            child: PageGridView(
-                              pageController: controller,
-                              padding: AppStyle.edgeInsetsA12,
-                              firstRefresh: true,
-                              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                              mainAxisSpacing: 12,
-                              crossAxisSpacing: 12,
-                              sections: _buildGroupedSections(count, c, hide, groupNames),
+                            child: _FilterFadeThrough(
+                              filterKey: controller.activeSidebarKey,
+                              child: PageGridView(
+                                pageController: controller,
+                                padding: AppStyle.edgeInsetsA12,
+                                firstRefresh: true,
+                                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                                mainAxisSpacing: 12,
+                                crossAxisSpacing: 12,
+                                sections: _buildGroupedSections(count, c, hide, groupNames),
+                              ),
                             ),
                           ),
                           PageGridView(
@@ -531,7 +441,6 @@ class FollowUserPage extends GetView<FollowUserController> {
                             mainAxisSpacing: 12,
                             crossAxisSpacing: 12,
                             scrollOverride: controller.liveScrollController,
-                            refreshOverride: controller.liveRefreshController,
                             sections: _liveSections(live, count, c, hide, groupNames),
                           ),
                           PageGridView(
@@ -541,7 +450,6 @@ class FollowUserPage extends GetView<FollowUserController> {
                             mainAxisSpacing: 12,
                             crossAxisSpacing: 12,
                             scrollOverride: controller.offlineScrollController,
-                            refreshOverride: controller.offlineRefreshController,
                             sections: _offlineSections(offline, count, c, hide, groupNames),
                           ),
                         ],
@@ -850,6 +758,70 @@ class _SlotWidthCollapse extends StatelessWidget {
 }
 
 /// 段头：状态圆点 + 「正在直播 / 未开播」+ 计数。
+/// 筛选切换的轻量 Fade-Through 入场过渡。
+///
+/// 保持单个 [PageGridView] 与 [ScrollController] 常驻，避免双挂载冲突。
+class _FilterFadeThrough extends StatefulWidget {
+  const _FilterFadeThrough({
+    required this.filterKey,
+    required this.child,
+  });
+
+  final String? filterKey;
+  final Widget child;
+
+  @override
+  State<_FilterFadeThrough> createState() => _FilterFadeThroughState();
+}
+
+class _FilterFadeThroughState extends State<_FilterFadeThrough> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    value: 1,
+  );
+  late final Animation<double> _progress = CurvedAnimation(
+    parent: _controller,
+    curve: Easing.emphasizedDecelerate,
+  );
+
+  @override
+  void didUpdateWidget(covariant _FilterFadeThrough oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.filterKey != oldWidget.filterKey) {
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _controller.value = 1;
+      } else {
+        _controller.forward(from: 0);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _progress,
+      builder: (context, child) {
+        final t = _progress.value;
+        return Opacity(
+          opacity: 0.2 + 0.8 * t,
+          child: Transform.scale(
+            scale: 0.98 + 0.02 * t,
+            child: child,
+          ),
+        );
+      },
+      child: widget.child,
+    );
+  }
+}
+
 class _SectionHeader extends StatelessWidget {
   final bool live;
   final int count;
@@ -866,7 +838,7 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     return SizedBox(
       height: FollowUserPage._kSectionHeaderHeight,
       child: Row(
@@ -875,7 +847,7 @@ class _SectionHeader extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
               color: live ? scheme.primaryContainer : scheme.surfaceContainerHighest,
-              borderRadius: M3EShape.radiusFull,
+              borderRadius: BorderRadius.circular(AppCorner.full),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -933,7 +905,7 @@ class _FilterHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     return SizedBox(
       height: FollowUserPage._kSectionHeaderHeight,
       child: Row(
@@ -976,12 +948,12 @@ class FollowCountLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: live > 0 ? scheme.primaryContainer.withValues(alpha: 0.7) : scheme.surfaceContainerHighest,
-        borderRadius: M3EShape.radiusFull,
+        borderRadius: BorderRadius.circular(AppCorner.full),
       ),
       child: Text.rich(
         TextSpan(

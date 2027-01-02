@@ -1,9 +1,9 @@
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart' hide Condition;
 import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/event_bus.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/app/utils.dart';
@@ -130,7 +130,7 @@ class FollowAppSettingsController extends FollowTagManagerController {
     // 把测试炸红。不能让它把「已经清完脏数据」这件事翻案。
     try {
       await Future(
-        () => SmartDialog.showToast(
+        () => AppOverlay.showToast(
           "已清理 ${matched.length.humanizedCount(locale: 'zh_CN')} 个同名平台分组",
         ),
       );
@@ -143,23 +143,23 @@ class FollowAppSettingsController extends FollowTagManagerController {
     await FollowService.instance.followUserAllDataCheck();
     // 通知关注页刷新 tagList/分组视图（与 setFollowSetting 同一条链路）
     EventBus.instance.emit(Constant.kUpdateFollow, 0);
-    SmartDialog.showToast("数据校准完成");
+    AppOverlay.showToast("数据校准完成");
   }
 
   // 关注清理功能
   Future<void> cleanFollow(List<FollowUser> cleanPool) async {
     if (cleanPool.isEmpty) {
-      SmartDialog.showToast("没有需要清理的用户");
+      AppOverlay.showToast("没有需要清理的用户");
       return;
     }
-    SmartDialog.showLoading(msg: "清理中");
+    AppOverlay.showLoading(msg: "清理中");
     for (var follow in cleanPool) {
       // 归属清理由 `FollowService.removeFollowUser` 统一负责
       await FollowService.instance.removeFollowUser(follow.id);
     }
-    SmartDialog.dismiss();
+    AppOverlay.dismissLoading();
     EventBus.instance.emit(Constant.kUpdateFollow, 0);
-    SmartDialog.showToast("清理完成");
+    AppOverlay.showToast("清理完成");
   }
 
   List<FollowUser> buildAutoCleanPool() {

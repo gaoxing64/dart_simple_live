@@ -1,48 +1,23 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/models/common/duration_2_str_utils.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/widgets/group_badge.dart';
 import 'package:simple_live_app/widgets/net_image.dart';
 
-/// 关注页的紧凑成员行：分组卡片内、未分组段、未开播视图共用。
-///
-/// **没有复用 `FollowUserItem`**，两个原因（沿自原 `_OfflineRow`）：
-/// 1. 那是个 `ListTile`，内容定位由 `titleAlignment` / `_isDense` / 三行假定
-///    等一整套默认规则决定。放进**固定行高**的网格单元里时内容会偏上
-///    （实测：行高 96 逻辑，内容中心比行中心高 11 逻辑像素；
-///    改成 `ListTileTitleAlignment.center` 也没纠正过来）。
-///    这里用显式的 `Row` + `Center`，位置完全可控。
-/// 2. `FollowUserItem` 还被播放器侧 3 处复用，改它的布局会连带影响那边。
-///
-/// `InkWell` 铺满整个网格单元，所以 hover 高亮是**整行**、内容居中后上下留白相等。
 class FollowMemberRow extends StatelessWidget {
   final FollowUser item;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final VoidCallback? onRemove;
-
-  /// 头像是否可长按拖拽（拖到分组卡片上换组）。
-  ///
-  /// 拖拽手势**只绑在头像上**：行体的长按/右键仍是操作菜单，同一行里
-  /// 「长按弹菜单」与「长按起拖」无法共存。按住头像未到时而先移动了手指，
-  /// 手势竞技场会让给滚动，滚动不受影响。不想用拖拽的仍走菜单里的
-  /// 「设置分组」。桌面端同理：左键按住头像 500ms 起拖，右键仍是菜单。
   final bool draggable;
-
-  /// 快速重组：是否被勾选。徽标显示在头像右下角。
   final bool selected;
-
-  /// 点头像触发（勾选/取消）；选择态下整行点按复用同一操作。
-  /// 为 null 时头像不拦截点按。
-  ///
-  /// 与长按拖拽（[draggable]）互不干扰：tap 与 long-press 是不同手势类型。
   final VoidCallback? onToggleSelect;
-
-  /// 该主播所属的分组名；空表不显示胶囊（未分组）。
   final List<String> groupNames;
 
   const FollowMemberRow({
@@ -58,42 +33,43 @@ class FollowMemberRow extends StatelessWidget {
   });
 
   static const double faceSize = 48;
-
-  /// 紧凑行行高：48 头像 + 两行文字，上下各留 16。
-  /// 未分组段、分组卡片成员、未开播视图三处共用这一个值。
   static const double rowExtent = 80;
-
-  /// 分组胶囊上限：给主播名留出至少一段可读宽度。
   static const double _kBadgeMaxWidth = 96;
 
   static String displayName(FollowUser item) => item.displayName;
 
-  /// 第二行的「平台 · 累计观看 N 小时」。没有观看记录时只显示平台名，
-  /// 不留孤零零的分隔符。
   static String durationMeta(Site site, FollowUser item) {
     final duration = watchDurationText(item.watchDurationSec);
-    return duration.isEmpty ? site.name : "${site.name} · $duration";
+    return duration.isEmpty ? site.name : '${site.name} · $duration';
   }
 
   bool get _isLive => item.liveStatus.value == 2;
 
   Widget _buildAvatar(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     final face = NetImage(
       item.face,
       width: faceSize,
       height: faceSize,
       borderRadius: faceSize / 2,
     );
-    // 未开播的头像压暗；直播中保持原色 —— 不再加描边圈，
-    // 在播与否已经由副标题（直播标题）表达，圈只会添噪音。
-    var core = _isLive ? face : ColorFiltered(colorFilter: AppStyle.offlineDim, child: face);
+    Widget core = _isLive ? face : ColorFiltered(colorFilter: AppStyle.offlineDim, child: face);
     if (selected) {
-      core = Container(
-        width: faceSize,
-        height: faceSize,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: scheme.primary),
-        child: Icon(Icons.check_rounded, color: scheme.onPrimary, size: 24),
+      core = DecoratedBox(
+        decoration: ShapeDecoration(
+          shape: AppShape.circle,
+          color: scheme.primary,
+        ),
+        child: SizedBox.square(
+          dimension: faceSize,
+          child: Center(
+            child: GlyphIcon(
+              Glyphs.check,
+              color: scheme.onPrimary,
+              size: 22,
+            ),
+          ),
+        ),
       );
     }
     if (onToggleSelect != null) {
@@ -121,119 +97,112 @@ class FollowMemberRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     final site = Sites.allSites[item.siteId]!;
-    return Material(
-      type: selected ? MaterialType.canvas : MaterialType.transparency,
-      color: selected ? scheme.secondaryContainer.withValues(alpha: 0.45) : Colors.transparent,
-      borderRadius: M3EShape.radiusLarge,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        borderRadius: M3EShape.radiusLarge,
-        onTap: onTap,
-        onLongPress: onLongPress,
-        // 桌面端右键 = 长按，和列表别处保持一致。
-        onSecondaryTap: onLongPress,
-        child: Center(
-          child: Padding(
-            padding: AppStyle.edgeInsetsL16.copyWith(right: 4),
-            child: Row(
-              children: [
-                _buildAvatarWithDrag(context),
-                AppStyle.hGap12,
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          // Flexible 而不是 Expanded：名字短时胶囊紧跟在名字
-                          // 右侧，不会被一张满宽的名字推到行尾。
-                          Flexible(
-                            child: Text(
-                              displayName(item),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: scheme.onSurface,
-                              ),
-                            ),
+    final row = PressSurface(
+      fill: selected ? scheme.secondaryContainer.withValues(alpha: 0.45) : AppPalette.transparent,
+      shape: AppShape.md,
+      onPressed: onTap,
+      inert: onTap == null && onLongPress == null,
+      clipsChild: true,
+      child: Center(
+        child: Padding(
+          padding: AppStyle.edgeInsetsL16.copyWith(right: 4),
+          child: Row(
+            children: [
+              _buildAvatarWithDrag(context),
+              AppStyle.hGap12,
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            displayName(item),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyle.subheadline.of(context).copyWith(
+                                  color: scheme.onSurface,
+                                ),
                           ),
-                          if (groupNames.isNotEmpty) ...[
-                            AppStyle.hGap8,
-                            IgnorePointer(
-                              child: GroupBadge(
-                                names: groupNames,
-                                maxWidth: _kBadgeMaxWidth,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      AppStyle.vGap4,
-                      Row(
-                        children: [
-                          Image.asset(site.logo, width: 16),
-                          AppStyle.hGap4,
-                          Expanded(
-                            child: Text(
-                              // 在播的成员直接看直播标题更有用；未开播才显示
-                              // 平台 + 累计观看（没有观看记录时 watchDurationText
-                              // 返回空串，不能在末尾留一个孤零零的「·」）。
-                              _isLive && item.title.value.isNotEmpty ? item.title.value : durationMeta(site, item),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: scheme.onSurfaceVariant,
-                              ),
+                        ),
+                        if (groupNames.isNotEmpty) ...[
+                          AppStyle.hGap8,
+                          IgnorePointer(
+                            child: GroupBadge(
+                              names: groupNames,
+                              maxWidth: _kBadgeMaxWidth,
                             ),
                           ),
                         ],
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+                    AppStyle.vGap4,
+                    Row(
+                      children: [
+                        Image.asset(site.logo, width: 16),
+                        AppStyle.hGap4,
+                        Expanded(
+                          child: Text(
+                            _isLive && item.title.value.isNotEmpty ? item.title.value : durationMeta(site, item),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyle.caption1.of(context).copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                if (onRemove != null)
-                  IconButton(
-                    // 统一规格：40dp 圆形高亮。**不要**在这里再叠
-                    // `visualDensity: compact` / `padding: zero` /
-                    // `constraints: BoxConstraints()` —— 那套组合会把它压到
-                    // 16dp，几乎看不见（用户报过）。要更小改
-                    // `AppStyle.kIconButtonSize`。
-                    style: AppStyle.iconButtonStyle(scheme),
-                    tooltip: "取消关注",
-                    onPressed: onRemove,
-                    icon: const Icon(Remix.dislike_line),
-                  ),
-              ],
-            ),
+              ),
+              if (onRemove != null)
+                IconButton(
+                  tooltip: '取消关注',
+                  onPressed: onRemove,
+                  icon: const Icon(Remix.dislike_line, size: 20),
+                ),
+            ],
           ),
         ),
       ),
     );
+    if (onLongPress == null) {
+      return row;
+    }
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onLongPress: () {
+        AppHaptics.medium();
+        onLongPress!();
+      },
+      onSecondaryTap: () => onLongPress!(),
+      child: row,
+    );
   }
 }
 
-/// 拖拽时跟随指针的浮块：小头像 + 名字胶囊。
 class _DragFeedback extends StatelessWidget {
   final FollowUser item;
   const _DragFeedback({required this.item});
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: Colors.transparent,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHigh,
-          borderRadius: AppStyle.radius24,
-          border: Border.all(color: scheme.primary, width: 1.5),
+    final scheme = context.colorScheme;
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: SurfaceLevel.floatingOf(scheme).colorOf(scheme),
+        shape: AppShape.full.copyWith(
+          side: BorderSide(color: scheme.primary, width: 1.5),
         ),
+        shadows: menuShadows(scheme),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -245,7 +214,9 @@ class _DragFeedback extends StatelessWidget {
                 FollowMemberRow.displayName(item),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 13, color: scheme.onSurface),
+                style: AppTextStyle.footnote.of(context).copyWith(
+                      color: scheme.onSurface,
+                    ),
               ),
             ),
           ],
