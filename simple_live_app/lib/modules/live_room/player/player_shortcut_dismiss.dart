@@ -9,9 +9,10 @@
 /// 没有快捷键的抽屉平白改变键盘行为没有收益。
 library;
 
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
 import 'package:simple_live_app/models/shortcut_binding.dart';
 
 Widget dismissOnShortcut(PlayerShortcut action, Widget child) {
@@ -30,11 +31,8 @@ Widget dismissOnShortcut(PlayerShortcut action, Widget child) {
           control: binding.ctrl,
           alt: binding.alt,
           meta: binding.meta,
-          // 与 PlayerShortcuts 同一口径：系统重复事件一律不认。默认 true 时长按
-          // Q/G 会在抽屉弹出后继续触发，第一次 Get.back 关掉抽屉，后面的重复
-          // 事件会落到直播间路由上，把页面一起弹掉。
           includeRepeats: false,
-        ): () => Get.back(),
+        ): AppRouter.pop,
       },
       child: Focus(autofocus: true, child: child),
     );

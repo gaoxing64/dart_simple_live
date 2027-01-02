@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show Size;
 
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/app/log.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
@@ -141,7 +141,7 @@ class MultiPlaySession {
       return;
     }
     if (slots.length >= kMultiPlayMaxTiles) {
-      SmartDialog.showToast("已满 $kMultiPlayMaxTiles 路，可用格子上的 ▾ 换掉一路");
+      AppOverlay.showToast("已满 $kMultiPlayMaxTiles 路，可用格子上的 ▾ 换掉一路");
       return;
     }
 
@@ -233,7 +233,7 @@ class MultiPlaySession {
     );
     if (other >= 0 && other != index) {
       focusSlot(other);
-      SmartDialog.showToast("该直播间已在第${other + 1}路播放");
+      AppOverlay.showToast("该直播间已在第${other + 1}路播放");
       return;
     }
     tile.resetRoom(site, roomId);
@@ -249,7 +249,7 @@ class MultiPlaySession {
     final other = slots.indexWhere((t) => t.site.id == site.id && t.roomId == roomId);
     if (other >= 0 && other != index) {
       focusSlot(other);
-      SmartDialog.showToast("该直播间已在第${other + 1}路播放");
+      AppOverlay.showToast("该直播间已在第${other + 1}路播放");
       return;
     }
     final ok = await tile.confirmStopRecordingIfActive(

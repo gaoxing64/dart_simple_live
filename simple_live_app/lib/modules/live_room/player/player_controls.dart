@@ -1,26 +1,26 @@
 import 'dart:io';
 
 import 'package:canvas_danmaku/canvas_danmaku.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/utils.dart';
+import 'package:simple_live_app/models/shortcut_binding.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
-
-import 'live_player_osd.dart';
-
 import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_mouse_gestures.dart';
 import 'package:simple_live_app/modules/live_room/player/player_osd_overlay.dart';
 import 'package:simple_live_app/modules/live_room/player/player_tooltip.dart';
-import 'package:simple_live_app/models/shortcut_binding.dart';
 import 'package:simple_live_app/modules/settings/appstyle_settings/appstyle_setting_controller.dart';
-import 'package:simple_live_app/widgets/m3e_loading_indicator.dart';
 import 'package:window_manager/window_manager.dart';
+
+import 'live_player_osd.dart';
 
 /// 播放器内的加载浮层：M3E 变形图形 + 压暗遮罩。
 ///
@@ -41,7 +41,7 @@ class PlayerLoadingOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     return ColoredBox(
       color: const Color(0x75000000),
-      child: Center(child: M3ELoadingIndicator(size: size)),
+      child: Center(child: ActivityIndicator(size: size.clamp(16.0, 36.0), color: AppPalette.white)),
     );
   }
 }
@@ -52,7 +52,7 @@ Widget buildPlaybackOverlay(LiveRoomController controller, {double size = 48}) {
     final message = controller.errorMsg.value;
     if (message.isNotEmpty) {
       return Center(
-        child: Text(message, style: const TextStyle(color: Colors.white)),
+        child: Text(message, style: const TextStyle(color: AppPalette.white)),
       );
     }
     return StreamBuilder<bool>(
@@ -115,7 +115,7 @@ Widget buildPlayerCenterTip(
     decoration: BoxDecoration(
       color: const Color(0xCC1C1B1F),
       borderRadius: BorderRadius.circular(
-        compact ? M3EShape.medium : M3EShape.large,
+        compact ? AppCorner.sm : AppCorner.md,
       ),
     ),
     child: Text(
@@ -123,7 +123,7 @@ Widget buildPlayerCenterTip(
       style: TextStyle(
         fontSize: compact ? 13 : 17,
         fontWeight: FontWeight.w600,
-        color: Colors.white,
+        color: AppPalette.white,
         fontFeatures: kTabularFigures,
       ),
     ),
@@ -326,21 +326,22 @@ Widget buildLockButton(LiveRoomController controller) {
     child: shortcutTooltip(
       label: controller.lockControlsState.value ? "解锁" : "锁定",
       shortcut: PlayerShortcut.lockControls,
-      child: InkWell(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: () {
           controller.setLockState();
         },
         child: Container(
           decoration: BoxDecoration(
-            color: Colors.black45,
+            color: AppPalette.black45,
             borderRadius: AppStyle.radius8,
           ),
           width: 40,
           height: 40,
           child: Center(
             child: Icon(
-              controller.lockControlsState.value ? Icons.lock_outline_rounded : Icons.lock_open_outlined,
-              color: Colors.white,
+              controller.lockControlsState.value ? AppIcons.lockOutlineRounded : AppIcons.lockOpenOutlined,
+              color: AppPalette.white,
               size: 20,
             ),
           ),

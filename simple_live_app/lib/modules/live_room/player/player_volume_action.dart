@@ -1,10 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart' show PointerScrollEvent, PointerSignalEvent;
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_tooltip.dart';
 import 'package:simple_live_app/models/shortcut_binding.dart';
@@ -148,14 +151,12 @@ class VolumeActionWidget extends StatefulWidget {
   const VolumeActionWidget({
     super.key,
     required this.target,
-    required this.style,
     this.iconSize = 24,
     this.isTouch = false,
     this.onInteract,
   });
 
   final VolumeTarget target;
-  final ButtonStyle style;
   final double iconSize;
   final VoidCallback? onInteract;
 
@@ -377,21 +378,20 @@ class _VolumeActionWidgetState extends State<VolumeActionWidget> {
       child: MouseRegion(
         onEnter: (_) => _onPopoverEnter(),
         onExit: (_) => _scheduleHide(),
-        child: Material(
-          color: Theme.of(context).cardColor,
+        child: ClipRRect(
           borderRadius: AppStyle.radius12,
-          clipBehavior: Clip.antiAlias,
-          child: Padding(
-            padding: const EdgeInsets.all(VolumeActionWidget._panelPadding),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                // 读数也放进面板里：它若还留在按钮那一层的 `Positioned`，
-                // 会被这块 Overlay 面板盖住，滚轮调完看不见数值。
-                if (_showingTip) _buildTip(),
-                _buildSlider(),
-              ],
+          child: ColoredBox(
+            color: context.colorScheme.surfaceContainerHigh,
+            child: Padding(
+              padding: const EdgeInsets.all(VolumeActionWidget._panelPadding),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (_showingTip) _buildTip(),
+                  _buildSlider(),
+                ],
+              ),
             ),
           ),
         ),
@@ -420,9 +420,11 @@ class _VolumeActionWidgetState extends State<VolumeActionWidget> {
           shortcut: widget.isTouch ? null : PlayerShortcut.mute,
           child: IconButton(
             tooltip: null,
-            style: widget.style,
-            iconSize: widget.iconSize,
-            icon: Icon(muted ? Icons.volume_off : Icons.volume_up),
+            icon: Icon(
+              muted ? AppIcons.volumeOff : AppIcons.volumeUp,
+              size: widget.iconSize,
+              color: AppPalette.white,
+            ),
             onPressed: () {
               widget.onInteract?.call();
               if (widget.isTouch) {

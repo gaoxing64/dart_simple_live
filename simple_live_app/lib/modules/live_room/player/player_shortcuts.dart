@@ -32,9 +32,9 @@ import 'dart:async';
 
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent, KeyRepeatEvent, KeyUpEvent, LogicalKeyboardKey;
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.dart';
@@ -224,7 +224,7 @@ class _PlayerShortcutsState extends State<PlayerShortcuts> {
   /// 前者覆盖移动端与桌面端的「应用内全屏」，后者只认 OS 全屏——用后者的话，
   /// 手机上按 Esc 会直接跳去第三级，把「退出全屏」这一档整个吃掉。
   void _exitPlayer(LiveRoomController page) {
-    if (SmartDialog.checkExist()) {
+    if (AppOverlay.hasRightPanel) {
       Utils.appBack();
       return;
     }

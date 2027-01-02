@@ -1,9 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/models/layout/multi_play_layout.dart';
 import 'package:simple_live_app/modules/live_room/multi_play/multi_play_tile.dart';
@@ -161,10 +162,10 @@ class _FoldedHint extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(color: Colors.black54, borderRadius: AppStyle.radius8),
+      decoration: BoxDecoration(color: AppPalette.black54, borderRadius: AppStyle.radius8),
       child: Text(
         "另有 $count 路未显示",
-        style: const TextStyle(fontSize: 11, color: Colors.white),
+        style: const TextStyle(fontSize: 11, color: AppPalette.white),
       ),
     );
   }

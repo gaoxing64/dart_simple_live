@@ -1,6 +1,10 @@
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/settings/player_layout_settings_page.dart';
 import 'player_action_bar.dart';
@@ -49,7 +53,7 @@ class _LivePlayerOsdState extends State<LivePlayerOsd> {
       await showGeneralDialog<void>(
           context: context,
           barrierDismissible: false,
-          barrierColor: Colors.transparent,
+          barrierColor: AppPalette.transparent,
           transitionDuration: const Duration(milliseconds: 150),
           pageBuilder: (_, __, ___) => PlayerLayoutWorkbench(
               host: host, liveBounds: _bounds, liveItems: renderer, liveTarget: target, tileIndex: tileIndex));
@@ -94,8 +98,7 @@ class _LivePlayerOsdState extends State<LivePlayerOsd> {
         case PlayerActionId.back:
           return IconButton(
               tooltip: PlayerActionDispatcher.backLabel(host),
-              style: playerActionIconStyle(compact: m.compact),
-              icon: Icon(Icons.arrow_back, size: m.icon, color: Colors.white),
+              icon: GlyphIcon(Glyphs.arrowBack, size: m.icon, color: AppPalette.white),
               onPressed: () {
                 onInteract();
                 PlayerActionDispatcher.back(host, page, target);
@@ -110,15 +113,13 @@ class _LivePlayerOsdState extends State<LivePlayerOsd> {
               overflow: resolved.overflow,
               menuItems: host == PlayerHost.windowed ? resolved.all : null,
               iconSize: m.icon,
-              buttonStyle: playerActionIconStyle(compact: m.compact),
               onInteract: onInteract,
               onCustomize: onCustomize);
         case PlayerActionId.pick when host == PlayerHost.tile:
           return FollowPickButton(
               target: target,
               iconSize: m.icon,
-              icon: const Icon(Icons.swap_horiz),
-              style: playerActionIconStyle(compact: true),
+              icon: const Icon(AppIcons.swapHoriz, color: AppPalette.white),
               onOpened: onInteract);
         default:
           return buildPlayerActionItem(

@@ -1,7 +1,8 @@
 import 'dart:io';
 import 'dart:math' as math;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/services/playback/system_playback_hud.dart';
 import 'package:simple_live_app/widgets/horizontal_edge_fade.dart';
 import 'live_time_shift.dart';
@@ -181,7 +182,7 @@ class PlayerOsdFrame extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: top ? Alignment.topCenter : Alignment.bottomCenter,
                   end: top ? Alignment.bottomCenter : Alignment.topCenter,
-                  colors: const [Colors.black87, Colors.transparent],
+                  colors: const [AppPalette.black87, AppPalette.transparent],
                 ),
               ),
               child: content);
@@ -221,11 +222,12 @@ class PlayerOsdFrame extends StatelessWidget {
                     child: Align(
                         alignment: Alignment.centerLeft,
                         child: DecoratedBox(
-                            decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(6)),
+                            decoration:
+                                BoxDecoration(color: AppPalette.black54, borderRadius: BorderRadius.circular(6)),
                             child: Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                 child: Text(tileLabel!,
-                                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                                    style: const TextStyle(color: AppPalette.white, fontSize: 12),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis)))))),
         ]);

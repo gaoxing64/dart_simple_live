@@ -15,7 +15,7 @@ import 'package:flutter/gestures.dart'
         kPrimaryButton,
         kPrecisePointerPanSlop,
         kTouchSlop;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/player_volume_action.dart';

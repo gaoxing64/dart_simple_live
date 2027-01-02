@@ -1,8 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/app/utils.dart';
@@ -641,23 +642,15 @@ class _PlayerOsdOverlayState extends State<PlayerOsdOverlay> {
                               constraints: BoxConstraints(
                                 maxHeight: metrics.bodyMaxHeight,
                               ),
-                              child: Scrollbar(
+                              child: SingleChildScrollView(
                                 controller: _scroll,
-                                // 触屏上常显滚动条：面板只有一屏高时，
-                                // 不常显就看不出下面还有内容。
-                                thumbVisibility: touch,
-                                thickness: metrics.isSheet ? 3 : 4,
-                                radius: const Radius.circular(2),
-                                child: SingleChildScrollView(
-                                  controller: _scroll,
-                                  padding: EdgeInsets.fromLTRB(
-                                    metrics.contentPadding,
-                                    0,
-                                    metrics.contentPadding,
-                                    metrics.contentPadding,
-                                  ),
-                                  child: _body(),
+                                padding: EdgeInsets.fromLTRB(
+                                  metrics.contentPadding,
+                                  0,
+                                  metrics.contentPadding,
+                                  metrics.contentPadding,
                                 ),
+                                child: _body(),
                               ),
                             ),
                           ],

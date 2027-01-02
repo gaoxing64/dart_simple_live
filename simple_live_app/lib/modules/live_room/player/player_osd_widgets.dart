@@ -1,4 +1,7 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
 
 /// M3 shape scale：extraSmall 4 / small 8 / medium 12 / large 16。
 ///
@@ -98,9 +101,8 @@ class OsdColors {
   final Color onPrimaryContainer;
 
   factory OsdColors.of(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final bool dark = theme.brightness == Brightness.dark;
+    final scheme = context.colorScheme;
+    final bool dark = scheme.brightness == Brightness.dark;
 
     return OsdColors(
       panel: scheme.surfaceContainerHigh.withAlpha(dark ? 0xF5 : 0xFA),
@@ -186,59 +188,58 @@ class OsdType {
   final TextStyle url;
 
   factory OsdType.of(BuildContext context, OsdMetrics m, OsdColors c) {
-    final t = Theme.of(context).textTheme;
-    TextStyle base(TextStyle? s) => s ?? const TextStyle();
+    final base = DefaultTextStyle.of(context).style;
     return OsdType(
-      title: base(t.titleMedium).copyWith(
+      title: base.copyWith(
         fontSize: m.titleSize,
         fontWeight: FontWeight.w600,
         letterSpacing: 0.1,
         color: c.textPrimary,
       ),
-      groupTitle: base(t.labelMedium).copyWith(
+      groupTitle: base.copyWith(
         fontSize: m.groupTitleSize,
         fontWeight: FontWeight.w600,
         letterSpacing: 0.4,
         color: c.textLabel,
       ),
-      label: base(t.bodyMedium).copyWith(
+      label: base.copyWith(
         fontSize: m.labelSize,
         fontWeight: FontWeight.w400,
         color: c.textLabel,
       ),
-      value: base(t.bodyMedium).copyWith(
+      value: base.copyWith(
         fontSize: m.valueSize,
         fontWeight: FontWeight.w500,
         color: c.textPrimary,
       ),
-      secondaryValue: base(t.bodySmall).copyWith(
+      secondaryValue: base.copyWith(
         fontSize: m.secondarySize,
         fontWeight: FontWeight.w400,
         color: c.textSecondary,
       ),
-      tileLabel: base(t.labelSmall).copyWith(
+      tileLabel: base.copyWith(
         fontSize: m.tileLabelSize,
         fontWeight: FontWeight.w500,
         letterSpacing: 0.3,
         color: c.textLabel,
       ),
-      tileValue: base(t.headlineSmall).copyWith(
+      tileValue: base.copyWith(
         fontSize: m.tileValueSize,
         fontWeight: FontWeight.w500,
         height: 1.15,
         color: c.textPrimary,
       ),
-      tileUnit: base(t.labelSmall).copyWith(
+      tileUnit: base.copyWith(
         fontSize: m.tileLabelSize,
         fontWeight: FontWeight.w500,
         color: c.textLabel,
       ),
-      chip: base(t.labelSmall).copyWith(
+      chip: base.copyWith(
         fontSize: m.chipFontSize,
         fontWeight: FontWeight.w500,
         letterSpacing: 0.2,
       ),
-      url: base(t.bodySmall).copyWith(
+      url: base.copyWith(
         fontSize: m.secondarySize,
         height: 1.45,
         color: c.textSecondary,
@@ -705,30 +706,24 @@ class OsdPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = OsdColors.of(context);
-    return Material(
-      type: MaterialType.transparency,
-      child: GestureDetector(
-        // 面板自身吞掉点击：否则点标题栏或分组间隙会穿透到下层全屏手势
-        // （切换控制栏 / 双击全屏）。面板外仍可穿透。
-        behavior: HitTestBehavior.opaque,
-        onTap: () {},
-        child: Container(
-          constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight),
-          decoration: BoxDecoration(
-            color: c.panel,
-            borderRadius: radius ?? OsdShape.largeRadius,
-            // M3 level3 elevation：浮层足够，不再用 M2 式的大扩散阴影。
-            boxShadow: [
-              BoxShadow(
-                color: c.shadow.withAlpha(0x4D),
-                blurRadius: 8,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: child,
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {},
+      child: Container(
+        constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight),
+        decoration: BoxDecoration(
+          color: c.panel,
+          borderRadius: radius ?? OsdShape.largeRadius,
+          boxShadow: [
+            BoxShadow(
+              color: c.shadow.withAlpha(0x4D),
+              blurRadius: 8,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
+        clipBehavior: Clip.antiAlias,
+        child: child,
       ),
     );
   }
@@ -763,7 +758,7 @@ class OsdHeader extends StatelessWidget {
           ),
           if (onClose != null)
             OsdIconButton(
-              icon: Icons.close_rounded,
+              icon: AppIcons.closeRounded,
               tooltip: '关闭',
               onTap: onClose!,
             ),
@@ -790,24 +785,13 @@ class OsdIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = OsdSkin.of(context);
     final double size = s.metrics.iconButtonSize;
-    return IconButton(
-      onPressed: onTap,
-      tooltip: tooltip,
-      // M3 的按钮状态层（悬停 / 按下 / 聚焦）由 IconButton 自己处理，
-      // 不再手写 MouseRegion + AnimatedContainer 模拟悬停。
-      style: IconButton.styleFrom(
-        foregroundColor: s.colors.textSecondary,
-        // 使用低透明度叠加色作为悬停/按压态反馈，避免遮挡图标。
-        overlayColor: s.colors.textPrimary.withAlpha(0x1F),
-        fixedSize: Size.square(size),
-        padding: EdgeInsets.zero,
-        visualDensity: VisualDensity.compact,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        shape: const RoundedRectangleBorder(
-          borderRadius: OsdShape.smallRadius,
-        ),
+    return SizedBox.square(
+      dimension: size,
+      child: IconButton(
+        onPressed: onTap,
+        tooltip: tooltip,
+        icon: Icon(icon, size: size * 0.6, color: s.colors.textSecondary),
       ),
-      icon: Icon(icon, size: size * 0.6),
     );
   }
 }
@@ -1115,9 +1099,8 @@ class OsdDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Divider(
+    return Container(
       height: 1,
-      thickness: 1,
       color: OsdColors.of(context).divider,
     );
   }
@@ -1162,11 +1145,18 @@ class OsdChip extends StatelessWidget {
 /// 用 M3 的 [ExpansionTile]（自带旋转指示箭头、状态层与强调缓动）。
 /// 这里**刻意不给它加卡片底与描边** —— 折叠区在视觉上属于面板本身，
 /// 只靠一条 [OsdDivider] 与上方内容切分。
-class OsdAdvanced extends StatelessWidget {
+class OsdAdvanced extends StatefulWidget {
   const OsdAdvanced({super.key, required this.child, this.title = 'Advanced'});
 
   final Widget child;
   final String title;
+
+  @override
+  State<OsdAdvanced> createState() => _OsdAdvancedState();
+}
+
+class _OsdAdvancedState extends State<OsdAdvanced> {
+  bool _expanded = false;
 
   @override
   Widget build(BuildContext context) {
@@ -1180,33 +1170,39 @@ class OsdAdvanced extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           const OsdDivider(),
-          ExpansionTile(
-            title: Text(
-              title,
-              style: s.type.groupTitle,
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: m.advancedTileMinHeight),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(widget.title, style: s.type.groupTitle),
+                  ),
+                  AnimatedRotation(
+                    turns: _expanded ? 0.5 : 0.0,
+                    duration: const Duration(milliseconds: 200),
+                    child: GlyphIcon(
+                      Glyphs.chevronDown,
+                      size: 16,
+                      color: s.colors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            tilePadding: EdgeInsets.zero,
-            childrenPadding: const EdgeInsets.only(top: 2),
-            // 折叠区融入面板：透明底 + 无边框，不再制造第二层容器。
-            backgroundColor: Colors.transparent,
-            collapsedBackgroundColor: Colors.transparent,
-            textColor: s.colors.textPrimary,
-            collapsedTextColor: s.colors.textPrimary,
-            iconColor: s.colors.textSecondary,
-            collapsedIconColor: s.colors.textSecondary,
-            shape: const RoundedRectangleBorder(),
-            collapsedShape: const RoundedRectangleBorder(),
-            dense: true,
-            visualDensity: VisualDensity.compact,
-            minTileHeight: m.advancedTileMinHeight,
-            // M3 动效 token：展开走强调减速，收起走强调加速（更短）。
-            expansionAnimationStyle: const AnimationStyle(
-              curve: Easing.emphasizedDecelerate,
-              duration: Durations.medium2,
-              reverseCurve: Easing.emphasizedAccelerate,
-              reverseDuration: Durations.short4,
-            ),
-            children: [child],
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: _expanded
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: widget.child,
+                  )
+                : const SizedBox(width: double.infinity),
           ),
         ],
       ),
@@ -1274,7 +1270,7 @@ class OsdUrlBlock extends StatelessWidget {
             Expanded(child: Text(label, style: s.type.label)),
             if (onCopy != null)
               OsdIconButton(
-                icon: Icons.copy_rounded,
+                icon: AppIcons.copyRounded,
                 tooltip: '复制链接',
                 onTap: onCopy!,
               ),

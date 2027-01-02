@@ -1,17 +1,19 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/multi_play/multi_play_session.dart';
-import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.dart';
+import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/modules/live_room/player/player_volume_action.dart';
 import 'package:simple_live_app/services/recording/recording_service.dart';
-import 'package:simple_live_app/widgets/app_popup_menu_item.dart';
 
 /// 动作 id → 真实调用。
 ///
@@ -174,7 +176,7 @@ void showActionMenu({
     if (rightPanel) {
       await Utils.hideRightDialogAsync();
     } else {
-      Get.back();
+      AppRouter.pop();
     }
     action();
   }
@@ -182,7 +184,7 @@ void showActionMenu({
   final entries = <_ActionMenuEntry>[
     if (onCustomize != null)
       (
-        icon: Icons.dashboard_customize_outlined,
+        icon: AppIcons.dashboardCustomizeOutlined,
         title: '自定义 OSC',
         onTap: () => dismissThen(onCustomize),
       ),
@@ -204,10 +206,14 @@ void showActionMenu({
       padding: EdgeInsets.zero,
       children: [
         for (final entry in entries)
-          ListTile(
-            leading: Icon(entry.icon),
-            title: Text(entry.title),
-            onTap: entry.onTap,
+          PressSurface(
+            fill: AppPalette.transparent,
+            shape: AppShape.none,
+            onPressed: entry.onTap,
+            child: ListRow(
+              leading: Icon(entry.icon),
+              title: Text(entry.title),
+            ),
           ),
       ],
     );
@@ -240,13 +246,14 @@ class _ActionMenuBottomSheetBody extends StatelessWidget {
             itemCount: entries.length,
             itemBuilder: (context, index) {
               final entry = entries[index];
-              return ListTile(
-                shape: const RoundedRectangleBorder(
-                  borderRadius: M3EShape.radiusLarge,
+              return PressSurface(
+                fill: AppPalette.transparent,
+                shape: AppShape.none,
+                onPressed: entry.onTap,
+                child: ListRow(
+                  leading: Icon(entry.icon),
+                  title: Text(entry.title),
                 ),
-                leading: Icon(entry.icon),
-                title: Text(entry.title),
-                onTap: entry.onTap,
               );
             },
           );
@@ -280,66 +287,52 @@ class _ActionMenuBottomSheetBody extends StatelessWidget {
   }
 
   Widget _buildCompactTile(_ActionMenuEntry entry) {
-    return ListTile(
-      shape: const RoundedRectangleBorder(borderRadius: M3EShape.radiusLarge),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-      horizontalTitleGap: 10,
-      leading: Icon(entry.icon, size: 20),
-      title: Text(entry.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      onTap: entry.onTap,
+    return PressSurface(
+      fill: AppPalette.transparent,
+      shape: AppShape.none,
+      onPressed: entry.onTap,
+      child: ListRow(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        leading: Icon(entry.icon, size: 20),
+        title: Text(entry.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
     );
   }
 }
 
 /// 动作 → 图标表，条带与 `⋮` 抽屉共用同一份：同一个动作在两个宿主里要长一样。
-/// 弹幕开关在条带里由 renderer 换成 asset 的 `ImageIcon`，与本表无关。
 IconData playerActionIcon(PlayerActionId id) {
   return switch (id) {
-    // 抽屉里是静态行：显示「播放/暂停」这一对动作的通用图标，翻面留给条带 renderer。
-    PlayerActionId.playPause => Icons.play_arrow,
-    PlayerActionId.refresh => Icons.refresh,
-    PlayerActionId.danmakuToggle => Icons.chat_bubble_outline,
-    PlayerActionId.danmakuSettings => Icons.tune,
-    PlayerActionId.screenshot => Icons.camera_alt_outlined,
-    PlayerActionId.record => Icons.fiber_manual_record_outlined,
-    PlayerActionId.pick => Icons.playlist_play,
-    PlayerActionId.quality => Icons.high_quality,
-    PlayerActionId.line => Icons.switch_video_outlined,
-    PlayerActionId.scale => Icons.aspect_ratio_outlined,
-    PlayerActionId.smallWindow => Icons.picture_in_picture,
-    PlayerActionId.fullscreenToggle => Icons.fullscreen,
-    PlayerActionId.debugInfo => Icons.info_outline_rounded,
-    PlayerActionId.autoExit => Icons.timer_outlined,
-    PlayerActionId.share => Icons.share,
-    PlayerActionId.copyUrl => Icons.copy,
-    PlayerActionId.openApp => Icons.open_in_new,
-    PlayerActionId.volume => Icons.volume_up,
-    PlayerActionId.muteTile => Icons.volume_off,
-    PlayerActionId.title => Icons.title,
-    PlayerActionId.back => Icons.arrow_back,
-    PlayerActionId.more => Icons.more_horiz,
+    PlayerActionId.playPause => AppIcons.playArrow,
+    PlayerActionId.refresh => AppIcons.refresh,
+    PlayerActionId.danmakuToggle => AppIcons.chatBubbleOutline,
+    PlayerActionId.danmakuSettings => AppIcons.tune,
+    PlayerActionId.screenshot => AppIcons.cameraAltOutlined,
+    PlayerActionId.record => AppIcons.fiberManualRecordOutlined,
+    PlayerActionId.pick => AppIcons.playlistPlay,
+    PlayerActionId.quality => AppIcons.highQuality,
+    PlayerActionId.line => AppIcons.switchVideoOutlined,
+    PlayerActionId.scale => AppIcons.aspectRatioOutlined,
+    PlayerActionId.smallWindow => AppIcons.pictureInPicture,
+    PlayerActionId.fullscreenToggle => AppIcons.fullscreen,
+    PlayerActionId.debugInfo => AppIcons.infoOutlineRounded,
+    PlayerActionId.autoExit => AppIcons.timerOutlined,
+    PlayerActionId.share => AppIcons.share,
+    PlayerActionId.copyUrl => AppIcons.copy,
+    PlayerActionId.openApp => AppIcons.openInNew,
+    PlayerActionId.volume => AppIcons.volumeUp,
+    PlayerActionId.muteTile => AppIcons.volumeOff,
+    PlayerActionId.title => AppIcons.title,
+    PlayerActionId.back => AppIcons.arrowBack,
+    PlayerActionId.more => AppIcons.moreHoriz,
   };
 }
 
-/// 换台：把**多开网格里的某一格**换成关注列表里另一个正在直播的直播间。
-///
-/// 只有格子用它——格子没有「屏幕右侧」可用（一块 400 宽的面板从屏幕右边弹出来，
-/// 看不出在换哪一格），锚定在 ▾ 上的小列表才是它该有的形态。全屏的换台走
-/// 右侧面板（`showFollowUser`，见 `invokePlayerAction` 的 pick 分支）；窗口化没有这颗。
-///
-/// 数据源就是 `MultiPlaySession.buildSwitchEntries()`——非多开时它的 slots 只有页面主格
-/// 自己，所以单画面也能直接用同一个列表，`playingSlot >= 0` 即「已在本会话里播」。
-/// 换台走 `replaceTileRoom`：它在单画面下等价于 `resetRoom`（主格也在自己的 slots 里），
-/// 命中别的格子时只把焦点移过去，不建第二个实例。
-///
-/// 菜单开着时 [onOpened] 要把网格的自动隐藏倒计时续上；宿主侧必须常挂这个按钮
-/// （`IgnorePointer` + 淡出），否则 `showButtonMenu` 的 `.then` 会因 unmount 丢掉选中结果。
 class FollowPickButton extends StatelessWidget {
   const FollowPickButton({
     super.key,
     required this.target,
     required this.icon,
-    this.style,
     this.iconSize,
     this.tooltip = "换台",
     this.onOpened,
@@ -347,72 +340,41 @@ class FollowPickButton extends StatelessWidget {
 
   final LiveRoomController target;
   final Widget icon;
-  final ButtonStyle? style;
   final double? iconSize;
   final String tooltip;
   final VoidCallback? onOpened;
 
   @override
   Widget build(BuildContext context) {
-    return PopupMenuButton<FollowUser>(
-      tooltip: tooltip,
-      padding: EdgeInsets.zero,
-      iconSize: iconSize,
-      style: style,
-      icon: icon,
-      onOpened: onOpened,
-      itemBuilder: (context) =>
-          // 在菜单打开时才扫关注列表：放在 build 里，四格每帧都要扫一遍
-          followPickMenuItems(target.multiPlay.buildSwitchEntries()),
-      onSelected: (user) => pickFollowUser(target, user),
+    return PopupAnchor(
+      bare: true,
+      placement: PopupPlacement.overAnchorEnd,
+      targetBuilder: (open) => IconButton(
+        tooltip: tooltip,
+        icon: icon,
+        onPressed: () {
+          onOpened?.call();
+          open();
+        },
+      ),
+      popupBuilder: (_) {
+        final entries = target.multiPlay.buildSwitchEntries();
+        return PopupMenu(
+          items: [
+            if (entries.isEmpty)
+              const PopupMenuItem(label: "关注列表里没有正在直播的主播")
+            else
+              for (final entry in entries)
+                PopupMenuItem(
+                  label: entry.user.userName,
+                  detail: entry.isPlaying ? '${entry.platform} · 在播' : entry.platform,
+                  onPressed: () => pickFollowUser(target, entry.user),
+                ),
+          ],
+        );
+      },
     );
   }
-}
-
-/// 换台菜单项构造器，供多开格子的 ▾ 按钮与移动端长按格子共用。
-/// 移动端长按直接使用 `showMenu` 而非 `PopupMenuButton.showButtonMenu`，
-/// 避免 StatelessWidget 重建导致弹出菜单状态卸载而丢失回调。
-List<PopupMenuEntry<FollowUser>> followPickMenuItems(
-  List<MultiPlaySwitchEntry> entries,
-) {
-  if (entries.isEmpty) {
-    return const [
-      AppPopupMenuItem<FollowUser>(
-        enabled: false,
-        child: SizedBox(width: 220, child: Text("关注列表里没有正在直播的主播")),
-      ),
-    ];
-  }
-  return [
-    for (final entry in entries)
-      AppPopupMenuItem<FollowUser>(
-        value: entry.user,
-        // 定宽：菜单容器宽度可能是无界的，Expanded 撞上无界约束会直接报错
-        child: SizedBox(
-          width: 220,
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  entry.user.userName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                entry.platform,
-                style: const TextStyle(fontSize: 12, color: Colors.grey),
-              ),
-              if (entry.isPlaying) ...[
-                const SizedBox(width: 6),
-                const Text("在播", style: TextStyle(fontSize: 12)),
-              ],
-            ],
-          ),
-        ),
-      ),
-  ];
 }
 
 /// 长按格子开的换台菜单：内容与 ▾ 同一份，锚点就是长按那一点。
@@ -420,17 +382,32 @@ Future<FollowUser?> showFollowPickMenu({
   required BuildContext context,
   required Offset position,
   required List<MultiPlaySwitchEntry> entries,
-}) {
-  return showMenu<FollowUser>(
-    context: context,
-    position: RelativeRect.fromLTRB(
-      position.dx,
-      position.dy,
-      position.dx,
-      position.dy,
+}) async {
+  FollowUser? picked;
+  final navigator = Navigator.of(context);
+  final navBox = navigator.context.findRenderObject() as RenderBox?;
+  final point = navBox?.globalToLocal(position) ?? position;
+  await navigator.push(
+    AnchoredPopupRoute<void>(
+      barrierLabel: '关闭',
+      placement: PopupPlacement.belowPoint,
+      anchorOf: () => point & Size.zero,
+      builder: (_) => PopupMenu(
+        items: [
+          if (entries.isEmpty)
+            const PopupMenuItem(label: "关注列表里没有正在直播的主播")
+          else
+            for (final entry in entries)
+              PopupMenuItem(
+                label: entry.user.userName,
+                detail: entry.isPlaying ? '${entry.platform} · 在播' : entry.platform,
+                onPressed: () => picked = entry.user,
+              ),
+        ],
+      ),
     ),
-    items: followPickMenuItems(entries),
   );
+  return picked;
 }
 
 /// 选中一路之后真正换台。▾ 与长按两条开法共用。

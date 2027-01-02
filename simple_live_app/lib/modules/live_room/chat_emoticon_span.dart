@@ -1,6 +1,7 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:livecore/livecore.dart';
+import 'package:flutter/widgets.dart';
 import 'package:image_fade/image_fade.dart';
+import 'package:livecore/livecore.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import 'player/danmaku_emoticon.dart';
 
@@ -64,7 +65,7 @@ List<InlineSpan> buildChatMessageSpans(
     );
     final hasServerSize = emoticon.width != null && emoticon.height != null;
     final double imageWidth = hasServerSize ? _emoteWidth(emoticon, emoteHeight) : emoteHeight;
-    final Color placeholderColor = Theme.of(context).colorScheme.surfaceContainerHigh.withValues(alpha: 0.72);
+    final Color placeholderColor = context.colorScheme.surfaceContainerHigh.withValues(alpha: 0.72);
     return WidgetSpan(
       alignment: PlaceholderAlignment.middle,
       child: Padding(

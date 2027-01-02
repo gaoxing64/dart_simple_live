@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
 
 /// 「画面尺寸」设置（scaleMode）→ `Video` 的 fit 与锁定比例。

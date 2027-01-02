@@ -14,9 +14,12 @@
 /// `richMessage`、无键帽走 `message`，所以未绑定动作的观感与改前逐字一致。
 library;
 
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/modules/live_room/player/player_actions.dart';
 import 'package:simple_live_app/models/shortcut_binding.dart';
 
@@ -97,31 +100,122 @@ Widget _playerTooltip({
   InlineSpan? richMessage,
   required Widget child,
 }) {
-  return Tooltip(
+  return PlayerTooltip(
     message: message,
     richMessage: richMessage,
-    decoration: const BoxDecoration(
-      color: Color(0xF2181A20),
-      borderRadius: BorderRadius.all(Radius.circular(10)),
-      boxShadow: [
-        BoxShadow(
-          color: Color(0x52000000),
-          blurRadius: 12,
-          offset: Offset(0, 4),
-        ),
-      ],
-    ),
-    textStyle: const TextStyle(
-      color: Colors.white,
-      fontSize: 12,
-      height: 1.2,
-      fontWeight: FontWeight.w500,
-    ),
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-    waitDuration: const Duration(milliseconds: 350),
-    preferBelow: false,
     child: child,
   );
+}
+
+/// Player overlay tooltip styled on a dark surface with optional shortcut keycaps.
+class PlayerTooltip extends StatefulWidget {
+  const PlayerTooltip({
+    super.key,
+    this.message,
+    this.richMessage,
+    required this.child,
+  });
+
+  final String? message;
+  final InlineSpan? richMessage;
+  final Widget child;
+
+  @override
+  State<PlayerTooltip> createState() => _PlayerTooltipState();
+}
+
+class _PlayerTooltipState extends State<PlayerTooltip> {
+  final OverlayPortalController _portal = OverlayPortalController();
+  final LayerLink _link = LayerLink();
+  Timer? _showTimer;
+
+  bool get _hasContent => (widget.message?.isNotEmpty ?? false) || widget.richMessage != null;
+
+  void _scheduleShow() {
+    if (!_hasContent) return;
+    _showTimer?.cancel();
+    _showTimer = Timer(const Duration(milliseconds: 350), () {
+      if (mounted && !_portal.isShowing) {
+        _portal.show();
+      }
+    });
+  }
+
+  void _hide() {
+    _showTimer?.cancel();
+    _showTimer = null;
+    if (_portal.isShowing) {
+      _portal.hide();
+    }
+  }
+
+  @override
+  void dispose() {
+    _showTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final content = widget.richMessage != null
+        ? Text.rich(
+            widget.richMessage!,
+            style: const TextStyle(
+              color: AppPalette.white,
+              fontSize: 12,
+              height: 1.2,
+              fontWeight: FontWeight.w500,
+            ),
+          )
+        : Text(
+            widget.message ?? '',
+            style: const TextStyle(
+              color: AppPalette.white,
+              fontSize: 12,
+              height: 1.2,
+              fontWeight: FontWeight.w500,
+            ),
+          );
+
+    return CompositedTransformTarget(
+      link: _link,
+      child: MouseRegion(
+        onEnter: (_) => _scheduleShow(),
+        onExit: (_) => _hide(),
+        child: OverlayPortal(
+          controller: _portal,
+          overlayChildBuilder: (_) => IgnorePointer(
+            child: CompositedTransformFollower(
+              link: _link,
+              targetAnchor: Alignment.topCenter,
+              followerAnchor: Alignment.bottomCenter,
+              offset: const Offset(0, -6),
+              showWhenUnlinked: false,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: const BoxDecoration(
+                    color: Color(0xF2181A20),
+                    borderRadius: BorderRadius.all(Radius.circular(10)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Color(0x52000000),
+                        blurRadius: 12,
+                        offset: Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: content,
+                ),
+              ),
+            ),
+          ),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
 }
 
 /// 键帽：白底黑字的小圆角块，压在深色 tooltip 上（对齐参考图）。
@@ -140,13 +234,13 @@ class _ShortcutKeyCap extends StatelessWidget {
       margin: const EdgeInsets.only(left: 6),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppPalette.white,
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
         text,
         style: const TextStyle(
-          color: Colors.black87,
+          color: AppPalette.black87,
           fontSize: 12,
           fontWeight: FontWeight.w600,
         ),

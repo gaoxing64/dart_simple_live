@@ -5,15 +5,18 @@ import 'package:auto_orientation_v2/auto_orientation_v2.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:floating/floating.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:flutter_image_gallery_saver/flutter_image_gallery_saver.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/event_bus.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/system_ui_inset.dart';
 import 'package:simple_live_app/services/window_service.dart';
 import 'package:simple_live_app/models/layout/pip_aspect.dart';
@@ -24,7 +27,6 @@ import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/custom_throttle.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/utils/log_sanitizer.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/layout/live_room_panel_layout.dart';
 import 'package:simple_live_app/modules/live_room/player/danmaku_emoticon.dart';
@@ -485,7 +487,7 @@ mixin PlayerMixin {
       if (player.platform is NativePlayer) {
         await (player.platform as NativePlayer).setProperty('af', '');
       }
-      SmartDialog.showToast('音量均衡不可用：播放内核未编译音频滤镜，已自动关闭并重连');
+      AppOverlay.showToast('音量均衡不可用：播放内核未编译音频滤镜，已自动关闭并重连');
       onVolumeNormalizeUnavailable();
     });
   }
@@ -1000,6 +1002,7 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       await WindowService.instance.restoreNormalMinimumSize();
       _unbindPipAspectListener();
       await windowManager.setFullScreen(true); // in full
+      WindowService.instance.isFullScreen.value = true;
       await windowManager.setTitleBarStyle(TitleBarStyle.hidden); // no title
       await windowManager.setAlwaysOnTop(false);
     }
@@ -1010,7 +1013,7 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
   void exitFull() async {
     // todo: 还应该关闭所有的dialog
     Utils.hideRightDialog();
-    SmartDialog.dismiss();
+    unawaited(AppOverlay.dismissLoading());
     // 小窗态下 fullScreenState 同样为 true，双击/ESC/返回键都会汇入本方法。
     // 小窗清理（置顶、纵横比锁定、最小尺寸、isPIP）只在 exitSmallWindow 里，
     // 直接走下面的全屏分支会把这些状态残留下来，故此处整单转交。
@@ -1071,7 +1074,9 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
         Log.d(
           'last_window_position:${_lastWindowPosition?.dx}__${_lastWindowPosition?.dy}',
         );
-        windowManager.setTitleBarStyle(TitleBarStyle.normal);
+        // 桌面端全程使用一体化标题栏，退出全屏后保持 hidden 而非切回系统标题栏。
+        windowManager.setTitleBarStyle(TitleBarStyle.hidden);
+        WindowService.instance.isFullScreen.value = false;
         _consumeNormalGeometry();
         _osFullScreenApplied = false;
       }
@@ -1186,7 +1191,7 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
   void enterSmallWindow() async {
     if (multiPlayActive) {
       // 多路没有单一宽高比可锁，小窗语义不成立；四格同时改窗口尺寸/置顶只会互相打架。
-      SmartDialog.showToast("多开播放中不支持小窗，请先关掉其余几路");
+      AppOverlay.showToast("多开播放中不支持小窗，请先关掉其余几路");
       return;
     }
     if (!(Platform.isAndroid || Platform.isIOS)) {
@@ -1200,6 +1205,7 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       // 全屏的窗口样式吃掉，收不成小窗；最大化态同理会顶住目标尺寸。
       if (wasFullScreen && _osFullScreenApplied) {
         await windowManager.setFullScreen(false);
+        WindowService.instance.isFullScreen.value = false;
       }
       _osFullScreenApplied = false;
       // 判据取采集到的 windowMaxState 而不是 wasFullScreen：
@@ -1270,7 +1276,8 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       }
       await WindowService.instance.restoreNormalMinimumSize();
       _unbindPipAspectListener();
-      windowManager.setTitleBarStyle(TitleBarStyle.normal);
+      // 桌面端全程使用一体化标题栏，退出小窗后保持 hidden 而非切回系统标题栏。
+      windowManager.setTitleBarStyle(TitleBarStyle.hidden);
       if (_lastWindowSize != null) {
         windowManager.setSize(_lastWindowSize!);
       }
@@ -1325,28 +1332,28 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
   Future saveScreenshot() async {
     final imageSaver = ImageGallerySaver();
     try {
-      SmartDialog.showLoading(msg: "正在保存截图");
+      AppOverlay.showLoading(msg: "正在保存截图");
       //检查相册权限,仅iOS需要
       var permission = await Utils.checkPhotoPermission();
       if (!permission) {
-        M3EHaptics.warning();
-        SmartDialog.showToast("没有相册权限");
-        SmartDialog.dismiss(status: SmartStatus.loading);
+        AppHaptics.warning();
+        AppOverlay.showToast("没有相册权限");
+        await AppOverlay.dismissLoading();
         return;
       }
 
       var imageData = await player.screenshot();
       if (imageData == null) {
-        M3EHaptics.error();
-        SmartDialog.showToast("截图失败,数据为空");
-        SmartDialog.dismiss(status: SmartStatus.loading);
+        AppHaptics.error();
+        AppOverlay.showToast("截图失败,数据为空");
+        await AppOverlay.dismissLoading();
         return;
       }
 
       if (Platform.isIOS || Platform.isAndroid) {
         await imageSaver.saveImage(imageData);
-        M3EHaptics.success();
-        SmartDialog.showToast("已保存截图至相册");
+        AppHaptics.success();
+        AppOverlay.showToast("已保存截图至相册");
       } else {
         //全屏下先退出全屏，避免原生文件对话框被全屏窗口遮挡
         if (fullScreenState.value) {
@@ -1359,21 +1366,21 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
           fileName: "${DateTime.now().millisecondsSinceEpoch}.jpg",
         );
         if (path == null) {
-          SmartDialog.showToast("取消保存");
-          SmartDialog.dismiss(status: SmartStatus.loading);
+          AppOverlay.showToast("取消保存");
+          await AppOverlay.dismissLoading();
           return;
         }
         var file = File(path);
         await file.writeAsBytes(imageData);
-        M3EHaptics.success();
-        SmartDialog.showToast("已保存截图至${file.path}");
+        AppHaptics.success();
+        AppOverlay.showToast("已保存截图至${file.path}");
       }
     } catch (e) {
       Log.logPrint(e);
-      M3EHaptics.error();
-      SmartDialog.showToast("截图失败");
+      AppHaptics.error();
+      AppOverlay.showToast("截图失败");
     } finally {
-      SmartDialog.dismiss(status: SmartStatus.loading);
+      await AppOverlay.dismissLoading();
     }
   }
 
@@ -1388,11 +1395,11 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
       // Android 的 PiP 只认一路纹理（`live_room_page.dart` 的 `PiPSwitcher`
       // 在启用态直接换成单画面 `buildMediaPlayer()`），多开下进 PiP 等于把另外
       // 几路悄悄扔掉却还在解码出声。与桌面 `enterSmallWindow` 同一口径拒绝。
-      SmartDialog.showToast("多开播放中不支持小窗，请先关掉其余几路");
+      AppOverlay.showToast("多开播放中不支持小窗，请先关掉其余几路");
       return;
     }
     if (await pip.isPipAvailable == false) {
-      SmartDialog.showToast("设备不支持小窗播放");
+      AppOverlay.showToast("设备不支持小窗播放");
       return;
     }
     danmakuStateBeforePIP = showDanmakuState.value;
@@ -1849,7 +1856,7 @@ class PlayerController extends BaseController
     showMPVOSDStats.value = false;
     AppSettingsController.instance.osdBackend.value = "app";
     Log.d('Stats 覆盖层：内核未编入 Lua，mpv 内置 OSD 不可用，已回退应用自绘');
-    SmartDialog.showToast('mpv 内置统计面板不可用：内核未编入 Lua，已改用应用自绘');
+    AppOverlay.showToast('mpv 内置统计面板不可用：内核未编入 Lua，已改用应用自绘');
     if (showStats) {
       showOSDStats.value = true;
     }
@@ -1887,7 +1894,7 @@ class PlayerController extends BaseController
     double? matchWidth,
     double? bottomSheetMaxHeight,
   }) {
-    final ctx = Get.context;
+    final ctx = AppRouter.maybeContext;
     final useRight = rightPanel ?? (ctx != null && usesRightPanelForViewport(MediaQuery.sizeOf(ctx)));
     if (useRight) {
       Utils.showRightDialog(
@@ -1919,83 +1926,66 @@ class PlayerController extends BaseController
               onChanged: (value) => toggleOSDStats(),
             ),
           ),
-          ListTile(
-            title: const Text("Resolution"),
-            subtitle: Text('${player.state.width}x${player.state.height}'),
-            onTap: () {
-              Clipboard.setData(
-                ClipboardData(
-                  text: "Resolution\n${player.state.width}x${player.state.height}",
-                ),
-              );
-            },
+          _debugRow(
+            title: "Resolution",
+            subtitle: '${player.state.width}x${player.state.height}',
+            copyText: "Resolution\n${player.state.width}x${player.state.height}",
           ),
-          ListTile(
-            title: const Text("VideoParams"),
-            subtitle: Text(player.state.videoParams.toString()),
-            onTap: () {
-              Clipboard.setData(
-                ClipboardData(text: "VideoParams\n${player.state.videoParams}"),
-              );
-            },
+          _debugRow(
+            title: "VideoParams",
+            subtitle: player.state.videoParams.toString(),
+            copyText: "VideoParams\n${player.state.videoParams}",
           ),
-          ListTile(
-            title: const Text("AudioParams"),
-            subtitle: Text(player.state.audioParams.toString()),
-            onTap: () {
-              Clipboard.setData(
-                ClipboardData(text: "AudioParams\n${player.state.audioParams}"),
-              );
-            },
+          _debugRow(
+            title: "AudioParams",
+            subtitle: player.state.audioParams.toString(),
+            copyText: "AudioParams\n${player.state.audioParams}",
           ),
-          ListTile(
-            title: const Text("Media"),
-            subtitle: Text(player.state.playlist.toString()),
-            onTap: () {
-              Clipboard.setData(
-                ClipboardData(text: "Media\n${player.state.playlist}"),
-              );
-            },
+          _debugRow(
+            title: "Media",
+            subtitle: player.state.playlist.toString(),
+            copyText: "Media\n${player.state.playlist}",
           ),
-          ListTile(
-            title: const Text("AudioTrack"),
-            subtitle: Text(player.state.track.audio.toString()),
-            onTap: () {
-              Clipboard.setData(
-                ClipboardData(text: "AudioTrack\n${player.state.track.audio}"),
-              );
-            },
+          _debugRow(
+            title: "AudioTrack",
+            subtitle: player.state.track.audio.toString(),
+            copyText: "AudioTrack\n${player.state.track.audio}",
           ),
-          ListTile(
-            title: const Text("VideoTrack"),
-            subtitle: Text(player.state.track.video.toString()),
-            onTap: () {
-              Clipboard.setData(
-                ClipboardData(text: "VideoTrack\n${player.state.track.audio}"),
-              );
-            },
+          _debugRow(
+            title: "VideoTrack",
+            subtitle: player.state.track.video.toString(),
+            copyText: "VideoTrack\n${player.state.track.audio}",
           ),
-          ListTile(
-            title: const Text("AudioBitrate"),
-            subtitle: Text(player.state.audioBitrate.toString()),
-            onTap: () {
-              Clipboard.setData(
-                ClipboardData(
-                  text: "AudioBitrate\n${player.state.audioBitrate}",
-                ),
-              );
-            },
+          _debugRow(
+            title: "AudioBitrate",
+            subtitle: player.state.audioBitrate.toString(),
+            copyText: "AudioBitrate\n${player.state.audioBitrate}",
           ),
-          ListTile(
-            title: const Text("Volume"),
-            subtitle: Text(player.state.volume.toString()),
-            onTap: () {
-              Clipboard.setData(
-                ClipboardData(text: "Volume\n${player.state.volume}"),
-              );
-            },
+          _debugRow(
+            title: "Volume",
+            subtitle: player.state.volume.toString(),
+            copyText: "Volume\n${player.state.volume}",
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _debugRow({
+    required String title,
+    required String subtitle,
+    required String copyText,
+  }) {
+    return PressSurface(
+      fill: AppPalette.transparent,
+      shape: AppShape.none,
+      onPressed: () {
+        Clipboard.setData(ClipboardData(text: copyText));
+      },
+      child: ListRow(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        title: Text(title),
+        subtitle: Text(subtitle),
       ),
     );
   }

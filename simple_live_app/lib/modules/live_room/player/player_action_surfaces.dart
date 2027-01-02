@@ -15,11 +15,12 @@ library;
 
 import 'dart:io';
 
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_router.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/layout/live_room_panel_layout.dart';
@@ -30,8 +31,9 @@ import 'package:simple_live_app/modules/live_room/player/player_shortcut_dismiss
 import 'package:simple_live_app/modules/live_room/player/recording_ui.dart';
 import 'package:simple_live_app/services/follow_service.dart';
 import 'package:simple_live_app/widgets/desktop_refresh_button.dart';
+import 'package:simple_live_app/widgets/prism_refresh_view.dart';
+import 'package:simple_live_app/widgets/status/app_loadding_widget.dart';
 import 'package:simple_live_app/widgets/follow_user_item.dart';
-import 'package:simple_live_app/widgets/m3e_loading_indicator.dart';
 
 /// 按当前视口几何算出面板容器形态（桌面与移动端同一口径）。
 ///
@@ -40,7 +42,7 @@ LiveRoomPanelLayout liveRoomPanelLayoutOf(
   LiveRoomController? controller, {
   BuildContext? context,
 }) {
-  final ctx = context ?? Get.context;
+  final ctx = context ?? AppRouter.maybeContext;
   if (ctx == null) {
     return const LiveRoomPanelLayout(useRightPanel: false);
   }
@@ -82,7 +84,7 @@ void showLiveRoomPanel({
     );
     return;
   }
-  Widget body = builder(Get.back);
+  Widget body = builder(AppRouter.pop);
   if (bottomSheetDismissShortcut != null) {
     body = dismissOnShortcut(bottomSheetDismissShortcut, body);
   }
@@ -212,7 +214,7 @@ void showAutoExitPanel(
     return;
   }
   if (AppSettingsController.instance.autoExitEnable.value && !controller.delayAutoExit.value) {
-    SmartDialog.showToast("已设置了全局定时关闭");
+    AppOverlay.showToast("已设置了全局定时关闭");
     return;
   }
   showLiveRoomPanel(
@@ -312,33 +314,35 @@ void showFollowUser(
     builder: (dismiss) => Obx(
       () => Stack(
         children: [
-          RefreshIndicator(
+          PrismRefreshView(
             onRefresh: FollowService.instance.refresh,
-            child: ListView.builder(
-              itemCount: FollowService.instance.liveList.length,
-              itemBuilder: (_, i) {
-                var item = FollowService.instance.liveList[i];
-                return Obx(
-                  () => FollowUserItem(
-                    item: item,
-                    playing: controller.rxSite.value.id == item.siteId && controller.rxRoomId.value == item.roomId,
-                    onTap: () {
-                      dismiss();
-                      controller.confirmAndResetRoom(
-                        Sites.allSites[item.siteId]!,
-                        item.roomId,
-                      );
-                    },
-                  ),
-                );
-              },
-            ),
+            slivers: [
+              SliverList.builder(
+                itemCount: FollowService.instance.liveList.length,
+                itemBuilder: (_, i) {
+                  var item = FollowService.instance.liveList[i];
+                  return Obx(
+                    () => FollowUserItem(
+                      item: item,
+                      playing: controller.rxSite.value.id == item.siteId && controller.rxRoomId.value == item.roomId,
+                      onTap: () {
+                        dismiss();
+                        controller.confirmAndResetRoom(
+                          Sites.allSites[item.siteId]!,
+                          item.roomId,
+                        );
+                      },
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
-          // 开播状态还没到（冷启动直接进直播间时 onInit 触发的那一轮）：
-          // 空列表不等于「没人播」，先给加载反馈，别让人以为关注丢了。
           if (FollowService.instance.updating.value && FollowService.instance.liveList.isEmpty)
             const Positioned.fill(
-              child: IgnorePointer(child: Center(child: M3ELoadingIndicator())),
+              child: IgnorePointer(
+                child: AppLoaddingWidget(label: '正在刷新关注…'),
+              ),
             ),
           if (Platform.isLinux || Platform.isWindows || Platform.isMacOS)
             Positioned(

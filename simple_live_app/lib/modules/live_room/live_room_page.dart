@@ -4,15 +4,18 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:floating/floating.dart';
-import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:lottie/lottie.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:prism_ui/prism_ui.dart';
+import 'package:prism_ui/tab_view.dart' as prism_tab;
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
-import 'package:simple_live_app/app/m3e_tokens.dart';
+import 'package:simple_live_app/app/prism/app_icons.dart';
+import 'package:simple_live_app/app/prism/app_overlay.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/ui_essentials.dart';
 import 'package:simple_live_app/app/utils.dart';
@@ -34,12 +37,13 @@ import 'package:simple_live_app/services/recording/recording_service.dart';
 import 'package:simple_live_app/services/translation/chat_translation_filter.dart';
 import 'package:simple_live_app/services/translation/chat_translation_models.dart';
 import 'package:simple_live_app/services/translation/chat_translation_service.dart';
-import 'package:simple_live_app/widgets/context_menu.dart';
 import 'package:simple_live_app/widgets/desktop_refresh_button.dart';
 import 'package:simple_live_app/widgets/follow_user_item.dart';
 import 'package:simple_live_app/widgets/keep_alive_wrapper.dart';
-import 'package:simple_live_app/widgets/m3e_loading_indicator.dart';
+import 'package:simple_live_app/widgets/status/app_loadding_widget.dart';
 import 'package:simple_live_app/widgets/net_image.dart';
+import 'package:simple_live_app/widgets/prism_page_scaffold.dart';
+import 'package:simple_live_app/widgets/prism_refresh_view.dart';
 import 'package:simple_live_app/widgets/settings/m3e_segmented_group.dart';
 import 'package:simple_live_app/widgets/settings/settings_action.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
@@ -79,9 +83,9 @@ class LiveRoomPage extends GetView<LiveRoomController> {
   Widget build(BuildContext context) {
     final page = Obx(() {
       if (!controller.multiPlay.isActive && controller.loadError.value) {
-        final scheme = Theme.of(context).colorScheme;
-        return Scaffold(
-          appBar: AppBar(title: const Text("直播间加载失败")),
+        final scheme = context.colorScheme;
+        return PrismPageScaffold(
+          title: "直播间加载失败",
           body: Center(
             child: Padding(
               padding: AppStyle.edgeInsetsA20,
@@ -90,8 +94,8 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                 child: Container(
                   padding: AppStyle.edgeInsetsA24,
                   decoration: BoxDecoration(
-                    color: scheme.surfaceContainerLow,
-                    borderRadius: M3EShape.radiusExtraLarge,
+                    color: SurfaceLevel.card.colorOf(scheme),
+                    borderRadius: AppRadius.md,
                     border: Border.all(
                       color: scheme.outlineVariant.withValues(alpha: 0.45),
                     ),
@@ -108,7 +112,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                       Text(
                         "直播间加载失败",
                         textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                        style: AppTextStyle.headline.of(context).copyWith(fontWeight: FontWeight.w600),
                       ),
                       AppStyle.vGap4,
                       Text(
@@ -137,22 +141,26 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                         runSpacing: 8,
                         alignment: WrapAlignment.center,
                         children: [
-                          FilledButton.tonalIcon(
+                          FilledButton(
                             onPressed: controller.copyErrorDetail,
-                            icon: const Icon(Remix.file_copy_line, size: 18),
-                            label: const Text(
-                              "复制信息",
-                              maxLines: 1,
-                              softWrap: false,
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Remix.file_copy_line, size: 18),
+                                SizedBox(width: 6),
+                                Text("复制信息", maxLines: 1, softWrap: false),
+                              ],
                             ),
                           ),
-                          FilledButton.icon(
+                          FilledButton(
                             onPressed: controller.refreshRoom,
-                            icon: const Icon(Remix.refresh_line, size: 18),
-                            label: const Text(
-                              "刷新",
-                              maxLines: 1,
-                              softWrap: false,
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Remix.refresh_line, size: 18),
+                                SizedBox(width: 6),
+                                Text("刷新", maxLines: 1, softWrap: false),
+                              ],
                             ),
                           ),
                         ],
@@ -169,15 +177,16 @@ class LiveRoomPage extends GetView<LiveRoomController> {
         return PopScope(
           canPop: false,
           onPopInvokedWithResult: (e, r) {
-            if (SmartDialog.checkExist(
-              dialogTypes: const {SmartAllDialogType.custom},
-            )) {
+            if (AppOverlay.hasRightPanel) {
               unawaited(Utils.hideRightDialogAsync());
               return;
             }
             controller.exitFull();
           },
-          child: Scaffold(body: buildLiveRoomVideoArea()),
+          child: Surface(
+            color: AppPalette.black,
+            child: buildLiveRoomVideoArea(),
+          ),
         );
       } else {
         return buildPageUI();
@@ -215,11 +224,15 @@ class LiveRoomPage extends GetView<LiveRoomController> {
       controller: controller.scrollController,
       child: OrientationBuilder(
         builder: (context, orientation) {
-          return Scaffold(
-            appBar: AppBar(
-              title: Obx(() => Text(room.detail.value?.title ?? "直播间")),
-              actions: buildAppbarActions(orientation: orientation),
+          return PrismPageScaffold(
+            titleWidget: Obx(
+              () => Text(
+                room.detail.value?.title ?? "直播间",
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
+            actions: buildAppbarActions(orientation: orientation),
             body: PrimaryScrollController.none(
               child: orientation == Orientation.portrait ? buildPhoneUI(context) : buildTabletUI(context),
             ),
@@ -243,9 +256,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
             if (didPop) {
               return;
             }
-            if (SmartDialog.checkExist(
-              dialogTypes: const {SmartAllDialogType.custom},
-            )) {
+            if (AppOverlay.hasRightPanel) {
               unawaited(Utils.hideRightDialogAsync());
               return;
             }
@@ -419,10 +430,10 @@ class LiveRoomPage extends GetView<LiveRoomController> {
 
   /// 横屏底栏：`刷新／关注 → 余量 → 分享／浏览器打开`，与 DEV 分支同一条整行。
   Widget buildTabletBottomBar(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     return Container(
       decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
+        color: SurfaceLevel.card.colorOf(scheme),
         border: Border(
           top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.45)),
         ),
@@ -433,36 +444,34 @@ class LiveRoomPage extends GetView<LiveRoomController> {
       ).copyWith(bottom: AppStyle.bottomBarHeightOf(context) + 6),
       child: Row(
         children: [
-          TextButton.icon(
-            style: TextButton.styleFrom(textStyle: _toolbarTextStyle),
+          _toolbarActionButton(
             onPressed: () => room.refreshRoom(),
-            icon: const Icon(Remix.refresh_line),
-            label: const Text("刷新", maxLines: 1, softWrap: false),
+            icon: Remix.refresh_line,
+            label: "刷新",
           ),
           AppStyle.hGap8,
           Obx(
             () => room.followed.value
-                ? FilledButton.tonalIcon(
-                    style: FilledButton.styleFrom(
-                      textStyle: _toolbarTextStyle,
-                      backgroundColor: scheme.surfaceContainerHighest,
-                      foregroundColor: scheme.onSurface,
-                    ),
+                ? _toolbarPillButton(
                     onPressed: () {
-                      M3EHaptics.light();
+                      AppHaptics.light();
                       room.removeFollowUser();
                     },
-                    icon: Icon(Remix.heart_fill, color: scheme.primary),
-                    label: const Text("取消关注", maxLines: 1, softWrap: false),
+                    backgroundColor: scheme.surfaceContainerHighest,
+                    foregroundColor: scheme.onSurface,
+                    icon: Remix.heart_fill,
+                    iconColor: scheme.primary,
+                    label: "取消关注",
                   )
-                : FilledButton.tonalIcon(
-                    style: FilledButton.styleFrom(textStyle: _toolbarTextStyle),
+                : _toolbarPillButton(
                     onPressed: () {
-                      M3EHaptics.light();
+                      AppHaptics.light();
                       room.followUser();
                     },
-                    icon: const Icon(Remix.heart_line),
-                    label: const Text("关注", maxLines: 1, softWrap: false),
+                    backgroundColor: scheme.secondaryContainer,
+                    foregroundColor: scheme.onSecondaryContainer,
+                    icon: Remix.heart_line,
+                    label: "关注",
                   ),
           ),
           const Expanded(child: Center()),
@@ -472,27 +481,97 @@ class LiveRoomPage extends GetView<LiveRoomController> {
     );
   }
 
+  Widget _toolbarActionButton({
+    required VoidCallback onPressed,
+    required IconData icon,
+    required String label,
+    bool expandLabel = false,
+  }) {
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(icon, size: 18),
+        const SizedBox(width: 6),
+        if (expandLabel)
+          Flexible(child: _buildSingleLineButtonLabel(label))
+        else
+          Text(label, maxLines: 1, softWrap: false),
+      ],
+    );
+    return PressSurface(
+      fill: AppPalette.transparent,
+      shape: AppShape.full,
+      onPressed: onPressed,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: DefaultTextStyle.merge(style: _toolbarTextStyle, child: content),
+      ),
+    );
+  }
+
+  Widget _toolbarPillButton({
+    required VoidCallback onPressed,
+    required Color backgroundColor,
+    required Color foregroundColor,
+    required IconData icon,
+    Color? iconColor,
+    required String label,
+    bool expandLabel = false,
+  }) {
+    return PressSurface(
+      fill: backgroundColor,
+      shape: AppShape.full,
+      onPressed: onPressed,
+      child: SizedBox(
+        height: 40,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 18, color: iconColor ?? foregroundColor),
+              const SizedBox(width: 6),
+              if (expandLabel)
+                Flexible(
+                  child: DefaultTextStyle.merge(
+                    style: _toolbarTextStyle.copyWith(color: foregroundColor),
+                    child: _buildSingleLineButtonLabel(label),
+                  ),
+                )
+              else
+                Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: _toolbarTextStyle.copyWith(color: foregroundColor),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   /// 底栏右侧的两个动作：分享 + 浏览器打开/复制链接。
   List<Widget> _buildTabletRightActions() {
     return [
-      TextButton.icon(
-        style: TextButton.styleFrom(textStyle: _toolbarTextStyle),
+      _toolbarActionButton(
         onPressed: () => room.share(),
-        icon: const Icon(Remix.share_line),
-        label: const Text("分享", maxLines: 1, softWrap: false),
+        icon: Remix.share_line,
+        label: "分享",
       ),
       (Platform.isWindows || Platform.isLinux)
-          ? TextButton.icon(
-              style: TextButton.styleFrom(textStyle: _toolbarTextStyle),
+          ? _toolbarActionButton(
               onPressed: () => room.visitWebLive(),
-              icon: const Icon(Remix.chrome_fill),
-              label: const Text("浏览器打开", maxLines: 1, softWrap: false),
+              icon: Remix.chrome_fill,
+              label: "浏览器打开",
             )
-          : TextButton.icon(
-              style: TextButton.styleFrom(textStyle: _toolbarTextStyle),
+          : _toolbarActionButton(
               onPressed: () => room.copyUrl(),
-              icon: const Icon(Remix.file_copy_line),
-              label: const Text("复制链接", maxLines: 1, softWrap: false),
+              icon: Remix.file_copy_line,
+              label: "复制链接",
             ),
     ];
   }
@@ -504,7 +583,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
     if (Platform.isAndroid || Platform.isIOS) {
       return const SizedBox.shrink();
     }
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     return Obx(() {
       final session = controller.multiPlay;
       if (!session.isActive) {
@@ -588,7 +667,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
             return const Center(
               child: Text(
                 "未开播",
-                style: TextStyle(fontSize: 16, color: Colors.white),
+                style: TextStyle(fontSize: 16, color: AppPalette.white),
               ),
             );
           }
@@ -646,10 +725,10 @@ class LiveRoomPage extends GetView<LiveRoomController> {
   }
 
   Widget buildUserProfile(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     return Container(
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
+        color: SurfaceLevel.card.colorOf(scheme),
         border: Border(
           top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.35)),
           bottom: BorderSide(
@@ -664,36 +743,25 @@ class LiveRoomPage extends GetView<LiveRoomController> {
           children: [
             Tooltip(
               message: "查看主播详情",
-              child: Stack(
-                children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      border: Border.all(
-                        color: scheme.outlineVariant.withValues(alpha: 0.6),
-                      ),
-                      shape: BoxShape.circle,
+              child: PressSurface(
+                key: const ValueKey("live-room-anchor-avatar"),
+                fill: AppPalette.transparent,
+                shape: AppShape.full,
+                onPressed: room.showAnchorDetail,
+                child: Container(
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: scheme.outlineVariant.withValues(alpha: 0.6),
                     ),
-                    child: NetImage(
-                      room.detail.value?.userAvatar ?? "",
-                      width: 46,
-                      height: 46,
-                      borderRadius: 23,
-                    ),
+                    shape: BoxShape.circle,
                   ),
-                  Positioned.fill(
-                    child: Material(
-                      type: MaterialType.transparency,
-                      shape: const CircleBorder(),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        key: const ValueKey("live-room-anchor-avatar"),
-                        customBorder: const CircleBorder(),
-                        onTap: room.showAnchorDetail,
-                        child: const SizedBox.expand(),
-                      ),
-                    ),
+                  child: NetImage(
+                    room.detail.value?.userAvatar ?? "",
+                    width: 46,
+                    height: 46,
+                    borderRadius: 23,
                   ),
-                ],
+                ),
               ),
             ),
             AppStyle.hGap12,
@@ -738,7 +806,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
                 color: scheme.tertiaryContainer.withValues(alpha: 0.72),
-                borderRadius: M3EShape.radiusFull,
+                borderRadius: AppRadius.full,
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -777,20 +845,10 @@ class LiveRoomPage extends GetView<LiveRoomController> {
   }
 
   Widget buildBottomActions(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final followBaseStyle = FilledButton.styleFrom(
-      textStyle: _toolbarTextStyle,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      minimumSize: const Size(0, 40),
-    );
-    final actionButtonStyle = TextButton.styleFrom(
-      textStyle: _toolbarTextStyle,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-      minimumSize: const Size(0, 40),
-    );
+    final scheme = context.colorScheme;
     return Container(
       decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
+        color: SurfaceLevel.card.colorOf(scheme),
         border: Border(
           top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.45)),
         ),
@@ -809,54 +867,48 @@ class LiveRoomPage extends GetView<LiveRoomController> {
             flex: 4,
             child: Obx(
               () => room.followed.value
-                  ? FilledButton.tonalIcon(
-                      style: followBaseStyle.copyWith(
-                        backgroundColor: WidgetStatePropertyAll(
-                          scheme.surfaceContainerHighest,
-                        ),
-                        foregroundColor: WidgetStatePropertyAll(
-                          scheme.onSurface,
-                        ),
-                      ),
+                  ? _toolbarPillButton(
                       onPressed: () {
-                        M3EHaptics.light();
+                        AppHaptics.light();
                         room.removeFollowUser();
                       },
-                      icon: Icon(
-                        Remix.heart_fill,
-                        size: 18,
-                        color: scheme.primary,
-                      ),
-                      label: _buildSingleLineButtonLabel("取消关注"),
+                      backgroundColor: scheme.surfaceContainerHighest,
+                      foregroundColor: scheme.onSurface,
+                      icon: Remix.heart_fill,
+                      iconColor: scheme.primary,
+                      label: "取消关注",
+                      expandLabel: true,
                     )
-                  : FilledButton.tonalIcon(
-                      style: followBaseStyle,
+                  : _toolbarPillButton(
                       onPressed: () {
-                        M3EHaptics.light();
+                        AppHaptics.light();
                         room.followUser();
                       },
-                      icon: const Icon(Remix.heart_line, size: 18),
-                      label: _buildSingleLineButtonLabel("关注"),
+                      backgroundColor: scheme.secondaryContainer,
+                      foregroundColor: scheme.onSecondaryContainer,
+                      icon: Remix.heart_line,
+                      label: "关注",
+                      expandLabel: true,
                     ),
             ),
           ),
           AppStyle.hGap8,
           Expanded(
             flex: 3,
-            child: TextButton.icon(
-              style: actionButtonStyle,
+            child: _toolbarActionButton(
               onPressed: () => room.refreshRoom(),
-              icon: const Icon(Remix.refresh_line, size: 18),
-              label: _buildSingleLineButtonLabel("刷新"),
+              icon: Remix.refresh_line,
+              label: "刷新",
+              expandLabel: true,
             ),
           ),
           Expanded(
             flex: 3,
-            child: TextButton.icon(
-              style: actionButtonStyle,
+            child: _toolbarActionButton(
               onPressed: () => room.share(),
-              icon: const Icon(Remix.share_line, size: 18),
-              label: _buildSingleLineButtonLabel("分享"),
+              icon: Remix.share_line,
+              label: "分享",
+              expandLabel: true,
             ),
           ),
         ],
@@ -866,32 +918,9 @@ class LiveRoomPage extends GetView<LiveRoomController> {
 
   Widget buildMessageArea(BuildContext context) {
     return Expanded(
-      // 原先这里是 DefaultTabController：够用，但外部**切不动页**。快捷键 G 在
-      // 非全屏下要做的正是「跳到关注」，而 Default 作用域只读不写，所以改成
-      // 自己持有 TabController，TabBar / TabBarView 显式传 controller。
-      // `page` 传本页主格（不是聚焦格）：切页入口登记在它身上，与快捷键
-      // 读的 `PlayerShortcuts.controller` 是同一个对象；四个 Tab 的**内容**
-      // 照旧跟着 `room`（聚焦格）走。
       child: _ChatTabs(
         page: controller,
-        tabs: [
-          const Tab(height: 34, text: "聊天"),
-          Tab(
-            height: 34,
-            child: Obx(
-              () => FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  room.superChats.isNotEmpty ? "SC(${room.superChats.length.humanizedCount(locale: 'zh_CN')})" : "SC",
-                  maxLines: 1,
-                  softWrap: false,
-                ),
-              ),
-            ),
-          ),
-          const Tab(height: 34, text: "关注"),
-          const Tab(height: 34, text: "设置"),
-        ],
+        room: room,
         views: [
           KeepAliveWrapper(
             // 聊天项包含 SelectableText 与表情，切页销毁后会在返回时集中重建，
@@ -937,10 +966,12 @@ class LiveRoomPage extends GetView<LiveRoomController> {
                       Positioned(
                         right: 12,
                         bottom: 12,
-                        child: FilledButton.tonalIcon(
+                        child: _toolbarPillButton(
                           onPressed: () => room.resumeChatFollow(),
-                          icon: const Icon(Icons.expand_more_rounded, size: 18),
-                          label: const Text("最新", maxLines: 1, softWrap: false),
+                          backgroundColor: context.colorScheme.secondaryContainer,
+                          foregroundColor: context.colorScheme.onSecondaryContainer,
+                          icon: AppIcons.expandMore,
+                          label: "最新",
                         ),
                       ),
                   ],
@@ -957,15 +988,16 @@ class LiveRoomPage extends GetView<LiveRoomController> {
   }
 
   Widget buildMessageItem(LiveMessage message, BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = context.colorScheme;
     if (message.userName == "LiveSysMessage") {
       return Obx(
-        () => SelectableText(
-          message.message,
-          style: TextStyle(
-            color: scheme.onSurfaceVariant,
-            fontSize: AppSettingsController.instance.chatTextSize.value,
+        () => SelectionArea(
+          child: Text(
+            message.message,
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: AppSettingsController.instance.chatTextSize.value,
+            ),
           ),
         ),
       );
@@ -976,7 +1008,6 @@ class LiveRoomPage extends GetView<LiveRoomController> {
       message: message,
       repeatCountSpans: _repeatCountSpans,
       contextMenuBuilderFactory: _contextMenuBuilderFor,
-      defaultContextMenu: _defaultContextMenu,
     );
   }
 
@@ -989,7 +1020,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
       TextSpan(
         text: " ×${message.repeatCount.humanizedCount(locale: 'zh_CN')}",
         style: TextStyle(
-          color: Colors.orangeAccent,
+          color: AppPalette.orangeAccent,
           fontWeight: FontWeight.bold,
           fontSize: AppSettingsController.instance.chatTextSize.value * 0.9,
         ),
@@ -999,56 +1030,55 @@ class LiveRoomPage extends GetView<LiveRoomController> {
 
   /// 会渲染出表情的消息，只在**选区里没有真实文字**时不建上下文菜单。
   ///
-  /// `SelectableText.rich` 里的 `WidgetSpan` 在文本里是一个占位字符（`\uFFFC`）。
-  /// 右键落在图片上时会把这个占位符当成一个"词"选中：selection 是**有效的**，
-  /// 但 `customContextMenuBuilder` 拿它去 `textInside` 时又可能越界抛
-  /// `RangeError (start)`；系统默认菜单则干脆给出「复制」，复制出来的是一个
-  /// 看不见的占位符——两者都不是可用状态。
-  /// 判据因此不能只看 `selection.isValid`，要看剥掉占位符与空白之后还剩不剩
-  /// 真实文字：混排消息（`白花300块[热]`）右键点在正文上仍应保留复制能力。
-  Widget Function(BuildContext, EditableTextState) _contextMenuBuilderFor(
+  /// `Text.rich` 里的 `WidgetSpan` 在选区文本里是一个占位字符（`\uFFFC`）。
+  /// 仅选中表情图片时剥掉占位符与空白后为空，此时不弹无效的「复制」菜单；
+  /// 混排消息（`白花300块[热]`）选中正文时仍保留复制与翻译能力。
+  Widget Function(BuildContext, SelectableRegionState) _contextMenuBuilderFor(
     LiveMessage message, {
-    required Widget Function(BuildContext, EditableTextState) fallback,
+    required String Function() selectedTextProvider,
     ChatTranslationEntry? entry,
     ChatTranslateDisplayMode displayMode = ChatTranslateDisplayMode.bilingual,
   }) {
     final rendersEmoticon = message.emoticons?.isNotEmpty ?? false;
     final canTranslate = extractTranslatableText(message).isNotEmpty;
     return (context, state) {
-      final value = state.textEditingValue;
-      if (rendersEmoticon && !shouldShowContextMenu(value.text, value.selection)) {
-        return _noContextMenu(context, state);
+      final selectedText = selectedTextProvider();
+      if (rendersEmoticon && selectedText.isNotEmpty && stripEmoticonPlaceholder(selectedText).isEmpty) {
+        return const SizedBox.shrink();
       }
-      if (!canTranslate ||
-          !value.selection.isValid ||
-          value.selection.start < 0 ||
-          value.selection.end > value.text.length) {
-        return fallback(context, state);
-      }
-      final actions = <String, void Function(String)?>{};
-      if (entry?.status == ChatTranslationStatus.translated) {
-        actions['重新翻译'] = (_) => room.translateChatMessage(message);
-        actions['隐藏译文'] = (_) => room.hideChatTranslation(message);
-        if (displayMode == ChatTranslateDisplayMode.translationOnly) {
-          actions['切换双语对照'] = (_) => AppSettingsController.instance.setChatTranslateDisplayMode(
-                ChatTranslateDisplayMode.bilingual.storageValue,
-              );
+      final buttonItems = List<ContextMenuButtonItem>.from(state.contextMenuButtonItems);
+      if (canTranslate) {
+        final actions = <String, VoidCallback>{};
+        if (entry?.status == ChatTranslationStatus.translated) {
+          actions['重新翻译'] = () => room.translateChatMessage(message);
+          actions['隐藏译文'] = () => room.hideChatTranslation(message);
+          if (displayMode == ChatTranslateDisplayMode.translationOnly) {
+            actions['切换双语对照'] = () => AppSettingsController.instance.setChatTranslateDisplayMode(
+                  ChatTranslateDisplayMode.bilingual.storageValue,
+                );
+          }
+        } else {
+          actions['翻译'] = () => room.translateChatMessage(message);
         }
-      } else {
-        actions['翻译'] = (_) => room.translateChatMessage(message);
+        for (final action in actions.entries) {
+          buttonItems.add(
+            ContextMenuButtonItem(
+              label: action.key,
+              onPressed: () {
+                action.value();
+                state.hideToolbar();
+                state.clearSelection();
+              },
+            ),
+          );
+        }
       }
-      return customContextMenuBuilder(context, state, actions);
+      return TextSelectionMenu(
+        owner: state.context,
+        anchors: state.contextMenuAnchors,
+        buttonItems: buttonItems,
+      );
     };
-  }
-
-  Widget _noContextMenu(BuildContext context, EditableTextState state) {
-    return const SizedBox.shrink();
-  }
-
-  /// 与 `SelectableText` 的默认菜单等价（框架里那份 `_defaultContextMenuBuilder`
-  /// 是私有的，这里照抄它唯一的一行），保持原气泡样式的文本菜单行为。
-  Widget _defaultContextMenu(BuildContext context, EditableTextState state) {
-    return AdaptiveTextSelectionToolbar.editableText(editableTextState: state);
   }
 
   Widget buildSuperChats() {
@@ -1073,7 +1103,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
   /// 弹幕设置与画面尺寸（含自定义比例）也按格生效，同样走 [room]——多开时
   /// 只改聚焦格，不能悄悄落到页面主格上。定时关闭是窗口级，仍走 [controller]。
   Widget buildSettings(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     return ListView(
       padding: AppStyle.edgeInsetsA12.copyWith(bottom: 16),
       children: [
@@ -1085,12 +1115,12 @@ class LiveRoomPage extends GetView<LiveRoomController> {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: scheme.secondaryContainer,
-                borderRadius: M3EShape.radiusLarge,
+                borderRadius: AppRadius.md,
               ),
               child: Row(
                 children: [
                   Icon(
-                    Icons.timer_outlined,
+                    AppIcons.timer,
                     size: 18,
                     color: scheme.onSecondaryContainer,
                   ),
@@ -1343,7 +1373,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
     return Obx(
       () => Stack(
         children: [
-          RefreshIndicator(
+          PrismRefreshView(
             onRefresh: FollowService.instance.refresh,
             child: ListView.builder(
               itemCount: FollowService.instance.liveList.length,
@@ -1357,7 +1387,9 @@ class LiveRoomPage extends GetView<LiveRoomController> {
           // 空列表不等于「没人播」，先给加载反馈，别让人以为关注丢了。
           if (FollowService.instance.updating.value && FollowService.instance.liveList.isEmpty)
             const Positioned.fill(
-              child: IgnorePointer(child: Center(child: M3ELoadingIndicator())),
+              child: IgnorePointer(
+                child: AppLoaddingWidget(label: '正在刷新关注…'),
+              ),
             ),
           if (Platform.isLinux || Platform.isWindows || Platform.isMacOS)
             Positioned(
@@ -1419,7 +1451,7 @@ class LiveRoomPage extends GetView<LiveRoomController> {
     return IconButton(
       tooltip: "加入多开播放",
       onPressed: () => controller.multiPlay.addRoomFromList(site, item.roomId),
-      icon: const Icon(Icons.playlist_add),
+      icon: const Icon(AppIcons.playlistAdd),
     );
   }
 
@@ -1437,8 +1469,8 @@ class LiveRoomPage extends GetView<LiveRoomController> {
         final visible = controller.sidebarVisible.value;
         final tooltip = isLandscape ? (visible ? "收起右侧聊天面板" : "展开右侧聊天面板") : (visible ? "收起聊天面板" : "展开聊天面板");
         final icon = isLandscape
-            ? (visible ? Icons.keyboard_double_arrow_right : Icons.keyboard_double_arrow_left)
-            : (visible ? Icons.keyboard_double_arrow_down : Icons.keyboard_double_arrow_up);
+            ? (visible ? AppIcons.doubleArrowRight : AppIcons.doubleArrowLeft)
+            : (visible ? AppIcons.doubleArrowDown : AppIcons.doubleArrowUp);
         return IconButton(
           key: const ValueKey("live-room-chat-toggle"),
           tooltip: tooltip,
@@ -1532,7 +1564,7 @@ class _SidebarResizeHandleState extends State<_SidebarResizeHandle> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     final active = _hovering || _startWidth != null;
     return MouseRegion(
       cursor: SystemMouseCursors.resizeLeftRight,
@@ -1550,19 +1582,19 @@ class _SidebarResizeHandleState extends State<_SidebarResizeHandle> {
             alignment: Alignment.center,
             children: [
               AnimatedContainer(
-                duration: M3EMotion.durationOf(context, M3EMotion.fast),
-                curve: M3EMotion.emphasizedDecelerate,
+                duration: const Duration(milliseconds: 160),
+                curve: Curves.easeOutCubic,
                 width: active ? 2 : 1,
                 color: active ? scheme.primary.withValues(alpha: 0.45) : scheme.outlineVariant.withValues(alpha: 0.45),
               ),
               AnimatedContainer(
-                duration: M3EMotion.durationOf(context, M3EMotion.fast),
-                curve: M3EMotion.emphasizedDecelerate,
+                duration: const Duration(milliseconds: 160),
+                curve: Curves.easeOutCubic,
                 width: active ? 4 : 0,
                 height: active ? 36 : 0,
                 decoration: BoxDecoration(
                   color: scheme.primary,
-                  borderRadius: M3EShape.radiusFull,
+                  borderRadius: AppRadius.full,
                 ),
               ),
             ],
@@ -1709,14 +1741,16 @@ class CollapsibleSidebar extends StatelessWidget {
 class _ChatTabs extends StatefulWidget {
   const _ChatTabs({
     required this.page,
-    required this.tabs,
+    required this.room,
     required this.views,
   });
 
   /// 页主格：Tab 页码挂它身上（与快捷键读的同一个对象）。
   final LiveRoomController page;
 
-  final List<Widget> tabs;
+  /// 当前聚焦格：用于动态展示 SC 计数。
+  final LiveRoomController room;
+
   final List<Widget> views;
 
   @override
@@ -1724,7 +1758,7 @@ class _ChatTabs extends StatefulWidget {
 }
 
 class _ChatTabsState extends State<_ChatTabs> with SingleTickerProviderStateMixin {
-  late final TabController _controller;
+  late final prism_tab.TabController _controller;
 
   /// 观察共享页码的 worker。
   ///
@@ -1738,11 +1772,11 @@ class _ChatTabsState extends State<_ChatTabs> with SingleTickerProviderStateMixi
   @override
   void initState() {
     super.initState();
-    _controller = TabController(
-      length: widget.tabs.length,
+    _controller = prism_tab.TabController(
+      length: widget.views.length,
       vsync: this,
       // 从共享页码起建：聊天抽屉每次打开都重建，不读它就只能回到「聊天」。
-      initialIndex: widget.page.chatTab.value.clamp(0, widget.tabs.length - 1),
+      initialIndex: widget.page.chatTab.value.clamp(0, widget.views.length - 1),
     );
     _controller.addListener(_onTabChanged);
     _tabSync = ever<int>(widget.page.chatTab, (_) => _onRequestedTab());
@@ -1773,6 +1807,9 @@ class _ChatTabsState extends State<_ChatTabs> with SingleTickerProviderStateMixi
   /// 页码与本实例不同时才 animateTo，animateTo 之后本回调里的相等检查必然成立，
   /// 回写被这一个等式挡掉——单向传播已经闭环，加标志位只会多一处要对齐的状态。
   void _onTabChanged() {
+    if (mounted) {
+      setState(() {});
+    }
     if (widget.page.chatTab.value != _controller.index) {
       widget.page.chatTab.value = _controller.index;
     }
@@ -1789,46 +1826,50 @@ class _ChatTabsState extends State<_ChatTabs> with SingleTickerProviderStateMixi
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = context.colorScheme;
     return Column(
       children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: ColoredBox(
                 color: scheme.outlineVariant.withValues(alpha: 0.35),
-                width: 0.8,
+                child: const SizedBox(height: 0.8),
               ),
             ),
-          ),
-          child: TabBar(
-            controller: _controller,
-            onTap: (_) => M3EHaptics.selection(),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-            indicatorSize: TabBarIndicatorSize.tab,
-            indicatorPadding: EdgeInsets.zero,
-            indicator: BoxDecoration(
-              color: scheme.secondaryContainer,
-              borderRadius: M3EShape.radiusFull,
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: segmentedControlOverhangY,
+              ),
+              child: Obx(() {
+                final scCount = widget.room.superChats.length;
+                final scLabel = scCount > 0 ? "SC(${scCount.humanizedCount(locale: 'zh_CN')})" : "SC";
+                return SegmentedControl<int>(
+                  segments: [
+                    (0, "聊天"),
+                    (1, scLabel),
+                    (2, "关注"),
+                    (3, "设置"),
+                  ],
+                  value: _controller.index,
+                  onChanged: (next) {
+                    if (next != _controller.index) {
+                      AppHaptics.selection();
+                      _controller.animateTo(next);
+                    }
+                  },
+                );
+              }),
             ),
-            dividerColor: Colors.transparent,
-            splashBorderRadius: M3EShape.radiusFull,
-            labelColor: scheme.onSecondaryContainer,
-            unselectedLabelColor: scheme.onSurfaceVariant,
-            labelStyle: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-            unselectedLabelStyle: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-            ),
-            labelPadding: EdgeInsets.zero,
-            tabs: widget.tabs,
-          ),
+          ],
         ),
         Expanded(
-          child: TabBarView(controller: _controller, children: widget.views),
+          child: prism_tab.TabBarView(controller: _controller, children: widget.views),
         ),
       ],
     );
@@ -1945,7 +1986,8 @@ class _ChatMessageEntranceState extends State<_ChatMessageEntrance> with SingleT
   }
 }
 
-/// 聊天气泡：未翻译时严格保持单个 `SelectableText` 与单个带 `BoxDecoration` 的气泡 `Container`。
+/// 聊天气泡：使用 `SelectionArea` 包裹 `Text.rich` 以按内容自适应宽度。
+/// （`prism_ui` 的 `SelectableText` 基于 `TextField`，默认 `forceLine: true` 会把所有气泡撑满整行。）
 ///
 /// 桌面端悬停气泡行时，右侧轻量显现翻译快捷图标，无需先选中文字再右键。
 class _ChatMessageBubble extends StatefulWidget {
@@ -1954,19 +1996,17 @@ class _ChatMessageBubble extends StatefulWidget {
     required this.message,
     required this.repeatCountSpans,
     required this.contextMenuBuilderFactory,
-    required this.defaultContextMenu,
   });
 
   final LiveRoomController room;
   final LiveMessage message;
   final List<InlineSpan> Function(LiveMessage) repeatCountSpans;
-  final Widget Function(BuildContext, EditableTextState) Function(
+  final Widget Function(BuildContext, SelectableRegionState) Function(
     LiveMessage message, {
-    required Widget Function(BuildContext, EditableTextState) fallback,
+    required String Function() selectedTextProvider,
     ChatTranslationEntry? entry,
     ChatTranslateDisplayMode displayMode,
   }) contextMenuBuilderFactory;
-  final Widget Function(BuildContext, EditableTextState) defaultContextMenu;
 
   @override
   State<_ChatMessageBubble> createState() => _ChatMessageBubbleState();
@@ -1974,11 +2014,11 @@ class _ChatMessageBubble extends StatefulWidget {
 
 class _ChatMessageBubbleState extends State<_ChatMessageBubble> {
   bool _hovering = false;
+  String _selectedText = '';
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = context.colorScheme;
     final message = widget.message;
     final room = widget.room;
     final canTranslate = extractTranslatableText(message).isNotEmpty;
@@ -1997,7 +2037,7 @@ class _ChatMessageBubbleState extends State<_ChatMessageBubble> {
         final displayMode = ChatTranslateDisplayMode.fromStorage(settings.chatTranslateDisplayMode.value);
         final menuBuilder = widget.contextMenuBuilderFactory(
           message,
-          fallback: widget.defaultContextMenu,
+          selectedTextProvider: () => _selectedText,
           entry: entry,
           displayMode: displayMode,
         );
@@ -2007,7 +2047,7 @@ class _ChatMessageBubbleState extends State<_ChatMessageBubble> {
         final isManualLoading = entry?.status == ChatTranslationStatus.translating && (entry?.manual == true);
         final isManualFailed = entry?.status == ChatTranslationStatus.failed && (entry?.manual == true);
 
-        Widget buildOriginalText() => SelectableText.rich(
+        Widget buildOriginalText() => Text.rich(
               TextSpan(
                 text: "${message.userName}：",
                 style: TextStyle(
@@ -2027,12 +2067,11 @@ class _ChatMessageBubbleState extends State<_ChatMessageBubble> {
                   ...widget.repeatCountSpans(message),
                 ],
               ),
-              contextMenuBuilder: menuBuilder,
             );
 
         final Widget content;
         if (isTranslated && displayMode == ChatTranslateDisplayMode.translationOnly) {
-          content = SelectableText.rich(
+          content = Text.rich(
             TextSpan(
               text: "${message.userName}：",
               style: TextStyle(
@@ -2062,7 +2101,6 @@ class _ChatMessageBubbleState extends State<_ChatMessageBubble> {
                 ),
               ],
             ),
-            contextMenuBuilder: menuBuilder,
           );
         } else if (isTranslated) {
           content = Column(
@@ -2086,14 +2124,13 @@ class _ChatMessageBubbleState extends State<_ChatMessageBubble> {
                       ),
                       const SizedBox(width: 6),
                       Flexible(
-                        child: SelectableText(
+                        child: Text(
                           translatedText,
                           style: TextStyle(
                             color: scheme.onSurfaceVariant,
                             fontSize: (fontSize * 0.92).clamp(10.0, 34.0),
                             height: 1.3,
                           ),
-                          contextMenuBuilder: menuBuilder,
                         ),
                       ),
                     ],
@@ -2153,16 +2190,21 @@ class _ChatMessageBubbleState extends State<_ChatMessageBubble> {
             Flexible(
               child: Container(
                 decoration: BoxDecoration(
-                  color: theme.brightness == Brightness.dark ? scheme.surfaceContainerHigh : scheme.surfaceContainerLow,
+                  color:
+                      scheme.brightness == Brightness.dark ? scheme.surfaceContainerHigh : scheme.surfaceContainerLow,
                   borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(M3EShape.extraSmall),
-                    topRight: Radius.circular(M3EShape.large),
-                    bottomLeft: Radius.circular(M3EShape.large),
-                    bottomRight: Radius.circular(M3EShape.large),
+                    topLeft: Radius.circular(AppCorner.xs),
+                    topRight: Radius.circular(AppCorner.md),
+                    bottomLeft: Radius.circular(AppCorner.md),
+                    bottomRight: Radius.circular(AppCorner.md),
                   ),
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                child: content,
+                child: SelectionArea(
+                  onSelectionChanged: (selected) => _selectedText = selected?.plainText ?? '',
+                  contextMenuBuilder: menuBuilder,
+                  child: content,
+                ),
               ),
             ),
             if (_hovering && canTranslate)
@@ -2170,9 +2212,6 @@ class _ChatMessageBubbleState extends State<_ChatMessageBubble> {
                 padding: const EdgeInsets.only(left: 2),
                 child: IconButton(
                   tooltip: isTranslated ? "隐藏译文" : "翻译",
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
                   onPressed: () {
                     if (isTranslated) {
                       room.hideChatTranslation(message);

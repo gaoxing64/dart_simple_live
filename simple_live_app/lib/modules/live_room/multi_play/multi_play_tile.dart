@@ -1,7 +1,9 @@
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:simple_live_app/app/app_style.dart';
+import 'package:simple_live_app/app/prism/app_theme.dart';
 import 'package:simple_live_app/modules/live_room/live_room_controller.dart';
 import 'package:simple_live_app/modules/live_room/player/live_player_osd.dart';
 import 'package:simple_live_app/modules/live_room/player/player_action_surfaces.dart';
@@ -42,13 +44,13 @@ class MultiPlayTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = context.colorScheme;
     return Container(
       decoration: BoxDecoration(
-        color: Colors.black,
+        color: AppPalette.black,
         borderRadius: AppStyle.radius8,
         border: Border.all(
-          color: focused ? colorScheme.primary : Colors.white12,
+          color: focused ? colorScheme.primary : AppPalette.white12,
           width: focused ? 2 : 1,
         ),
       ),
@@ -181,7 +183,7 @@ class MultiPlayTile extends StatelessWidget {
           children: [
             Text(
               text,
-              style: const TextStyle(fontSize: 12, color: Colors.white),
+              style: const TextStyle(fontSize: 12, color: AppPalette.white),
             ),
             if (detail != null)
               Padding(
@@ -190,7 +192,7 @@ class MultiPlayTile extends StatelessWidget {
                   detail,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10, color: Colors.white54),
+                  style: const TextStyle(fontSize: 10, color: AppPalette.white54),
                 ),
               ),
           ],
